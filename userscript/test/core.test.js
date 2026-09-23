@@ -23,6 +23,12 @@ describe('config', () => {
     expect(flightMinutesFor('jap', 'business')).toBe(64);
   });
 
+  it('matches the Torn wiki table for every flight type (Private was 1 min off with a 0.5 multiplier)', () => {
+    expect(['can', 'haw', 'uni', 'chi', 'uae'].map((d) => flightMinutesFor(d, 'private'))).toEqual([19, 63, 75, 114, 128]);
+    expect(flightMinutesFor('sou', 'business')).toBe(85);
+    expect(flightMinutesFor('mex', 'airstrip')).toBe(17);
+  });
+
   it('rejects unknown destination or method', () => {
     expect(() => flightMinutesFor('atlantis')).toThrow();
     expect(() => flightMinutesFor('jap', 'rocket')).toThrow();
@@ -182,8 +188,8 @@ describe('learned flight times (read from the Travel Agency)', () => {
       // A player whose flights are 10% faster (a perk, or Torn changing times again):
       setLearnedFlightTimes({ airstrip: { jap: 134 } });
       expect(flightMinutesFor('jap', 'airstrip')).toBe(134); // exactly what Torn showed them
-      expect(flightMinutesFor('sou', 'airstrip')).toBe(177); // 197.4 x 134/149.1
-      expect(flightMinutesFor('jap', 'standard')).toBe(191); // 213 x 134/149.1
+      expect(flightMinutesFor('sou', 'airstrip')).toBe(177); // 197 x 134/149
+      expect(flightMinutesFor('jap', 'standard')).toBe(192); // 213 x 134/149
     } finally {
       setLearnedFlightTimes({});
     }

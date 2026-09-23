@@ -58,3 +58,7 @@ was checked against YATA's export at the same minute: all 18 items matched on it
   arg 158/111, swi 166/116, jap 213/149, chi 229/160, uae 257/180, sou 282/197.
 - The userscript reads this passively (`parseTravelAgency`) whenever the player picks a destination, and
   learns their times (`flightTimes` pref → `setLearnedFlightTimes`). It never clicks TRAVEL.
+- Full table for all four flight types (and a separate "With Book" table, ~25% faster):
+  https://wiki.torn.com/wiki/Travel — "Flight Information (Without Book)", read 2026-09-23 via a real
+  browser (the wiki answers 403 to scripted fetches). Copied into `FLIGHT_TABLE` in
+  `userscript/src/config/destinations.js`. Standard/Airstrip match the owner's Travel Agency exactly.
