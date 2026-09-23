@@ -153,3 +153,23 @@ describe('stockService', () => {
     expect((await s.country('jap')).id).toBe('jap');
   });
 });
+
+describe('local time next to TCT', () => {
+  // 23 Sep 2026: London is on summer time (+1h), New York -4h, India +5h30m.
+  const T = Date.UTC(2026, 8, 23, 12, 45);
+  it('adds the player\'s own clock and the difference from Torn time', async () => {
+    const { tctWithLocal, tctRangeWithLocal, tctDateWithLocal, localOffsetLabel } = await import('../src/util/time.js');
+    expect(tctWithLocal(T, 'Europe/London')).toBe('12:45 TCT · 13:45 your time (+1h)');
+    expect(tctWithLocal(T, 'America/New_York')).toBe('12:45 TCT · 08:45 your time (-4h)');
+    expect(tctWithLocal(T, 'Asia/Kolkata')).toBe('12:45 TCT · 18:15 your time (+5h30m)');
+    expect(tctRangeWithLocal(T, T + 20 * 60_000, 'Europe/London')).toBe('12:45 – 13:05 TCT · 13:45 – 14:05 your time (+1h)');
+    expect(tctDateWithLocal(T, 'America/New_York')).toBe('23 Sept, 12:45 TCT · 23 Sept, 08:45 your time (-4h)');
+    expect(localOffsetLabel(Date.UTC(2026, 11, 1), 'Europe/London')).toBeNull(); // winter: London is on TCT
+  });
+
+  it('shows only TCT when the player\'s clock already is TCT', async () => {
+    const { tctWithLocal } = await import('../src/util/time.js');
+    expect(tctWithLocal(T, 'UTC')).toBe('12:45 TCT');
+    expect(tctWithLocal(T, 'Atlantic/Reykjavik')).toBe('12:45 TCT');
+  });
+});

@@ -7,7 +7,7 @@ import { itemList, itemDetail, adminView, accuracyLine, tripsView, bestTripsView
 import { bestTrips } from '../util/bestTrips.js';
 import { MAX_WATCHES } from '../services/alerts.js';
 import { flagEl } from './flags.js';
-import { formatTctDate } from '../util/time.js';
+import { tctDateWithLocal } from '../util/time.js';
 import { DESTINATIONS, TRAVEL_METHODS, getDestination, flightMinutesFor } from '../config/destinations.js';
 
 // Torn API ToS requires this disclosure wherever a key is requested.
@@ -239,7 +239,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
 
   function planText(user) {
     if (user.subscriptionStatus !== 'premium') return 'Plan: Free';
-    return Number.isFinite(user.subscriptionExpiresAt) ? `⭐ Premium until ${formatTctDate(user.subscriptionExpiresAt)} TCT` : '⭐ Plan: Premium';
+    return Number.isFinite(user.subscriptionExpiresAt) ? `⭐ Premium until ${tctDateWithLocal(user.subscriptionExpiresAt)}` : '⭐ Plan: Premium';
   }
 
   // Players pay by sending Xanax in Torn; the server reads the recipient's events every 5 minutes.

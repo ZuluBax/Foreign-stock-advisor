@@ -6,7 +6,7 @@
 //                        shelf (lite item call), never every minute, to keep D1 reads low.
 
 import { planFlight } from '../../../prediction-engine/src/flight.ts';
-import { formatTctShort } from '../util/time.js';
+import { tctWithLocal } from '../util/time.js';
 
 const STATE_KEY = 'tfsfa.alerts.v1';
 const LOCK_KEY = 'tfsfa.alerts.lock.v1';
@@ -88,7 +88,7 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
       if (!p.prediction) continue; // Free users (or no history yet): restock alerts only
       const plan = planFlight({ prediction: p.prediction, flightMinutes: flightMinutesFor(w.country, method), now: now() });
       if (plan.state === 'FLIGHT_WINDOW_OPEN' && once(st, `leave:${key}:${p.prediction.optimal}`)) {
-        notify(`🚨 Time to leave for ${place} — ${row.name}`, `Fly now to land around ${formatTctShort(plan.arriveIfLeaveNow)} TCT. Predicted restock ≈ ${formatTctShort(p.prediction.optimal)} TCT.`);
+        notify(`🚨 Time to leave for ${place} — ${row.name}`, `Fly now to land around ${tctWithLocal(plan.arriveIfLeaveNow)}. Predicted restock ≈ ${tctWithLocal(p.prediction.optimal)}.`);
       }
     }
 

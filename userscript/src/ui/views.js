@@ -1,7 +1,7 @@
 // Pure view builders: data in, DOM out. No fetching, no state — easy to test.
 
 import { h, fmtMoney, fmtQty } from './dom.js';
-import { formatTctShort, formatTct, formatAge, formatDuration } from '../util/time.js';
+import { formatTct, formatAge, formatDuration, tctWithLocal, tctRangeWithLocal } from '../util/time.js';
 import { planFlight } from '../../../prediction-engine/src/flight.ts';
 import { flagEl } from './flags.js';
 import { profitEach, profitPerTrip, parseCapacity } from '../util/profit.js';
@@ -94,7 +94,7 @@ export function bestTripsView({ rows, premium, predictionsError = null, hasCapac
           h('strong', { class: 'gain' }, r.trip !== null ? `${signedMoney(r.trip)} per trip (${r.units})` : `${signedMoney(r.each)} each`),
           h('span', { class: 'small' }, ` · ${perHourText(r)} · fly ${formatDuration(r.flightMinutes)}`)),
         r.kind === 'restock'
-          ? h('div', { class: 'small warn' }, `⭐ Sold out now — restock ≈ ${formatTctShort(r.restockAt)} TCT${r.waitMin ? ` (wait ~${r.waitMin}m after landing)` : ''} · ${r.confidence.toLowerCase()} confidence`)
+          ? h('div', { class: 'small warn' }, `⭐ Sold out now — restock ≈ ${tctWithLocal(r.restockAt)}${r.waitMin ? ` (wait ~${r.waitMin}m after landing)` : ''} · ${r.confidence.toLowerCase()} confidence`)
           : h('div', { class: `small${r.lowStock ? ' warn' : ''}` }, r.lowStock ? `Only ${fmtQty(r.qty)} left — may sell out before you land` : `${fmtQty(r.qty)} in stock now`))));
   return h('div', { class: 'detail' },
     h('div', { class: 'small' }, `If you leave now, flying ${methodLabel}. Ranked by profit per hour there and back.`),
@@ -167,12 +167,12 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
         ['Restock prediction', 'When to leave Torn', 'Prediction window', 'Confidence', 'Historical accuracy'].map((t) => h('li', {}, t))),
     );
   } else if (inStock) {
-    restock.push(h('div', { class: 'small' }, `In stock now. If you leave now you land at ${formatTctShort(plan.arriveIfLeaveNow)} TCT — it may sell out before then.`));
+    restock.push(h('div', { class: 'small' }, `In stock now. If you leave now you land at ${tctWithLocal(plan.arriveIfLeaveNow)} — it may sell out before then.`));
   } else if (prediction) {
     // Product rule: never "WILL restock at" — always approximate, always with a window.
     restock.push(
-      h('div', {}, 'Predicted restock: approximately ', h('strong', {}, `${formatTctShort(prediction.optimal)} TCT`)),
-      h('div', {}, `Likely window: ${formatTctShort(prediction.earliest)} – ${formatTctShort(prediction.latest)} TCT`),
+      h('div', {}, 'Predicted restock: approximately ', h('strong', {}, tctWithLocal(prediction.optimal))),
+      h('div', {}, `Likely window: ${tctRangeWithLocal(prediction.earliest, prediction.latest)}`),
     );
   } else if (stats?.sellOutSeen === false) {
     // We started watching after it sold out, so we don't know how long it has been empty.
@@ -187,11 +187,11 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
 
   const leave = [];
   if (plan.departOptimal !== null && !inStock) {
-    if (plan.state === 'WAIT') leave.push(h('div', {}, 'Leave at ', h('strong', {}, `${formatTctShort(plan.departOptimal)} TCT`), ` (in ${formatDuration(plan.minutesUntilDeparture)})`));
-    if (plan.state === 'FLIGHT_WINDOW_OPEN') leave.push(h('div', {}, h('strong', {}, 'Fly now'), ` — you'd land ${formatTctShort(plan.arriveIfLeaveNow)} TCT`));
+    if (plan.state === 'WAIT') leave.push(h('div', {}, 'Leave at ', h('strong', {}, tctWithLocal(plan.departOptimal)), ` (in ${formatDuration(plan.minutesUntilDeparture)})`));
+    if (plan.state === 'FLIGHT_WINDOW_OPEN') leave.push(h('div', {}, h('strong', {}, 'Fly now'), ` — you'd land ${tctWithLocal(plan.arriveIfLeaveNow)}`));
     if (plan.lateRisk && plan.state !== 'LATE') leave.push(h('div', { class: 'small warn' }, 'Leaving now lands after the most likely restock time.'));
     if (plan.state === 'LATE') leave.push(h('div', { class: 'small' }, 'You would probably land after the restock.'));
-    leave.push(h('div', { class: 'small' }, `Departure window: ${formatTctShort(plan.departEarliest)} – ${formatTctShort(plan.departLatest)} TCT`));
+    leave.push(h('div', { class: 'small' }, `Departure window: ${tctRangeWithLocal(plan.departEarliest, plan.departLatest)}`));
   }
 
   return h('div', { class: 'detail' },
@@ -278,6 +278,6 @@ export function tripsView(entries, getDestination) {
       const inStock = (e.items ?? []).filter(([, qty]) => qty > 0).length;
       return h('li', {}, `${formatTct(e.at)} TCT — landed in `, d ? flagEl(d.id) : null, ` ${e.countryName}${e.capacity ? ` · carry ${e.capacity}` : ''} · ${inStock} of ${(e.items ?? []).length} items in stock`);
     }
-    return h('li', {}, `${formatTct(e.at)} TCT — ${e.from} → ${e.to}, landing about ${formatTctShort(e.arrivalAt)} TCT`);
+    return h('li', {}, `${formatTct(e.at)} TCT — ${e.from} → ${e.to}, landing about ${tctWithLocal(e.arrivalAt)}`);
   }));
 }

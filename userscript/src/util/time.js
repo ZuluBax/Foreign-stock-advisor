@@ -55,3 +55,50 @@ export function formatAge(ms, now = Date.now()) {
   assertValid(ms);
   return `${formatDuration((now - ms) / 60000)} ago`;
 }
+
+// ---- The player's own clock, shown next to Torn time ----------------------------------------
+// Worked out by Intl from the browser's time zone (DST-aware), never by adding hours by hand.
+
+function localZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+/** "+1h" / "-4h" / "+5h30m" between the player's clock and TCT at that moment; null when they match. */
+export function localOffsetLabel(ms, timeZone = localZone()) {
+  assertValid(ms);
+  let name;
+  try {
+    name = new Intl.DateTimeFormat('en-GB', { timeZone, timeZoneName: 'shortOffset' })
+      .formatToParts(new Date(ms)).find((p) => p.type === 'timeZoneName')?.value;
+  } catch {
+    return null; // an old browser without offset names: just show TCT
+  }
+  const m = /^GMT(?:([+-])(\d{1,2})(?::(\d{2}))?)?$/.exec(name ?? '');
+  if (!m || !m[1] || (Number(m[2]) === 0 && !Number(m[3] ?? 0))) return null;
+  return `${m[1]}${Number(m[2])}h${m[3] && m[3] !== '00' ? `${m[3]}m` : ''}`;
+}
+
+const localShort = (ms, timeZone) => new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ms));
+const localDate = (ms, timeZone) => new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ms));
+
+/** "12:45 TCT · 13:45 your time (+1h)", or just "12:45 TCT" when the player's clock is on TCT. */
+export function tctWithLocal(ms, timeZone = localZone()) {
+  const off = localOffsetLabel(ms, timeZone);
+  return `${formatTctShort(ms)} TCT${off ? ` · ${localShort(ms, timeZone)} your time (${off})` : ''}`;
+}
+
+/** "12:30 – 12:50 TCT · 13:30 – 13:50 your time (+1h)". */
+export function tctRangeWithLocal(a, b, timeZone = localZone()) {
+  const off = localOffsetLabel(a, timeZone);
+  return `${formatTctShort(a)} – ${formatTctShort(b)} TCT${off ? ` · ${localShort(a, timeZone)} – ${localShort(b, timeZone)} your time (${off})` : ''}`;
+}
+
+/** "8 Oct, 18:30 TCT · 8 Oct, 19:30 your time (+1h)". */
+export function tctDateWithLocal(ms, timeZone = localZone()) {
+  const off = localOffsetLabel(ms, timeZone);
+  return `${formatTctDate(ms)} TCT${off ? ` · ${localDate(ms, timeZone)} your time (${off})` : ''}`;
+}
