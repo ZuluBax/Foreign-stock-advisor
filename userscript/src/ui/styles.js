@@ -31,7 +31,7 @@ select, input {
   border-radius: 6px; padding: 5px 6px; font: inherit;
 }
 select:focus-visible, input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.headline { display: flex; align-items: baseline; gap: 8px; }
+.headline { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .headline .item { font-size: 16px; font-weight: 700; }
 .headline .dest { color: var(--muted); }
 dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
@@ -92,6 +92,14 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .flag-slot { display: grid; place-items: center; width: 22px; }
 .admin { display: grid; gap: 4px; margin: 6px 0; }
 .admin table.tos td { white-space: nowrap; }
+.watch {
+  all: unset; cursor: pointer; margin-left: auto; font-size: 11px; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--muted); white-space: nowrap;
+}
+.watch.on { border-color: var(--warn); color: var(--warn); }
+.watch:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.star { color: var(--warn); }
+.accuracy-line { color: var(--text); }
 .credit { border-top: 1px solid var(--line); padding-top: 6px; }
 .hidden { display: none !important; }
 @media (prefers-reduced-motion: no-preference) { .panel { transition: box-shadow .15s; } }

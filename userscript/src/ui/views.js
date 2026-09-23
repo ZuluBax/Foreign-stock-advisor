@@ -16,7 +16,7 @@ export const FILTERS = [
 ];
 
 /** Item list for one country. */
-export function itemList({ country, loading = false, filter, selectedId, onSelect, onFilter, now }) {
+export function itemList({ country, loading = false, filter, selectedId, onSelect, onFilter, now, watched = new Set() }) {
   if (!country) return h('div', { class: 'status unknown' }, loading ? 'Loading…' : 'No data for this country yet.');
   const items = country.items.filter((i) => filter === 'in' ? i.qty > 0 : filter === 'out' ? i.qty === 0 : true);
   const meta = h('div', { class: 'meta' },
@@ -33,7 +33,7 @@ export function itemList({ country, loading = false, filter, selectedId, onSelec
           'aria-current': i.id === selectedId ? 'true' : null,
           onclick: () => onSelect(i.id),
         },
-        h('span', { class: 'name' }, i.name),
+        h('span', { class: 'name' }, watched.has(i.id) ? h('span', { class: 'star', 'aria-label': 'Watched' }, '★ ') : null, i.name),
         h('span', { class: 'qty' }, i.qty === 0 ? 'SOLD OUT' : fmtQty(i.qty)),
         h('span', { class: 'price' }, fmtMoney(i.price)))));
   return h('div', {}, meta, chips, list);
@@ -48,7 +48,7 @@ const STATE_TEXT = {
 };
 
 /** Detail card for one item: stock, price, restock prediction, and when to leave. */
-export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, countryId = null, destination, flightMinutes, now }) {
+export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, countryId = null, destination, flightMinutes, now, watched = false, onToggleWatch = null }) {
   // Until the server's full answer arrives, show what the list already knows (stock + price).
   const detail = full ?? (row && {
     country: countryId,
@@ -64,7 +64,9 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
   const inStock = (current?.qty ?? 0) > 0;
   const locked = Boolean(detail.premiumRequired) && !inStock;
   const partial = Boolean(detail.loadingMore);
-  const plan = planFlight({ prediction, flightMinutes, now, inStock });
+  // Server-measured confidence (from this shelf's real track record) when available.
+  const serverConfidence = detail.confidence ? { confidence: detail.confidence.label, reasons: detail.confidence.reasons } : null;
+  const plan = planFlight({ prediction, flightMinutes, now, inStock, confidence: serverConfidence });
   const [stateLabel, stateClass] = STATE_TEXT[plan.state];
 
   const rows = [
@@ -102,7 +104,7 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
   }
   const acc = detail.accuracy;
   if (!locked && !inStock && acc?.scored >= MIN_SCORED_TO_SHOW) {
-    restock.push(h('div', { class: 'small' }, `Historical accuracy here: ${pct(acc.within5m)} within ±5 min (${acc.scored} predictions checked, typical miss ${acc.medianErrorMinutes} min).`));
+    restock.push(h('div', { class: 'small' }, `Historical accuracy here: ${pct(acc.within5m)} within ±5 min (${acc.scored} predictions checked, typical miss ${acc.medianErrorMinutes} min${acc.windowHitRate != null ? `, window right ${pct(acc.windowHitRate)}` : ''}).`));
   }
 
   const leave = [];
@@ -117,7 +119,15 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
   return h('div', { class: 'detail' },
     h('div', { class: 'headline' },
       h('span', { class: 'item' }, detail.item.name),
-      h('span', { class: 'dest' }, flagEl(detail.country), ` ${destination?.name ?? detail.country}`)),
+      h('span', { class: 'dest' }, flagEl(detail.country), ` ${destination?.name ?? detail.country}`),
+      onToggleWatch
+        ? h('button', {
+            class: `watch${watched ? ' on' : ''}`,
+            'aria-pressed': String(watched),
+            title: watched ? 'Stop alerts for this item' : 'Alert me when this restocks (and, with Premium, when to leave)',
+            onclick: onToggleWatch,
+          }, watched ? '★ Watching' : '☆ Watch')
+        : null),
     h('dl', {}, rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
     h('div', { class: 'restock' }, h('div', { class: 'section-title' }, 'Restock', h('span', { class: 'badge beta', title: 'Predictions are still being tested against real restocks' }, 'BETA')), ...restock),
     // Free users on an empty shelf: no flight state at all — "LOW CONFIDENCE" would be misleading.
@@ -157,4 +167,17 @@ export function adminView(summary, now) {
     h('div', { class: 'small' }, `${fmtQty(pred.open ?? 0)} waiting · ${fmtQty(pred.scored ?? 0)} checked · ${fmtQty(pred.unverifiable ?? 0)} unverifiable (data gap)`),
     accTable,
   );
+}
+
+/** Footer line with the whole-site track record, ours vs the simple timer. Empty until something is checked. */
+export function accuracyLine(acc) {
+  const models = acc?.models ?? [];
+  // Report our model with the most evidence, not whichever has the best % on a handful of checks
+  // (a brand-new model can show 80% on 5 checks, which would mislead).
+  const ours = models.filter((m) => m.model !== acc.baseline).sort((a, b) => b.scored - a.scored)[0];
+  const timer = models.find((m) => m.model === acc.baseline);
+  if (!ours) return null;
+  return h('div', { class: 'small accuracy-line' },
+    `Checked so far: our predictions ${pct(ours.within5m)} within ±5 min (${ours.scored} checked)`,
+    timer ? ` · simple timer ${pct(timer.within5m)} (${timer.scored})` : '');
 }

@@ -13,6 +13,8 @@ export const DEFAULT_PREFS = Object.freeze({
   itemId: 206, // Torn item id (Xanax)
   travelMethod: 'standard',
   filter: 'all',
+  /** Watched shelves for alerts: [{ country, itemId, name }] */
+  watches: [],
   panel: { x: null, y: null, width: 340, minimised: false, closed: false },
 });
 

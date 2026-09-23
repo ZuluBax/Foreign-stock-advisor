@@ -68,7 +68,9 @@ export function createApiClient({ baseUrl, transport, getToken, timeoutMs = 10_0
     setTesterPlan: (plan) => request('POST', '/api/tester/plan', { plan }, { auth: true }),
     /** Every country's shelves in one call, or one country when given. */
     stock: (country) => request('GET', country ? `/api/stock?country=${encodeURIComponent(country)}` : '/api/stock'),
-    item: (country, itemId) =>
-      request('GET', `/api/item?country=${encodeURIComponent(country)}&item=${encodeURIComponent(itemId)}`, undefined, { auth: 'optional' }),
+    item: (country, itemId, { lite = false } = {}) =>
+      request('GET', `/api/item?country=${encodeURIComponent(country)}&item=${encodeURIComponent(itemId)}${lite ? '&lite=1' : ''}`, undefined, { auth: 'optional' }),
+    /** Whole-site accuracy of every model (public). */
+    accuracy: () => request('GET', '/api/accuracy'),
   };
 }

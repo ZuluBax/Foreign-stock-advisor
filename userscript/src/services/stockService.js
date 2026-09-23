@@ -4,10 +4,10 @@
 export function createStockService({ api, now = () => Date.now(), ttlMs = 60_000 }) {
   const cache = new Map(); // key -> { at, value } | { promise }
 
-  async function cached(key, load) {
+  async function cached(key, load, ttl = ttlMs) {
     const hit = cache.get(key);
     if (hit?.promise) return hit.promise;
-    if (hit && now() - hit.at < ttlMs) return hit.value;
+    if (hit && now() - hit.at < ttl) return hit.value;
     const promise = load().then(
       (value) => {
         cache.set(key, { at: now(), value });
@@ -36,9 +36,13 @@ export function createStockService({ api, now = () => Date.now(), ttlMs = 60_000
       const res = await cached('stock:all', () => api.stock());
       return res.countries?.find((c) => c.id === countryId) ?? null;
     },
-    /** Full /api/item payload. */
-    item(countryId, itemId) {
-      return cached(`item:${countryId}:${itemId}`, () => api.item(countryId, itemId));
+    /** Full /api/item payload (lite: no price history — for background alerts). */
+    item(countryId, itemId, { lite = false } = {}) {
+      return cached(`item:${countryId}:${itemId}${lite ? ':lite' : ''}`, () => api.item(countryId, itemId, { lite }));
+    },
+    /** Whole-site accuracy; changes slowly, so cached 5 minutes. */
+    accuracy() {
+      return api.accuracy ? cached('accuracy', () => api.accuracy(), 5 * 60_000) : Promise.resolve(null);
     },
     invalidate() {
       for (const [k, v] of cache) if (!v.promise) cache.delete(k);

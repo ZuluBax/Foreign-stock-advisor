@@ -65,7 +65,10 @@ export async function getStock(env: Env, url: URL, now = Date.now()): Promise<Re
   return json({ source: STOCK_SOURCE, generatedAt: now, countries }, 200, { 'Cache-Control': 'public, max-age=60' });
 }
 
-/** GET /api/item?country=jap&item=206 */
+/**
+ * GET /api/item?country=jap&item=206[&lite=1]
+ * lite=1 (used by background alerts) skips the price history read — the biggest per-call D1 read.
+ */
 export async function getItem(env: Env, req: Request, url: URL, now = Date.now()): Promise<Response> {
   const country = url.searchParams.get('country') ?? '';
   const itemId = Number(url.searchParams.get('item'));
@@ -78,13 +81,14 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
   const shelf = state.shelves[key];
   if (!shelf) throw new HttpError(404, 'unknown_item', 'That item is not sold in that country (or has not been seen yet).');
 
+  const lite = url.searchParams.get('lite') === '1';
   const [priceRows, statsRow, accRows] = await env.DB.batch([
-    // Price only needs the last day (the estimator's lookback).
+    // Price only needs the last day (the estimator's lookback). Lite calls read nothing here.
     env.DB.prepare(
       `SELECT provider, qty, price, first_seen_at, prev_last_seen_at, kind FROM feed_runs
        WHERE country = ? AND torn_item_id = ? AND first_seen_at >= ? AND provider = ?
        ORDER BY first_seen_at LIMIT ?`,
-    ).bind(country, itemId, now - PRICE_LOOKBACK_MS, STOCK_SOURCE, MAX_PRICE_ROWS),
+    ).bind(country, itemId, now - PRICE_LOOKBACK_MS, STOCK_SOURCE, lite ? 0 : MAX_PRICE_ROWS),
     // Restock history: the same compact summary the recorder scores predictions from.
     env.DB.prepare('SELECT restocks_json FROM shelf_stats WHERE country = ? AND torn_item_id = ?').bind(country, itemId),
     env.DB.prepare(
@@ -136,7 +140,7 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
       country,
       item: { id: itemId, name: state.names[itemId] ?? `Item ${itemId}` },
       current: seenAt ? { qty: shelf[0], price: shelf[1], seenAt, stale: now - seenAt > STALE_AFTER_MS } : null,
-      price: priceEst,
+      price: lite ? null : priceEst,
       prediction,
       // Which model made it and why, plus confidence measured from its record on this shelf.
       model: premiumRequired ? null : { name: choice.model, reason: choice.reason },

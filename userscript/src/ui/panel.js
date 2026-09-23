@@ -3,7 +3,8 @@
 
 import { PANEL_CSS } from './styles.js';
 import { h } from './dom.js';
-import { itemList, itemDetail, adminView } from './views.js';
+import { itemList, itemDetail, adminView, accuracyLine } from './views.js';
+import { MAX_WATCHES } from '../services/alerts.js';
 import { flagEl } from './flags.js';
 import { DESTINATIONS, TRAVEL_METHODS, getDestination, flightMinutesFor } from '../config/destinations.js';
 
@@ -50,6 +51,25 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
   let loadingCountry = false;
   let detail = null;
   let error = null;
+  let siteAccuracy = null;
+  let notice = null;
+
+  const watchedHere = () => new Set((state.watches ?? []).filter((w) => w.country === state.destinationId).map((w) => w.itemId));
+  function toggleWatch(row) {
+    const list = state.watches ?? [];
+    const exists = list.some((w) => w.country === state.destinationId && w.itemId === row.id);
+    if (!exists && list.length >= MAX_WATCHES) {
+      notice = `You can watch up to ${MAX_WATCHES} items. Remove one first.`;
+      return render();
+    }
+    notice = null;
+    state = prefs.update({
+      watches: exists
+        ? list.filter((w) => !(w.country === state.destinationId && w.itemId === row.id))
+        : [...list, { country: state.destinationId, itemId: row.id, name: row.name }],
+    });
+    render();
+  }
 
   const launcher = h('button', {
     class: 'launcher',
@@ -285,6 +305,7 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
       itemList({
         country,
         loading: country === null && loadingCountry,
+        watched: watchedHere(),
         filter: state.filter ?? 'all',
         selectedId: state.itemId,
         onSelect: selectItem,
@@ -293,8 +314,14 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
       }),
       // The list row already has stock + price, so show those instantly; the server fills in the rest.
       selectedRow
-        ? itemDetail({ detail, row: selectedRow, countryUpdatedAt: country.updatedAt, countryId: state.destinationId, destination: dest, flightMinutes, now: t })
+        ? itemDetail({
+            detail, row: selectedRow, countryUpdatedAt: country.updatedAt, countryId: state.destinationId, destination: dest, flightMinutes, now: t,
+            watched: watchedHere().has(selectedRow.id), onToggleWatch: () => toggleWatch(selectedRow),
+          })
         : h('div', { class: 'small pad' }, 'Pick an item for price and restock details.'),
+      notice ? h('div', { class: 'small warn', role: 'status' }, notice) : null,
+      (state.watches ?? []).length ? h('div', { class: 'small' }, `★ Watching ${state.watches.length} item${state.watches.length === 1 ? '' : 's'} — alerts on while a Torn tab is open.`) : null,
+      accuracyLine(siteAccuracy),
       // Both feed owners approved our use (2026-09-23); Prometheus asked to be credited.
       h('div', { class: 'small credit' }, 'Stock data: YATA (yata.yt) and Prometheus (prombot.co.uk). Predictions are estimates, never guarantees.'),
       accountSection(),
@@ -328,6 +355,13 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
     }
     loadingCountry = false;
     render();
+    // Redraw only if the numbers changed: every redraw rebuilds the list, and a click that lands
+    // mid-redraw can be lost (seen once in testing right after page load).
+    stock.accuracy?.().then((a) => {
+      if (JSON.stringify(a) === JSON.stringify(siteAccuracy)) return;
+      siteAccuracy = a;
+      render();
+    }).catch(() => {});
     await loadDetail();
   }
 

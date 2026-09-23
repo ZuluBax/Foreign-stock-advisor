@@ -310,53 +310,6 @@ describe('panel', () => {
     expect(text()).not.toContain('No data for this country yet');
   });
 
-  it('does not re-load the admin dashboard in a loop (v0.4.1 bug)', async () => {
-    prefs.setToken('tok');
-    const api = {
-      validateKey: vi.fn(),
-      me: vi.fn(async () => ({ user: { tornUserId: 3954550, subscriptionStatus: 'premium', isTester: true, isAdmin: true } })),
-      adminSummary: vi.fn(async () => ({ users: { total: 1, free: 0, premium: 1, expiringIn7Days: 0 }, recorder: [], data: { restocksToday: 0, feedRowsRecorded: 0, shelvesWithHistory: { atLeast1: 0, atLeast5: 0, atLeast20: 0 } }, predictions: {}, accuracy: [], xanaxAccuracy: [], health: { open: {}, events: [] } })),
-    };
-    mount(fakeStock(), { api });
-    await flush();
-    const adminDetails = () => [...lastShadow.querySelectorAll('details')].find((d) => d.textContent.includes('📊 Admin'));
-    const a = adminDetails();
-    a.open = true;
-    a.dispatchEvent(new Event('toggle'));
-    await flush();
-    // Browsers fire "toggle" on a freshly rendered <details open>; simulate that a few times.
-    for (let i = 0; i < 5; i++) {
-      adminDetails().dispatchEvent(new Event('toggle'));
-      await flush();
-    }
-    expect(api.adminSummary).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows stock and price instantly while the item details are still loading', async () => {
-    const stock = fakeStock();
-    let release;
-    stock.item.mockImplementation(() => new Promise((r) => { release = () => r(xanaxDetail()); }));
-    mount(stock);
-    await flush();
-    expect(text()).toContain('Stock nowSold out');
-    expect(text()).toContain('Price now$830,000');
-    expect(text()).toContain('Loading price estimate and restock details');
-    expect(text()).not.toContain('Pick an item above');
-    release();
-    await flush();
-    expect(text()).toContain('Est. price on arrival$831,000');
-    expect(text()).not.toContain('Loading price estimate');
-  });
-
-  it('says Loading… (not "no data") while the list is on its way', async () => {
-    const stock = fakeStock();
-    stock.country.mockImplementation(() => new Promise(() => {})); // never answers
-    mount(stock);
-    await flush();
-    expect(text()).toContain('Loading…');
-    expect(text()).not.toContain('No data for this country yet');
-  });
-
   describe('staying signed in across pages', () => {
     const me = { tornUserId: 3954550, subscriptionStatus: 'free', isTester: false, isAdmin: false };
     const keyInput = () => lastShadow.querySelector('input[type=password]');
@@ -417,64 +370,49 @@ describe('panel', () => {
     });
   });
 
-  describe('staying signed in across pages', () => {
-    const me = { tornUserId: 3954550, subscriptionStatus: 'free', isTester: false, isAdmin: false };
-    const keyInput = () => lastShadow.querySelector('input[type=password]');
-
-    it('after signing in, a new page shows "Signed in" straight away (the bug report)', async () => {
-      const api = { validateKey: vi.fn(async () => ({ token: 'sess', user: me })), me: vi.fn(() => new Promise(() => {})) };
-      mount(fakeStock(), { api });
+  describe('watching items', () => {
+    it('☆ Watch adds the item to the watch list, stars it in the list, and ★ removes it', async () => {
+      mount(fakeStock());
       await flush();
-      keyInput().value = 'ABCDEFGH12345678';
-      button('Sign in').click();
-      await flush();
-      // "Go to another page": a brand-new panel with the same storage; the server check never answers.
-      document.body.innerHTML = '';
-      mount(fakeStock(), { api });
-      await flush();
-      expect(text()).toContain('Signed in as 3954550');
-      expect(keyInput()).toBeNull();
-      expect(api.me).toHaveBeenCalled(); // still re-checked in the background
+      button('☆ Watch').click();
+      expect(prefs.load().watches).toEqual([{ country: 'jap', itemId: 206, name: 'Xanax' }]);
+      expect(text()).toContain('★ Watching');
+      expect(text()).toContain('Watching 1 item');
+      const xanaxRow = [...lastShadow.querySelectorAll('.item-row')].find((r) => r.textContent.includes('Xanax'));
+      expect(xanaxRow.querySelector('.star')).not.toBeNull();
+      button('★ Watching').click();
+      expect(prefs.load().watches).toEqual([]);
     });
 
-    it('stays signed in when the background check fails for a non-auth reason', async () => {
-      prefs.setToken('tok');
-      prefs.setUser(me);
-      const api = { validateKey: vi.fn(), me: vi.fn(async () => { throw Object.assign(new Error('Request timed out'), { status: 0 }); }) };
-      mount(fakeStock(), { api });
+    it('stops at the watch limit and says why', async () => {
+      prefs.update({ watches: Array.from({ length: 10 }, (_, i) => ({ country: 'can', itemId: i + 1, name: 'x' })) });
+      mount(fakeStock());
       await flush();
-      expect(text()).toContain('Signed in as 3954550');
-      expect(prefs.getToken()).toBe('tok');
+      button('☆ Watch').click();
+      expect(prefs.load().watches).toHaveLength(10);
+      expect(text()).toContain('up to 10 items');
     });
+  });
 
-    it('signs out only when the server says the session is gone (401)', async () => {
-      prefs.setToken('tok');
-      prefs.setUser(me);
-      const api = { validateKey: vi.fn(), me: vi.fn(async () => { throw Object.assign(new Error('Session expired'), { status: 401 }); }) };
-      mount(fakeStock(), { api });
-      await flush();
-      expect(text()).toContain('sign-in expired');
-      expect(keyInput()).not.toBeNull();
-      expect(prefs.getToken()).toBeNull();
-      expect(prefs.getUser()).toBeNull();
-    });
+  it('uses the server\'s measured confidence and shows why', async () => {
+    mount(fakeStock({ detail: xanaxDetail({ confidence: { label: 'HIGH', reasons: ['The predicted window was right 18 of 20 times here.', 'Typical miss: 1.2 min.'], measured: true } }) }));
+    await flush();
+    expect(text()).toContain('Confidence: HIGH. The predicted window was right 18 of 20 times here.');
+  });
 
-    it('shows "Checking your sign-in…" (not the key box) for older installs without a saved user', async () => {
-      prefs.setToken('tok');
-      let answer;
-      const api = { validateKey: vi.fn(), me: vi.fn(() => new Promise((r) => { answer = r; })) };
-      mount(fakeStock(), { api });
-      await flush();
-      const account = [...lastShadow.querySelectorAll('details')].find((d) => d.textContent.includes('Account'));
-      account.open = true;
-      account.dispatchEvent(new Event('toggle'));
-      expect(text()).toContain('Checking your sign-in');
-      expect(keyInput()).toBeNull();
-      answer({ user: me });
-      await flush();
-      expect(text()).toContain('Signed in as 3954550');
-      expect(prefs.getUser()).toMatchObject({ tornUserId: 3954550 });
-    });
+  it('shows the whole-site accuracy line, ours vs the simple timer', async () => {
+    const stock = fakeStock();
+    stock.accuracy = vi.fn(async () => ({
+      baseline: 'interval-median',
+      models: [
+        { model: 'empty-recent', scored: 5, within5m: 1 }, // new model, tiny sample: must not be the headline
+        { model: 'empty-conditional', scored: 51, within5m: 0.78 },
+        { model: 'interval-median', scored: 47, within5m: 0.4 },
+      ],
+    }));
+    mount(stock);
+    await flush();
+    expect(text()).toContain('Checked so far: our predictions 78% within ±5 min (51 checked) · simple timer 40% (47)');
   });
 
   it('never renders null / undefined / NaN', async () => {

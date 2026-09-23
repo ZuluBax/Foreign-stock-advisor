@@ -28,6 +28,7 @@ const banner = `// ==UserScript==
 // @grant        GM_setValue
 // @grant        GM_deleteValue
 // @grant        GM_xmlhttpRequest
+// @grant        GM_notification
 // @connect      ${apiHost}
 // @noframes
 // ==/UserScript==
