@@ -17,6 +17,7 @@ import {
   BASELINE_MODELS,
   DEFAULT_CONFIG,
   backtest,
+  backtestPrice,
   byLead,
   commonRows,
   detectEvents,
@@ -62,7 +63,7 @@ for (const r of snaps) {
   if (onlyItem && r.itemId !== onlyItem) continue;
   if (truth !== 'merged' && r.provider !== truth) continue;
   const k = `${r.country}:${r.itemId}`;
-  series.set(k, [...(series.get(k) ?? []), { t: r.t, qty: r.qty, provider: r.provider }]);
+  series.set(k, [...(series.get(k) ?? []), { t: r.t, qty: r.qty, price: r.price, provider: r.provider }]);
 }
 const published = new Map<string, PublishedPrediction[]>();
 for (const p of pubs) {
@@ -139,6 +140,23 @@ for (const [key, s] of [...series].sort()) {
   out.push(`## ${key}`, '', `Restocks: ${ev.length} detected, ${good.length} confirmed/probable. Empty spell (min): median ${num(d.median)}, p10 ${num(d.p10)}, p90 ${num(d.p90)}, n ${d.n}.`, '', table(score(rows)), '');
 }
 
+// Price: our estimate vs "just use the current price", at typical flight lengths.
+const priceRows = [...series.values()].flatMap((s) =>
+  backtestPrice(s.filter((x) => x.price).map((x) => ({ t: x.t, price: x.price! })), [30 * MIN, 120 * MIN, 240 * MIN]),
+);
+const pctErr = (a: number, b: number) => Math.abs(a - b) / b;
+const priceSection = ['## Estimated price on arrival', ''];
+if (priceRows.length) {
+  priceSection.push('| Horizon | n | median error: our estimate | median error: current price | actual inside our range |', '|---|---|---|---|---|');
+  for (const h of [30, 120, 240]) {
+    const rs = priceRows.filter((r) => r.horizonMs === h * MIN);
+    if (!rs.length) continue;
+    const med = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
+    priceSection.push(`| ${h} min | ${rs.length} | ${(med(rs.map((r) => pctErr(r.estimate, r.actual))) * 100).toFixed(2)}% | ${(med(rs.map((r) => pctErr(r.naive, r.actual))) * 100).toFixed(2)}% | ${pct(rs.filter((r) => r.inRange).length / rs.length)} |`);
+  }
+} else priceSection.push('Not enough data yet.');
+priceSection.push('');
+
 const predictors = [...new Set(pooled.map((r) => r.predictor))];
 const pubNames = predictors.filter((p) => p.startsWith('published:'));
 out.unshift(...header,
@@ -152,6 +170,7 @@ out.unshift(...header,
   '',
   pooled.length ? table(score(pooled)) : 'Not enough data yet — each item needs at least 3 confirmed restocks.',
   '',
+  ...priceSection,
 );
 if (pubNames.length) {
   const fairSet = ['interval-median', 'empty-conditional', ...pubNames];

@@ -8,16 +8,18 @@
   - Xanax countries fixed from real data: Canada, UK, Japan, South Africa.
   - Tests: 25 userscript + 14 engine + 13 worker.
 
+- **All items** (2026-09-23): recorder now records every foreign item in every country (232 shelves).
+  Added estimated price on arrival (recency-weighted, with a range; benchmarked vs "current price")
+  and the departure planner (WAIT / FLIGHT WINDOW OPEN / LATE / LOW CONFIDENCE / IN STOCK).
+
 ## Early findings (first ~10 minutes of real data, 2026-09-23 — NOT conclusive)
 - Restocks did not land on :00/:15/:30/:45 (0 of 7), even though Prometheus publishes them that way.
 - 39 of 63 Prometheus predictions were already in the past when fetched.
 - YATA and Prometheus disagree on empty/stocked in ~2% of close-in-time sightings.
 
 ## Decisions needed (owner)
-1. **Turn on 24/7 recording.** Needs Cloudflare Workers Paid ($5/month). Measured ~190k D1
-   writes/day; the free plan allows 100k and since 2026-09-01 blocks ALL D1 use on the account
-   when exceeded. Then: `wrangler d1 create tfsfa`, put its id in `worker/wrangler.jsonc`, set
-   `COLLECTOR_ENABLED` to `"true"`, deploy. Until then, `npm run collect` on the PC (only records while it's on).
+1. **Turn on 24/7 recording.** Needs Cloudflare Workers Paid ($5/month) and a fresh `npx wrangler login`
+   (token lacks `d1:write`). Steps in `docs/deployment.md`. Until then, `npm run collect` on the PC.
 2. **Tell/credit YATA and Prometheus** before recording at scale or showing their data to users.
 3. **Xanax payments**: confirm with Torn staff that selling script access for items is allowed.
 4. **Flight times**: confirm in-game.

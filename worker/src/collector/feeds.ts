@@ -19,7 +19,8 @@ export const FEEDS = [
 const UA = 'tfsfa-collector/0.1 (Torn Foreign Stock Flight Advisor; restock research)';
 
 // Drugs, flowers and plushies sold abroad (ids from the YATA feed, 2026-09-23).
-// Recording only these keeps D1 writes inside the free tier; set RECORD_ALL_ITEMS=true for everything.
+// Every item is recorded by default (~290k D1 rows/day, Workers Paid). RECORD_ALL_ITEMS=false
+// limits recording to this list if write volume ever needs cutting.
 export const TRACKED_ITEM_IDS = new Set([
   196, 197, 198, 199, 200, 201, 203, 204, 205, 206, // drugs
   260, 263, 264, 267, 271, 272, 276, 277, 385, 435, 617, // flowers
@@ -55,7 +56,7 @@ export function parseFeed(body: unknown, now: number): { country: string; update
 }
 
 export async function collectFeeds(env: Env, now = Date.now(), fetcher: typeof fetch = fetch) {
-  const recordAll = env.RECORD_ALL_ITEMS === 'true';
+  const recordAll = env.RECORD_ALL_ITEMS !== 'false';
   const summary: Record<string, { countries: number; changes: number; error?: string }> = {};
 
   for (const feed of FEEDS) {

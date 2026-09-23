@@ -9,7 +9,7 @@
   "vars": {
     "TORN_API_BASE": "https://api.torn.com/v2",
     "SESSION_TTL_DAYS": "30",
-    // ~190k D1 rows written/day when on. Only enable on the Workers Paid plan: since
+    // ~290k D1 rows written/day when on (all items, both feeds). Only enable on Workers Paid: since
     // 2026-09-01 the Free plan blocks ALL D1 queries account-wide once 100k/day is passed.
     "COLLECTOR_ENABLED": "false"
   },

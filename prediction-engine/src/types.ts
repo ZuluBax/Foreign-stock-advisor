@@ -4,6 +4,7 @@
 export interface Snapshot {
   t: number;
   qty: number;
+  price?: number;
   provider?: string;
 }
 

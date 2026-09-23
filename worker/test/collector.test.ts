@@ -45,7 +45,7 @@ describe('parseFeed', () => {
 describe('collectFeeds', () => {
   const now = (S + 600) * 1000;
 
-  it('records only changes, pins the last sighting of the old value, and skips untracked items', async () => {
+  it('records only changes and pins the last sighting of the old value', async () => {
     const prom = feed(S, 0, '2026-09-23T10:00:00.000Z');
     await collectFeeds(env, now, fetcherFor(feed(S, 0), prom));
     await collectFeeds(env, now, fetcherFor(feed(S + 60, 0), prom)); // same value, new report
@@ -58,12 +58,21 @@ describe('collectFeeds', () => {
     // The empty shelf was last seen at S+60, which is exactly what restock timing needs.
     expect(r[1]).toMatchObject({ qty: 250, first_seen_at: (S + 120) * 1000, prev_last_seen_at: (S + 60) * 1000 });
 
-    const axe = await env.DB.prepare('SELECT COUNT(*) AS n FROM feed_runs WHERE torn_item_id = 8').first<{ n: number }>();
-    expect(axe!.n).toBe(0);
+    // Every item is recorded by default, not just drugs/flowers/plushies.
+    const axe = await env.DB.prepare(`SELECT COUNT(*) AS n FROM feed_runs WHERE torn_item_id = 8 AND provider = 'yata'`).first<{ n: number }>();
+    expect(axe!.n).toBe(1);
 
     // Prometheus repeated the same prediction 4 times; it's stored once.
     const pubs = await env.DB.prepare(`SELECT COUNT(*) AS n FROM published_predictions WHERE source = 'prometheus'`).first<{ n: number }>();
     expect(pubs!.n).toBe(1);
+  });
+
+  it('can be limited to drugs/flowers/plushies', async () => {
+    await collectFeeds({ ...env, RECORD_ALL_ITEMS: 'false' } as any, now, fetcherFor(feed(S, 0), feed(S, 0)));
+    const axe = await env.DB.prepare('SELECT COUNT(*) AS n FROM feed_runs WHERE torn_item_id = 8').first<{ n: number }>();
+    const xan = await env.DB.prepare('SELECT COUNT(*) AS n FROM feed_runs WHERE torn_item_id = 206').first<{ n: number }>();
+    expect(axe!.n).toBe(0);
+    expect(xan!.n).toBe(2);
   });
 
   it('keeps going when one feed is down', async () => {

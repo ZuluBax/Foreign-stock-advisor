@@ -43,7 +43,7 @@ export default {
   },
 
   // Every minute: record the public foreign-stock feeds for the prediction engine.
-  // Off unless COLLECTOR_ENABLED=true: measured at ~190k D1 rows written/day, which on the
+  // Off unless COLLECTOR_ENABLED=true: ~290k D1 rows written/day (measured rate, all items), which on the
   // Workers Free plan would hit the account-wide daily limit and break every D1 app on the account.
   async scheduled(_event, env, ctx): Promise<void> {
     if (env.COLLECTOR_ENABLED !== 'true') return;
