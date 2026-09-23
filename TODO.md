@@ -86,3 +86,7 @@
   files like `{}`, `{const`). Keep edit scripts idempotent and commit files by explicit path.
 - A click landing mid-redraw can be lost (seen once right after page load; not proven). Redraws were reduced;
   if it recurs, stop rebuilding the list on every render.
+- Some shell commands in this environment appear to run twice (a Claude Code plugin hook also leaves stray
+  files like `{}`, `{const`). Keep edit scripts idempotent and commit files by explicit path.
+- A click landing mid-redraw can be lost (seen once right after page load; not proven). Redraws were reduced;
+  if it recurs, stop rebuilding the list on every render.
