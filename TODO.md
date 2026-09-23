@@ -32,14 +32,20 @@
    Watch: cron CPU was 13 ms on one run vs the Free plan's 10 ms guideline — if `wrangler tail`
    shows `exceededCpu`, trim work per run or move to Workers Paid.
    Check in ~1–2 weeks: `node scripts/export-d1.mjs && npm run benchmark -- --data data/d1`.
-2. **Tell/credit YATA and Prometheus** before recording at scale or showing their data to users.
+2. **YATA / Prometheus permission — messages SENT 2026-09-23, awaiting replies.**
+   - YATA: Kivou [2000607] (support via Discord ticket: https://yata.yt/discord).
+   - Prometheus: owner -R3x- [483525], built by EddyCro [2310495] (Discord: https://www.prombot.co.uk/join).
+   - If either asks: poll less often = change the cron in `worker/wrangler.jsonc`; stop storing
+     Prometheus predictions = drop the `published_predictions` insert in `worker/src/collector/feeds.ts`;
+     stop using a feed entirely = remove it from `FEEDS` there. Our own predictions only need YATA.
 3. **Xanax payments**: confirm with Torn staff that selling script access for items is allowed.
 4. **Flight times**: confirm in-game.
 
 ## Next
 - Collect ≥ 1–2 weeks, then read the benchmark and pick/weight models per item.
 - Ensemble + depletion model; store predictions & scores in D1 for the admin page.
-- `/api/stock`, `/api/history`, `/api/prediction` endpoints, then swap the panel off mock data.
+- ~1 day in: pull real Xanax cycle counts per country and give dated estimates for LOW/MEDIUM/HIGH confidence.
+- Share the script (Free plan) with ~5 testers for feedback once YATA/Prometheus reply.
 
 ## Known small issues
 - Windows shows flag emojis as letters. Swap to inline SVG flags later.
