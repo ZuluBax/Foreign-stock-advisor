@@ -119,6 +119,28 @@ describe('panel', () => {
     expect(text()).not.toContain('Confidence:');
   });
 
+  it('keeps the list where the player scrolled when the panel updates', async () => {
+    const handle = mount(fakeStock());
+    await flush();
+    lastShadow.querySelector('.list').scrollTop = 120;
+    button('Axe').click(); // re-renders twice: on click, and when the item details arrive
+    await flush();
+    expect(lastShadow.querySelector('.list').scrollTop).toBe(120);
+    await handle.refresh(); // the once-a-minute refresh re-renders too
+    expect(lastShadow.querySelector('.list').scrollTop).toBe(120);
+  });
+
+  it('starts a different country\'s list at the top', async () => {
+    mount(fakeStock());
+    await flush();
+    lastShadow.querySelector('.list').scrollTop = 120;
+    const sel = lastShadow.querySelector('[aria-label="Destination"]');
+    sel.value = 'can';
+    sel.dispatchEvent(new Event('change'));
+    await flush();
+    expect(lastShadow.querySelector('.list').scrollTop).toBe(0);
+  });
+
   it('filters sold-out / in-stock items', async () => {
     mount(fakeStock());
     await flush();

@@ -39,6 +39,7 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
   let auth = { status: prefs.getToken() ? 'checking' : 'signed_out', user: null, error: null };
   let accountOpen = false;
   let country = null;
+  let listShownFor = null; // destination whose list is currently on screen (for scroll keeping)
   let detail = null;
   let error = null;
 
@@ -243,6 +244,11 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
     const dest = getDestination(state.destinationId);
     const flightMinutes = flightMinutesFor(state.destinationId, state.travelMethod);
     const selectedHere = country?.items.some((i) => i.id === state.itemId);
+    // Every render rebuilds the item list, and a new list starts scrolled to the top. Carry the
+    // player's scroll position over, unless they switched country (a different list entirely).
+    const oldList = body.querySelector('.list');
+    const keepScroll = oldList && listShownFor === state.destinationId ? oldList.scrollTop : 0;
+    listShownFor = state.destinationId;
     // replaceChildren() renders null as the text "null", so drop empty slots first.
     body.replaceChildren(...[
       controls(),
@@ -261,6 +267,8 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
       accountSection(),
       adminSection(),
     ].filter(Boolean));
+    const newList = body.querySelector('.list');
+    if (newList && keepScroll) newList.scrollTop = keepScroll;
   }
 
   async function loadDetail() {
