@@ -66,6 +66,18 @@
      `scripts/build-userscript.mjs` only if a moderator says it isn't needed. When Premium goes on sale, drop
      "(not on sale yet)" from its wording.
 4. **Flight times**: confirm in-game.
+5. **Move to its own Cloudflare account before going Public (decided 2026-09-23).** The server address
+   `tfsfa-api.<account subdomain>.workers.dev` is inside the userscript (public on GreasyFork's Code tab), and
+   the current account subdomain is the owner's email prefix. Moving to a new free account under the same
+   Cloudflare login fixes that AND gives this project its own D1 daily limits (today it shares them with the
+   Shaka Workers). Blocked until the Cloudflare login is 7+ days old ("Your user account must be at least 7
+   days old to create a new Account") — owner retries Accounts → Create Account every few days.
+   Don't change the old account's subdomain instead: Shaka Guard hard-codes shaka-guard-reputation.<subdomain>.
+   Steps: new account + neutral workers.dev subdomain → D1 `tfsfa` there (data is ~0.7 MB: `wrangler d1 export`,
+   import with scripts/d1-run-sql.mjs) → account_id in wrangler.jsonc → secrets (new API_KEY_PEPPER is fine;
+   players just sign in again; owner re-adds TORN_MARKET_KEY and later TORN_PAYMENT_KEY) → deploy, check the
+   cron → rebuild the userscript with the new API_BASE (also scripts/dev-harness.mjs comment) → set
+   COLLECTOR_ENABLED=false on the old Worker → owner decides when to delete the old Worker + D1.
 
 ## Next
 - Collect ≥ 1–2 weeks, then read the benchmark and pick/weight models per item.
