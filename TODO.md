@@ -45,6 +45,12 @@
      Prometheus predictions = drop the `published_predictions` insert in `worker/src/collector/feeds.ts`;
      stop using a feed entirely = remove it from `FEEDS` there. Our own predictions only need YATA.
 3. **Xanax payments**: confirm with Torn staff that selling script access for items is allowed.
+   - **GreasyFork `@antifeature payment`: KEEP until a GreasyFork moderator answers** (owner asked in their
+     forum, 2026-09-23) whether in-game items count as "payment". Their rule says "pay the script author" and
+     doesn't mention money or items; no written ruling found. Another Torn script (CAT Script v3) charges Xanax
+     without the tag, which shows it's possible, not that it's allowed. Remove the tag from
+     `scripts/build-userscript.mjs` only if a moderator says it isn't needed. When Premium goes on sale, drop
+     "(not on sale yet)" from its wording.
 4. **Flight times**: confirm in-game.
 
 ## Next
