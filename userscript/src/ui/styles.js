@@ -99,6 +99,10 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .watch.on { border-color: var(--warn); color: var(--warn); }
 .watch:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .star { color: var(--warn); }
+.item-row .price.gain { color: var(--ok); } .item-row .price.loss { color: var(--bad); }
+.chip.sort { margin-left: auto; }
+.carry { align-items: center; justify-content: space-between; }
+.carry input { flex: 0 0 72px; text-align: right; }
 .accuracy-line { color: var(--text); }
 .credit { border-top: 1px solid var(--line); padding-top: 6px; }
 .hidden { display: none !important; }

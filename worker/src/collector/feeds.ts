@@ -23,6 +23,7 @@ import {
   type ShelfSummary,
 } from '../../../prediction-engine/src/index.ts';
 import { checkHealth } from './health';
+import { refreshMarketIfDue } from './market';
 
 export interface FeedSighting {
   country: string;
@@ -125,6 +126,8 @@ export interface FeedResult {
   prevRunAt?: number | null;
   /** Newest country report in state after this run (detects a stale feed). */
   newestReportAt?: number | null;
+  /** Torn item ids seen abroad (for the hourly market-price refresh). */
+  itemIds?: number[];
 }
 
 export async function collectFeeds(env: Env, now = Date.now(), fetcher: typeof fetch = fetch) {
@@ -140,6 +143,15 @@ export async function collectFeeds(env: Env, now = Date.now(), fetcher: typeof f
     } catch (err) {
       // One feed failing must not stop the other; the next minute retries.
       summary[feed.provider] = { countries: 0, rows: 0, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+  // Hourly market prices for profit. Off the Prometheus beat (minute % 5 !== 0) so no run does both.
+  const ids = summary.yata?.itemIds;
+  if (ids?.length && Math.floor(now / 60_000) % 5 !== 0) {
+    try {
+      await refreshMarketIfDue(env, new Set(ids), now, fetcher);
+    } catch (err) {
+      console.error('market refresh failed', err instanceof Error ? err.message : String(err));
     }
   }
   try {
@@ -166,7 +178,7 @@ async function store(env: Env, provider: string, stockHistory: 'always' | 'full-
     `SELECT provider, updated_at, CASE WHEN provider = ?1 THEN state_json END AS state_json,
             CASE WHEN json_valid(state_json) THEN json_extract(state_json, '$.day') END AS day,
             CASE WHEN json_valid(state_json) THEN json_extract(state_json, '$.writes') END AS writes
-     FROM collector_state WHERE provider != 'health'`,
+     FROM collector_state WHERE provider NOT IN ('health', 'market')`,
   ).bind(provider).all<{ provider: string; updated_at: number; state_json: string | null; day: string | null; writes: number | null }>();
   let state = emptyState();
   let prevRunAt: number | null = null;
@@ -255,7 +267,14 @@ async function store(env: Env, provider: string, stockHistory: 'always' | 'full-
   );
   await db.batch(writes);
   const reports = Object.values(state.countries);
-  return { countries: seen, rows: dataRows, capped: state.capped, prevRunAt, newestReportAt: reports.length ? Math.max(...reports) : null };
+  return {
+    countries: seen,
+    rows: dataRows,
+    capped: state.capped,
+    prevRunAt,
+    newestReportAt: reports.length ? Math.max(...reports) : null,
+    itemIds: scoring ? Object.keys(state.names).map(Number) : undefined,
+  };
 }
 
 /** A shelf just went empty or got restocked: track the spell, record the restock, score predictions. */

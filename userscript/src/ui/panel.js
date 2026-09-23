@@ -306,6 +306,8 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
         country,
         loading: country === null && loadingCountry,
         watched: watchedHere(),
+        sort: state.sort ?? 'name',
+        onSort: (s) => { state = prefs.update({ sort: s }); render(); },
         filter: state.filter ?? 'all',
         selectedId: state.itemId,
         onSelect: selectItem,
@@ -317,6 +319,8 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
         ? itemDetail({
             detail, row: selectedRow, countryUpdatedAt: country.updatedAt, countryId: state.destinationId, destination: dest, flightMinutes, now: t,
             watched: watchedHere().has(selectedRow.id), onToggleWatch: () => toggleWatch(selectedRow),
+            capacity: state.capacity ?? null,
+            onCapacity: (c) => { state = prefs.update({ capacity: c }); render(); },
           })
         : h('div', { class: 'small pad' }, 'Pick an item for price and restock details.'),
       notice ? h('div', { class: 'small warn', role: 'status' }, notice) : null,

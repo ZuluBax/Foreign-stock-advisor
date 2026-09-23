@@ -69,9 +69,9 @@
   TornPDA support, @homepageURL/@supportURL.
 
 ## Feature plan (agreed 2026-09-23) — remaining
-- **Group 2** (needs owner): profit calculations (server needs the owner's *Public-only* Torn API key as a
-  secret; Torn API v2 `/torn/items` gives every item's `value.market_price` in one call); Discord alerts via
-  each player's own webhook (owner OK'd storing them — add to privacy note).
+- **Group 2**: profit calculations only (server needs the owner's *Public-only* Torn API key as a secret;
+  Torn API v2 `/torn/items` gives every item's `value.market_price` in one call).
+  **Owner decision 2026-09-23: NO Discord webhooks for players** — don't build per-player Discord alerts.
 - **Group 3** (needs a look at real Torn pages first — never guess their layout): community observations
   from the abroad shop page; personal flight history.
 - **Travel tools:** "best trip right now" ranking (profit per hour incl. flight time and restock timing).

@@ -415,6 +415,60 @@ describe('panel', () => {
     expect(text()).toContain('Checked so far: our predictions 78% within ±5 min (51 checked) · simple timer 40% (47)');
   });
 
+  describe('profit', () => {
+    const withMarket = {
+      ...JAPAN,
+      items: [
+        { id: 8, name: 'Axe', qty: 5, price: 4200, marketPrice: 3000 },
+        { id: 206, name: 'Xanax', qty: 0, price: 830000, marketPrice: 900000 },
+        { id: 1, name: 'Unknown', qty: 3, price: 10, marketPrice: null },
+      ],
+    };
+
+    it('shows market value, profit per item, and per trip once the player enters their carry limit', async () => {
+      mount(fakeStock({ country: withMarket, detail: xanaxDetail({ market: { price: 900000, at: NOW } }) }));
+      await flush();
+      expect(text()).toContain('Torn market value$900,000');
+      expect(text()).toContain('Profit per item+$69,000'); // 900,000 - 831,000 estimated arrival price
+      expect(text()).toContain('Profit per tripEnter how many you carry');
+      const box = lastShadow.querySelector('input[aria-label="Items you carry per trip"]');
+      box.value = '29';
+      box.dispatchEvent(new Event('change'));
+      expect(prefs.load().capacity).toBe(29);
+      expect(text()).toContain('Profit per trip+$2,001,000 (29 items)');
+      expect(text()).toContain('before any selling fees');
+    });
+
+    it('rejects a nonsense carry number instead of showing a made-up total', async () => {
+      mount(fakeStock({ country: withMarket, detail: xanaxDetail({ market: { price: 900000, at: NOW } }) }));
+      await flush();
+      const box = lastShadow.querySelector('input[aria-label="Items you carry per trip"]');
+      box.value = '-4';
+      box.dispatchEvent(new Event('change'));
+      expect(prefs.load().capacity).toBeNull();
+      expect(text()).toContain('Enter how many you carry');
+    });
+
+    it('Sort: Profit puts the best earners first and shows profit instead of price', async () => {
+      mount(fakeStock({ country: withMarket }));
+      await flush();
+      button('Sort: Name').click();
+      const rows = [...lastShadow.querySelectorAll('.item-row')];
+      expect(rows.map((r) => r.querySelector('.name').textContent)).toEqual(['Xanax', 'Axe', 'Unknown']);
+      expect(rows[0].querySelector('.price').textContent).toBe('+$70,000');
+      expect(rows[1].querySelector('.price').textContent).toBe('−$1,200');
+      expect(rows[2].querySelector('.price').textContent).toBe('–');
+      expect(prefs.load().sort).toBe('profit');
+    });
+
+    it('shows no profit section when there is no market value yet (e.g. before the key is set)', async () => {
+      mount(fakeStock());
+      await flush();
+      expect(text()).not.toContain('Torn market value');
+      expect(lastShadow.querySelector('input[aria-label="Items you carry per trip"]')).toBeNull();
+    });
+  });
+
   it('never renders null / undefined / NaN', async () => {
     mount(fakeStock({ detail: xanaxDetail({ price: null, prediction: null, current: null, stats: null }) }));
     await flush();

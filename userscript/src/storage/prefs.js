@@ -15,6 +15,10 @@ export const DEFAULT_PREFS = Object.freeze({
   filter: 'all',
   /** Watched shelves for alerts: [{ country, itemId, name }] */
   watches: [],
+  /** How many items the player can carry per trip (they enter it; we don't guess). */
+  capacity: null,
+  /** List order: 'name' or 'profit'. */
+  sort: 'name',
   panel: { x: null, y: null, width: 340, minimised: false, closed: false },
 });
 

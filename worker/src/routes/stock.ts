@@ -4,6 +4,7 @@
 import type { Env } from '../env';
 import { HttpError, json } from '../lib/http';
 import { emptyState, parseRestocks, type CollectorState } from '../collector/feeds';
+import { MARKET_ROW, type MarketState } from '../collector/market';
 import { authenticate } from '../auth/sessions';
 import {
   DEFAULT_CONFIG,
@@ -24,15 +25,27 @@ const MAX_PRICE_ROWS = 2_000;
 const ACCURACY_SAMPLE = 400; // newest scored predictions for this shelf, all models
 const COUNTRY_RE = /^[a-z]{3}$/;
 
-async function loadState(env: Env): Promise<CollectorState | null> {
-  const row = await env.DB.prepare('SELECT state_json FROM collector_state WHERE provider = ?').bind(STOCK_SOURCE).first<{ state_json: string }>();
-  if (!row) return null;
-  try {
-    return { ...emptyState(), ...JSON.parse(row.state_json) };
-  } catch {
-    return null;
-  }
+/** The recorder's current view of every shelf, plus hourly Torn market prices (profit). One query. */
+async function loadState(env: Env): Promise<(CollectorState & { market: MarketState | null }) | null> {
+  const { results } = await env.DB.prepare('SELECT provider, state_json FROM collector_state WHERE provider IN (?, ?)')
+    .bind(STOCK_SOURCE, MARKET_ROW)
+    .all<{ provider: string; state_json: string }>();
+  const parse = (p: string) => {
+    const r = results.find((x) => x.provider === p);
+    if (!r) return null;
+    try {
+      return JSON.parse(r.state_json);
+    } catch {
+      return null;
+    }
+  };
+  const stock = parse(STOCK_SOURCE);
+  if (!stock) return null;
+  return { ...emptyState(), ...stock, market: parse(MARKET_ROW) };
 }
+
+/** Torn market value for an item, or null when we have none (no key yet, or not traded). */
+const marketPriceOf = (market: MarketState | null, id: number) => market?.prices?.[id] ?? null;
 
 function noData(): never {
   throw new HttpError(503, 'no_data_yet', 'No stock data recorded yet. Try again in a minute.');
@@ -45,12 +58,12 @@ export async function getStock(env: Env, url: URL, now = Date.now()): Promise<Re
   const state = await loadState(env);
   if (!state) noData();
 
-  const byCountry = new Map<string, { id: number; name: string; qty: number; price: number }[]>();
+  const byCountry = new Map<string, { id: number; name: string; qty: number; price: number; marketPrice: number | null }[]>();
   for (const [key, [qty, price]] of Object.entries(state.shelves)) {
     const [country, idStr] = key.split(':');
     if (!country || (only && country !== only)) continue;
     const id = Number(idStr);
-    byCountry.set(country, [...(byCountry.get(country) ?? []), { id, name: state.names[id] ?? `Item ${id}`, qty, price }]);
+    byCountry.set(country, [...(byCountry.get(country) ?? []), { id, name: state.names[id] ?? `Item ${id}`, qty, price, marketPrice: marketPriceOf(state.market, id) }]);
   }
   const countries = [...byCountry].map(([id, items]) => {
     const updatedAt = state.countries[id] ?? null;
@@ -62,7 +75,11 @@ export async function getStock(env: Env, url: URL, now = Date.now()): Promise<Re
     };
   });
   if (only && countries.length === 0) throw new HttpError(404, 'unknown_country', 'No data for that country.');
-  return json({ source: STOCK_SOURCE, generatedAt: now, countries }, 200, { 'Cache-Control': 'public, max-age=60' });
+  return json(
+    { source: STOCK_SOURCE, generatedAt: now, countries, marketPricesAt: state.market?.fetchedAt || null },
+    200,
+    { 'Cache-Control': 'public, max-age=60' },
+  );
 }
 
 /**
@@ -139,6 +156,8 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
     {
       country,
       item: { id: itemId, name: state.names[itemId] ?? `Item ${itemId}` },
+      // Torn market value (profit is worked out in the panel with the player's own carry limit).
+      market: { price: marketPriceOf(state.market, itemId), at: state.market?.fetchedAt || null },
       current: seenAt ? { qty: shelf[0], price: shelf[1], seenAt, stale: now - seenAt > STALE_AFTER_MS } : null,
       price: lite ? null : priceEst,
       prediction,

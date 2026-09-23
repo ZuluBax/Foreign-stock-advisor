@@ -4,6 +4,9 @@ import { h, fmtMoney, fmtQty } from './dom.js';
 import { formatTctShort, formatTct, formatAge, formatDuration } from '../util/time.js';
 import { planFlight } from '../../../prediction-engine/src/flight.ts';
 import { flagEl } from './flags.js';
+import { profitEach, profitPerTrip, parseCapacity } from '../util/profit.js';
+
+const signedMoney = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + fmtMoney(Math.abs(n));
 
 // Measured accuracy is shown only once enough predictions have been scored to mean something.
 const MIN_SCORED_TO_SHOW = 10;
@@ -16,14 +19,23 @@ export const FILTERS = [
 ];
 
 /** Item list for one country. */
-export function itemList({ country, loading = false, filter, selectedId, onSelect, onFilter, now, watched = new Set() }) {
+export function itemList({ country, loading = false, filter, selectedId, onSelect, onFilter, now, watched = new Set(), sort = 'name', onSort = null }) {
   if (!country) return h('div', { class: 'status unknown' }, loading ? 'Loading…' : 'No data for this country yet.');
   const items = country.items.filter((i) => filter === 'in' ? i.qty > 0 : filter === 'out' ? i.qty === 0 : true);
+  const byProfit = sort === 'profit';
+  if (byProfit) {
+    // Best earners first; items without a market value go last.
+    const p = (i) => profitEach(i.marketPrice, i.price) ?? -Infinity;
+    items.sort((a, b) => p(b) - p(a));
+  }
   const meta = h('div', { class: 'meta' },
     country.updatedAt ? `Updated ${formatAge(country.updatedAt, now)} · ${formatTct(country.updatedAt)} TCT` : 'No update time',
     country.stale ? h('span', { class: 'warn' }, ' · may be out of date') : null);
   const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter items' },
-    FILTERS.map(([id, label]) => h('button', { class: `chip${filter === id ? ' on' : ''}`, 'aria-pressed': String(filter === id), onclick: () => onFilter(id) }, label)));
+    FILTERS.map(([id, label]) => h('button', { class: `chip${filter === id ? ' on' : ''}`, 'aria-pressed': String(filter === id), onclick: () => onFilter(id) }, label)),
+    onSort
+      ? h('button', { class: `chip sort${byProfit ? ' on' : ''}`, 'aria-pressed': String(byProfit), title: 'Sort by profit per item (Torn market value − price abroad)', onclick: () => onSort(byProfit ? 'name' : 'profit') }, byProfit ? 'Sort: Profit' : 'Sort: Name')
+      : null);
   const list = h('div', { class: 'list', role: 'list' },
     items.length === 0
       ? h('div', { class: 'small pad' }, 'Nothing matches this filter.')
@@ -35,7 +47,9 @@ export function itemList({ country, loading = false, filter, selectedId, onSelec
         },
         h('span', { class: 'name' }, watched.has(i.id) ? h('span', { class: 'star', 'aria-label': 'Watched' }, '★ ') : null, i.name),
         h('span', { class: 'qty' }, i.qty === 0 ? 'SOLD OUT' : fmtQty(i.qty)),
-        h('span', { class: 'price' }, fmtMoney(i.price)))));
+        byProfit
+          ? h('span', { class: `price ${(profitEach(i.marketPrice, i.price) ?? 0) >= 0 ? 'gain' : 'loss'}` }, profitEach(i.marketPrice, i.price) === null ? '–' : signedMoney(profitEach(i.marketPrice, i.price)))
+          : h('span', { class: 'price' }, fmtMoney(i.price)))));
   return h('div', {}, meta, chips, list);
 }
 
@@ -48,7 +62,7 @@ const STATE_TEXT = {
 };
 
 /** Detail card for one item: stock, price, restock prediction, and when to leave. */
-export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, countryId = null, destination, flightMinutes, now, watched = false, onToggleWatch = null }) {
+export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, countryId = null, destination, flightMinutes, now, watched = false, onToggleWatch = null, capacity = null, onCapacity = null }) {
   // Until the server's full answer arrives, show what the list already knows (stock + price).
   const detail = full ?? (row && {
     country: countryId,
@@ -76,6 +90,17 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
     ['Est. price on arrival', price?.estimate != null ? fmtMoney(price.estimate) : partial ? '…' : '–'],
     ['Likely price range', price?.low != null ? `${fmtMoney(price.low)} – ${fmtMoney(price.high)}` : partial ? '…' : '–'],
     ['Your flight', formatDuration(flightMinutes)],
+  ];
+
+  // Profit (free): Torn market value vs the price you'd pay abroad (estimate on arrival if we have one).
+  const marketPrice = detail.market?.price ?? row?.marketPrice ?? null;
+  const buyAt = price?.estimate ?? current?.price ?? null;
+  const each = profitEach(marketPrice, buyAt);
+  const trip = profitPerTrip({ each, capacity, qty: current?.qty ?? 0 });
+  const profitRows = marketPrice === null ? [] : [
+    ['Torn market value', fmtMoney(marketPrice)],
+    ['Profit per item', each === null ? '–' : signedMoney(each)],
+    ['Profit per trip', trip ? `${signedMoney(trip.total)} (${trip.units} items)` : 'Enter how many you carry'],
   ];
 
   const restock = [];
@@ -128,7 +153,16 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
             onclick: onToggleWatch,
           }, watched ? '★ Watching' : '☆ Watch')
         : null),
-    h('dl', {}, rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+    h('dl', {}, [...rows, ...profitRows].flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+    marketPrice !== null && onCapacity
+      ? h('label', { class: 'row small carry' }, 'Items you carry per trip',
+          h('input', {
+            type: 'number', min: '1', max: '500', step: '1', inputmode: 'numeric', value: capacity ?? '', placeholder: 'e.g. 29',
+            'aria-label': 'Items you carry per trip',
+            onchange: (e) => onCapacity(parseCapacity(e.target.value)),
+          }))
+      : null,
+    marketPrice !== null ? h('div', { class: 'small' }, 'Profit is before any selling fees. Market values from Torn, updated hourly.') : null,
     h('div', { class: 'restock' }, h('div', { class: 'section-title' }, 'Restock', h('span', { class: 'badge beta', title: 'Predictions are still being tested against real restocks' }, 'BETA')), ...restock),
     // Free users on an empty shelf: no flight state at all — "LOW CONFIDENCE" would be misleading.
     locked || partial ? null : h('div', { class: `status ${stateClass}` }, stateLabel),

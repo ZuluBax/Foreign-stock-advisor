@@ -5,6 +5,7 @@ import { isAdmin, type AuthedUser } from '../auth/sessions';
 import { HttpError, json } from '../lib/http';
 import { emptyState, parseRestocks, type CollectorState } from '../collector/feeds';
 import { loadHealth } from '../collector/health';
+import { loadMarket } from '../collector/market';
 import { median } from '../../../prediction-engine/src/index.ts';
 
 const DAY_MS = 86_400_000;
@@ -38,7 +39,7 @@ export async function getAdminSummary(env: Env, user: AuthedUser, now = Date.now
       `SELECT COUNT(DISTINCT user_id) AS premium, COUNT(DISTINCT CASE WHEN expires_at <= ?2 THEN user_id END) AS expiring
        FROM subscriptions WHERE status = 'active' AND expires_at > ?1`,
     ).bind(now, now + 7 * DAY_MS),
-    env.DB.prepare(`SELECT provider, state_json, updated_at FROM collector_state WHERE provider != 'health'`),
+    env.DB.prepare(`SELECT provider, state_json, updated_at FROM collector_state WHERE provider NOT IN ('health', 'market')`),
     env.DB.prepare('SELECT country, torn_item_id, restocks_json FROM shelf_stats'),
     env.DB.prepare(`SELECT country, torn_item_id, model, error_s FROM prediction_log WHERE outcome = 'scored' ORDER BY id DESC LIMIT ?`).bind(ACCURACY_SAMPLE),
     env.DB.prepare(`SELECT outcome, COUNT(*) AS n FROM prediction_log GROUP BY outcome`),
@@ -104,6 +105,10 @@ export async function getAdminSummary(env: Env, user: AuthedUser, now = Date.now
         return { country, model, ...accuracyOf(errs) };
       }),
       health: await loadHealth(env.DB),
+      market: await (async () => {
+        const m = await loadMarket(env.DB);
+        return m ? { fetchedAt: m.fetchedAt || null, items: Object.keys(m.prices ?? {}).length, error: m.error } : { fetchedAt: null, items: 0, error: env.TORN_MARKET_KEY ? null : 'No TORN_MARKET_KEY secret set' };
+      })(),
     },
     200,
     { 'Cache-Control': 'private, no-store' },
