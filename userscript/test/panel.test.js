@@ -715,6 +715,20 @@ describe('panel', () => {
     expect(lastShadow.querySelector('.credit').textContent).toContain('Predictions are estimates, never guarantees. · v0.11.1');
   });
 
+  it('offers a later restock on a new shelf too (LOW CONFIDENCE, the case seen live)', async () => {
+    // Only 4 past restocks: the rule of thumb says LOW confidence, so the state is LOW_CONFIDENCE, not LATE.
+    const optimal = NOW + 60 * MIN;
+    const detail = xanaxDetail({
+      prediction: { model: 'empty-conditional', asOf: NOW, optimal, earliest: optimal - 10 * MIN, latest: optimal + 10 * MIN, sampleSize: 4 },
+      stats: { restocksSeen: 5, lastRestockAt: NOW - 70 * MIN, medianEmptyMinutes: 120, cycle: { medianMinutes: 130, spreadMinutes: 5 } },
+    });
+    mount(fakeStock({ detail }));
+    await flush();
+    expect(text()).toContain('LOW CONFIDENCE'); // stays honest about the confidence
+    expect(text()).toContain('Too late for that one. Next chance: restock ≈ 08:20 TCT');
+    expect(text()).toContain('Leave at 04:35 TCT');
+  });
+
   it('never renders null / undefined / NaN', async () => {
     mount(fakeStock({ detail: xanaxDetail({ price: null, prediction: null, current: null, stats: null }) }));
     await flush();

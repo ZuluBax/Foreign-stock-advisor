@@ -135,8 +135,12 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
   const serverConfidence = detail.confidence ? { confidence: detail.confidence.label, reasons: detail.confidence.reasons } : null;
   const plan = planFlight({ prediction, flightMinutes, now, inStock, confidence: serverConfidence });
   // Too late for the predicted restock on a long flight? Offer the first later restock still reachable.
-  const later = plan.state === 'LATE' ? nextReachableRestock({ prediction, cycle: stats?.cycle ?? null, flightMinutes, now }) : null;
-  const [stateLabel, stateClass] = later ? ['⏳ WAIT — for a later restock', 'wait'] : STATE_TEXT[plan.state];
+  // LOW_CONFIDENCE too: a new shelf (fewer than 5 checked predictions) is LOW, never LATE, and that is
+  // exactly when this was missed live (Japan Xanax, 2026-09-23). Its label stays LOW CONFIDENCE.
+  const later = !inStock && (plan.state === 'LATE' || plan.state === 'LOW_CONFIDENCE')
+    ? nextReachableRestock({ prediction, cycle: stats?.cycle ?? null, flightMinutes, now })
+    : null;
+  const [stateLabel, stateClass] = later && plan.state === 'LATE' ? ['⏳ WAIT — for a later restock', 'wait'] : STATE_TEXT[plan.state];
 
   const rows = [
     ['Stock now', current ? (inStock ? fmtQty(current.qty) : 'Sold out') : '–'],
