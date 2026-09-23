@@ -249,6 +249,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
         h('a', { href: `https://www.torn.com/profiles.php?XID=${payment.recipientId}`, target: '_blank', rel: 'noopener' }, who),
         ' in Torn.'),
       h('div', { class: 'small warn' }, "Don't send anonymously — we can't tell who it came from."),
+      h('div', { class: 'small warn' }, 'No refunds: Xanax sent is not given back, even if you stop using the script.'),
       h('div', { class: 'small' }, 'It shows up here within about 5 minutes.'),
       h('button', { class: 'btn secondary', disabled: checkingPayment, onclick: checkPayment }, checkingPayment ? 'Checking…' : 'Check now'));
   }

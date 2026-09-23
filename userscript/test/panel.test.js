@@ -590,6 +590,7 @@ describe('panel', () => {
     expect(text()).toContain('⭐ Get Premium');
     expect(text()).toContain('1 Xanax = 15 days Premium');
     expect(text()).toContain('24 Xanax = 360 days');
+    expect(text()).toContain('No refunds: Xanax sent is not given back, even if you stop using the script.');
     expect(text()).toContain('Send it to LordZulu [3954550] in Torn.');
     expect(lastShadow.querySelector('.pay a').getAttribute('href')).toBe('https://www.torn.com/profiles.php?XID=3954550');
 
