@@ -38,7 +38,6 @@ Every Xanax adds another 15 days — e.g. **24 Xanax = 360 days**.
 - **Don't send anonymously** — we can't tell who it came from.
 - **No refunds:** Xanax sent is not given back, even if you stop using the script.
 
-<!-- TODO: paste the GreasyFork moderator's required payment wording here before publishing. -->
 
 ---
 

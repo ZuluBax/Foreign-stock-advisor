@@ -57,9 +57,14 @@
    is credited once. Anonymous sends can't be credited: they show under admin → payments → unmatched.
    Gifts from before the switch-on are NOT back-paid. **Any** Xanax sent to the owner buys Premium.
    To switch on: (a) owner makes a new Limited key and sets it as secret `TORN_PAYMENT_KEY`;
-   (b) update the @antifeature wording (below) to what the GreasyFork moderator requires;
+   (b) update the @antifeature wording (below) — no required wording, just drop "(not on sale yet)";
    (c) set `PAYMENTS_ENABLED` to "true" in `worker/wrangler.jsonc` and deploy.
-   - **GreasyFork `@antifeature payment`: KEEP until a GreasyFork moderator answers** (owner asked in their
+   - **GreasyFork `@antifeature payment`: MODERATOR ANSWERED 2026-09-23 — it is REQUIRED** (JasonBarnabe:
+     "Yes."; other scripts without it are just unreported). No special wording required. When payments go on,
+     change it in `scripts/build-userscript.mjs` to: "Optional Premium, paid with in-game Xanax (1 Xanax = 15 days):
+     restock predictions and flight planning. Stock, prices and profit are free."
+     Thread: https://greasyfork.org/en/discussions/greasyfork/340329-antifeature-payment
+   - (Old note) (owner asked in their
      forum, 2026-09-23) whether in-game items count as "payment". Their rule says "pay the script author" and
      doesn't mention money or items; no written ruling found. Another Torn script (CAT Script v3) charges Xanax
      without the tag, which shows it's possible, not that it's allowed. Remove the tag from
