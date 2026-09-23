@@ -33,6 +33,14 @@ export function formatTctShort(ms) {
   return tctShortFormatter.format(new Date(ms));
 }
 
+const tctDateFormatter = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+/** "8 Oct, 18:30" in Torn time (for Premium end dates). */
+export function formatTctDate(ms) {
+  assertValid(ms);
+  return tctDateFormatter.format(new Date(ms));
+}
+
 /** "7h 18m" / "45m" / "0m". Negative durations are clamped to 0. */
 export function formatDuration(minutes) {
   if (!Number.isFinite(minutes)) throw new TypeError(`Invalid duration: ${minutes}`);

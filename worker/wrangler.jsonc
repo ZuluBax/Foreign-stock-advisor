@@ -20,11 +20,19 @@
     // Torn player ids that may switch their own plan Free/Premium in the panel (testing only).
     "TESTER_TORN_IDS": "3954550",
     // Torn player ids who can open the admin dashboard in the panel.
-    "ADMIN_TORN_IDS": "3954550"
+    "ADMIN_TORN_IDS": "3954550",
+    // Xanax payments (see src/collector/payments.ts). Stays "false" until the TORN_PAYMENT_KEY secret
+    // is set AND the GreasyFork @antifeature wording is updated. Torn staff approved (2026-09-23).
+    "PAYMENTS_ENABLED": "false",
+    "PAYMENT_RECIPIENT_ID": "3954550",
+    "PAYMENT_RECIPIENT_NAME": "LordZulu",
+    "DAYS_PER_XANAX": "15"
   },
   // Secrets (set with `wrangler secret put`, or .dev.vars locally — never committed):
   //   API_KEY_PEPPER    – random 32+ byte string used to HMAC Torn API keys
   //   ALERT_WEBHOOK_URL – optional Discord webhook for recorder alerts
+  //   TORN_MARKET_KEY   – owner's Public-only key (hourly market prices)
+  //   TORN_PAYMENT_KEY  – owner's LIMITED key, read-only use of /user/events for Xanax payments
   "d1_databases": [
     {
       "binding": "DB",

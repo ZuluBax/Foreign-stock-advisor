@@ -50,7 +50,15 @@
    - If either asks: poll less often = change the cron in `worker/wrangler.jsonc`; stop storing
      Prometheus predictions = drop the `published_predictions` insert in `worker/src/collector/feeds.ts`;
      stop using a feed entirely = remove it from `FEEDS` there. Our own predictions only need YATA.
-3. **Xanax payments**: confirm with Torn staff that selling script access for items is allowed.
+3. **Xanax payments — BUILT (v0.8.0), switched OFF.** Torn staff said item payments are OK (2026-09-23;
+   paste their exact reply here for the record). How it works: `worker/src/collector/payments.ts` reads the
+   owner's /user/events every 5 min with a LIMITED key (secret `TORN_PAYMENT_KEY`) and adds 15 days per Xanax
+   to the sender ("some Xanax" = 1, "2x Xanax" = 2 — wording checked against real events). Each Torn event id
+   is credited once. Anonymous sends can't be credited: they show under admin → payments → unmatched.
+   Gifts from before the switch-on are NOT back-paid. **Any** Xanax sent to the owner buys Premium.
+   To switch on: (a) owner makes a new Limited key and sets it as secret `TORN_PAYMENT_KEY`;
+   (b) update the @antifeature wording (below) to what the GreasyFork moderator requires;
+   (c) set `PAYMENTS_ENABLED` to "true" in `worker/wrangler.jsonc` and deploy.
    - **GreasyFork `@antifeature payment`: KEEP until a GreasyFork moderator answers** (owner asked in their
      forum, 2026-09-23) whether in-game items count as "payment". Their rule says "pay the script author" and
      doesn't mention money or items; no written ruling found. Another Torn script (CAT Script v3) charges Xanax

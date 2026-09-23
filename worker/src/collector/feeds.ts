@@ -24,6 +24,7 @@ import {
 } from '../../../prediction-engine/src/index.ts';
 import { checkHealth } from './health';
 import { refreshMarketIfDue } from './market';
+import { checkPaymentsIfDue } from './payments';
 
 export interface FeedSighting {
   country: string;
@@ -152,6 +153,15 @@ export async function collectFeeds(env: Env, now = Date.now(), fetcher: typeof f
       await refreshMarketIfDue(env, new Set(ids), now, fetcher);
     } catch (err) {
       console.error('market refresh failed', err instanceof Error ? err.message : String(err));
+    }
+  }
+  // Xanax payments every 5 minutes, on a minute of their own (Prometheus is on % 5 === 0).
+  if (Math.floor(now / 60_000) % 5 === 2) {
+    try {
+      const p = await checkPaymentsIfDue(env, now, fetcher);
+      if ('error' in p && p.error) console.warn('payment check failed', p.error);
+    } catch (err) {
+      console.error('payment check failed', err instanceof Error ? err.message : String(err));
     }
   }
   try {

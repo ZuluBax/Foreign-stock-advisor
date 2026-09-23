@@ -7,6 +7,7 @@ import { getItem, getStock } from './routes/stock';
 import { setTesterPlan } from './routes/tester';
 import { getAccuracy } from './routes/accuracy';
 import { getAdminSummary } from './routes/admin';
+import { paymentInfo } from './collector/payments';
 
 type Handler = (req: Request, env: Env, ctx: ExecutionContext) => Promise<Response>;
 
@@ -33,12 +34,12 @@ const routes: Record<string, Handler> = {
       if (!success) throw new HttpError(429, 'rate_limited', 'Too many sign-in attempts. Wait a minute.');
     }
     const body = await readJsonObject(req);
-    return json(await exchangeApiKey(env, body.apiKey));
+    return json({ ...(await exchangeApiKey(env, body.apiKey)), payment: paymentInfo(env) });
   },
 
   'GET /api/user': async (req, env) => {
     const u = await authenticate(env, req);
-    return json({ user: { tornUserId: u.tornUserId, subscriptionStatus: u.subscriptionStatus, subscriptionExpiresAt: u.subscriptionExpiresAt, isTester: u.isTester, isAdmin: u.isAdmin } });
+    return json({ user: { tornUserId: u.tornUserId, subscriptionStatus: u.subscriptionStatus, subscriptionExpiresAt: u.subscriptionExpiresAt, isTester: u.isTester, isAdmin: u.isAdmin }, payment: paymentInfo(env) });
   },
 
   // A client bug (userscript v0.4.1) re-requested this ~10x/second in a loop. Each call reads a lot

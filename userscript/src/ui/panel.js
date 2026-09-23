@@ -6,6 +6,7 @@ import { h } from './dom.js';
 import { itemList, itemDetail, adminView, accuracyLine, tripsView } from './views.js';
 import { MAX_WATCHES } from '../services/alerts.js';
 import { flagEl } from './flags.js';
+import { formatTctDate } from '../util/time.js';
 import { DESTINATIONS, TRAVEL_METHODS, getDestination, flightMinutesFor } from '../config/destinations.js';
 
 // Torn API ToS requires this disclosure wherever a key is requested.
@@ -46,6 +47,9 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     : savedUser
       ? { status: 'signed_in', user: savedUser, error: null }
       : { status: 'restoring', user: null, error: null };
+  // How to buy Premium (server sends it only while Xanax payments are switched on).
+  let payment = null;
+  let checkingPayment = false;
   let accountOpen = false;
   let country = null;
   let listShownFor = null; // destination whose list is currently on screen (for scroll keeping)
@@ -163,9 +167,12 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     const patch = {};
     const w = Math.round(panel.offsetWidth);
     if (w > 0 && w !== state.panel.width) patch.width = w;
+    // Skip heights the screen forced (max-height: 100vh - 16px): seen when the browser window was
+    // briefly 408px tall — the squeezed 392px got saved and the panel stayed small afterwards.
     if (!state.panel.minimised && panel.style.height) {
       const hgt = Math.round(panel.offsetHeight);
-      if (hgt > 0 && hgt !== state.panel.height) patch.height = hgt;
+      const squeezed = hgt >= window.innerHeight - 17;
+      if (hgt > 0 && !squeezed && hgt !== state.panel.height) patch.height = hgt;
     }
     if (Object.keys(patch).length) state = prefs.update({ panel: patch });
   }).observe(panel);
@@ -192,7 +199,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     const wrap = h('details', { open: accountOpen, ontoggle: (e) => { if (e.target.open !== accountOpen) accountOpen = e.target.open; } }, h('summary', {}, auth.status === 'signed_in' ? `👤 Signed in as ${auth.user.tornUserId}` : '👤 Account'));
     if (auth.status === 'signed_in') {
       wrap.append(h('div', { class: 'row' },
-        h('span', { class: 'small', style: 'flex:1' }, `Plan: ${auth.user.subscriptionStatus}`),
+        h('span', { class: 'small', style: 'flex:1' }, planText(auth.user)),
         h('button', { class: 'btn secondary', onclick: signOut }, 'Sign out')));
       if (auth.user.isTester) {
         // The server decides; this only asks it to switch the tester's own subscription.
@@ -206,6 +213,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
               onclick: () => switchPlan(p),
             }, p === 'free' ? 'Free' : 'Premium')))));
       }
+      if (payment) wrap.append(payBox());
       if (auth.error) wrap.append(h('div', { class: 'small error', role: 'alert' }, auth.error));
       return wrap;
     }
@@ -222,6 +230,46 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     return wrap;
   }
 
+  function planText(user) {
+    if (user.subscriptionStatus !== 'premium') return 'Plan: Free';
+    return Number.isFinite(user.subscriptionExpiresAt) ? `⭐ Premium until ${formatTctDate(user.subscriptionExpiresAt)} TCT` : '⭐ Plan: Premium';
+  }
+
+  // Players pay by sending Xanax in Torn; the server reads the recipient's events every 5 minutes.
+  function payBox() {
+    const who = `${payment.recipientName} [${payment.recipientId}]`;
+    const premium = auth.user.subscriptionStatus === 'premium';
+    return h('div', { class: 'pay' },
+      h('div', {}, premium ? '⭐ Add more Premium time' : '⭐ Get Premium'),
+      h('div', { class: 'small' },
+        'Send Xanax to ',
+        h('a', { href: `https://www.torn.com/profiles.php?XID=${payment.recipientId}`, target: '_blank', rel: 'noopener' }, who),
+        ` in Torn. Each Xanax adds ${payment.daysPerXanax} days, and days stack.`),
+      h('div', { class: 'small warn' }, "Don't send anonymously — we can't tell who it came from."),
+      h('div', { class: 'small' }, 'It shows up here within about 5 minutes.'),
+      h('button', { class: 'btn secondary', disabled: checkingPayment, onclick: checkPayment }, checkingPayment ? 'Checking…' : 'Check now'));
+  }
+
+  async function checkPayment() {
+    if (checkingPayment) return;
+    checkingPayment = true;
+    render();
+    try {
+      const res = await api.me();
+      prefs.setUser(res.user);
+      payment = res.payment ?? null;
+      auth = { status: 'signed_in', user: res.user, error: null };
+    } catch (err) {
+      if (err.status === 401) {
+        prefs.clearToken();
+        auth = { status: 'signed_out', user: null, error: 'Your sign-in expired — please sign in again.' };
+      } else auth = { ...auth, error: `Couldn't check: ${err.message}` };
+    }
+    checkingPayment = false;
+    // Premium may have just started: reload the item so predictions appear.
+    reloadDetail();
+  }
+
   async function signIn(key) {
     const trimmed = key.trim();
     if (!/^[A-Za-z0-9]{16}$/.test(trimmed)) {
@@ -234,6 +282,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       const res = await api.validateKey(trimmed);
       prefs.setToken(res.token);
       prefs.setUser(res.user);
+      payment = res.payment ?? null;
       auth = { status: 'signed_in', user: res.user, error: null };
     } catch (err) {
       auth = { status: 'signed_out', user: null, error: err.message };
@@ -449,6 +498,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     try {
       const res = await api.me();
       prefs.setUser(res.user);
+      payment = res.payment ?? null;
       auth = { status: 'signed_in', user: res.user, error: null };
     } catch (err) {
       if (err.status === 401) {

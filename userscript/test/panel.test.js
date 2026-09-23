@@ -205,7 +205,7 @@ describe('panel', () => {
     expect(api.setTesterPlan).toHaveBeenCalledWith('premium');
     expect(stock.invalidate).toHaveBeenCalled();
     expect(stock.item.mock.calls.length).toBeGreaterThan(before);
-    expect(text()).toContain('Plan: premium');
+    expect(text()).toContain('Plan: Premium');
     backToMain();
     expect(text()).toContain('Predicted restock: approximately');
   });
@@ -568,6 +568,35 @@ describe('panel', () => {
     expect(lastShadow.querySelector('.list').style.height).toBe('400px');
     lastShadow.querySelector('.chip').click(); // any redraw rebuilds the list
     expect(lastShadow.querySelector('.list').style.height).toBe('400px');
+  });
+
+  it('shows how to pay with Xanax only while the server has payments on', async () => {
+    prefs.setToken('tok');
+    const payment = { recipientId: 3954550, recipientName: 'LordZulu', daysPerXanax: 15 };
+    const free = { tornUserId: 1, subscriptionStatus: 'free', subscriptionExpiresAt: null, isTester: false };
+    const paid = { ...free, subscriptionStatus: 'premium', subscriptionExpiresAt: Date.UTC(2026, 9, 8, 18, 30) };
+    const me = vi.fn(async () => ({ user: free, payment: null }));
+    mount(fakeStock(), { api: { validateKey: vi.fn(), me } });
+    await flush();
+    openSettings();
+    expect(text()).toContain('Plan: Free');
+    expect(text()).not.toContain('Send Xanax');
+
+    document.body.innerHTML = '';
+    me.mockResolvedValue({ user: free, payment });
+    mount(fakeStock(), { api: { validateKey: vi.fn(), me } });
+    await flush();
+    openSettings();
+    expect(text()).toContain('⭐ Get Premium');
+    expect(text()).toContain('Send Xanax to LordZulu [3954550] in Torn. Each Xanax adds 15 days');
+    expect(lastShadow.querySelector('.pay a').getAttribute('href')).toBe('https://www.torn.com/profiles.php?XID=3954550');
+
+    // "Check now" asks the server again and shows the new end date.
+    me.mockResolvedValue({ user: paid, payment });
+    [...lastShadow.querySelectorAll('.pay button')].find((b) => b.textContent === 'Check now').click();
+    await flush();
+    expect(text()).toContain('⭐ Premium until 8 Oct, 18:30 TCT');
+    expect(text()).toContain('⭐ Add more Premium time');
   });
 
   it('never renders null / undefined / NaN', async () => {

@@ -6,6 +6,7 @@ import { HttpError, json } from '../lib/http';
 import { emptyState, parseRestocks, type CollectorState } from '../collector/feeds';
 import { loadHealth } from '../collector/health';
 import { loadMarket } from '../collector/market';
+import { loadPayments, paymentsEnabled } from '../collector/payments';
 import { median } from '../../../prediction-engine/src/index.ts';
 
 const DAY_MS = 86_400_000;
@@ -39,7 +40,7 @@ export async function getAdminSummary(env: Env, user: AuthedUser, now = Date.now
       `SELECT COUNT(DISTINCT user_id) AS premium, COUNT(DISTINCT CASE WHEN expires_at <= ?2 THEN user_id END) AS expiring
        FROM subscriptions WHERE status = 'active' AND expires_at > ?1`,
     ).bind(now, now + 7 * DAY_MS),
-    env.DB.prepare(`SELECT provider, state_json, updated_at FROM collector_state WHERE provider NOT IN ('health', 'market')`),
+    env.DB.prepare(`SELECT provider, state_json, updated_at FROM collector_state WHERE provider NOT IN ('health', 'market', 'payments')`),
     env.DB.prepare('SELECT country, torn_item_id, restocks_json FROM shelf_stats'),
     env.DB.prepare(`SELECT country, torn_item_id, model, error_s FROM prediction_log WHERE outcome = 'scored' ORDER BY id DESC LIMIT ?`).bind(ACCURACY_SAMPLE),
     env.DB.prepare(`SELECT outcome, COUNT(*) AS n FROM prediction_log GROUP BY outcome`),
@@ -108,6 +109,11 @@ export async function getAdminSummary(env: Env, user: AuthedUser, now = Date.now
       market: await (async () => {
         const m = await loadMarket(env.DB);
         return m ? { fetchedAt: m.fetchedAt || null, items: Object.keys(m.prices ?? {}).length, error: m.error } : { fetchedAt: null, items: 0, error: env.TORN_MARKET_KEY ? null : 'No TORN_MARKET_KEY secret set' };
+      })(),
+      payments: await (async () => {
+        const p = await loadPayments(env.DB);
+        const status = paymentsEnabled(env) ? 'on' : env.PAYMENTS_ENABLED === 'true' ? 'on, but no TORN_PAYMENT_KEY secret' : 'off';
+        return { status, lastOkAt: p?.lastOkAt ?? null, error: p?.error ?? null, creditedTotal: p?.creditedTotal ?? 0, unmatched: p?.unmatched ?? [] };
       })(),
     },
     200,
