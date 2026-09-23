@@ -602,6 +602,54 @@ describe('panel', () => {
     expect(text()).toContain('⭐ Add more Premium time');
   });
 
+  describe('✈ Best trips', () => {
+    // Mexico: 26 min each way (standard). Plushie +$500 each, Flower sold out.
+    const MEXICO = {
+      id: 'mex', updatedAt: NOW - MIN, stale: false,
+      items: [
+        { id: 1, name: 'Plushie', qty: 300, price: 100, marketPrice: 600 },
+        { id: 2, name: 'Flower', qty: 0, price: 100, marketPrice: 900 },
+      ],
+    };
+    const withAll = (extra = {}) => ({ ...fakeStock(), all: vi.fn(async () => [MEXICO]), predictions: vi.fn(async () => ({ shelves: [] })), ...extra });
+
+    it('ranks in-stock trips for free players and opens the picked item', async () => {
+      prefs.update({ capacity: 10 });
+      const stock = withAll();
+      mount(stock);
+      await flush();
+      button('✈ Best trips right now').click();
+      await flush();
+      expect(text()).toContain('Mexico — Plushie');
+      expect(text()).toContain('+$5,000 per trip (10)');
+      expect(text()).toContain('⭐ Premium also shows sold-out items');
+      expect(text()).not.toContain('Flower');
+      expect(stock.predictions).not.toHaveBeenCalled(); // free: never asks for Premium data
+      lastShadow.querySelector('.best-row').click();
+      await flush();
+      expect(prefs.load()).toMatchObject({ destinationId: 'mex', itemId: 1 });
+      expect(lastShadow.querySelector('.best-row')).toBeNull(); // back on the main view
+    });
+
+    it('Premium adds a sold-out item predicted to restock when you land', async () => {
+      prefs.setToken('tok');
+      const user = { tornUserId: 1, subscriptionStatus: 'premium', subscriptionExpiresAt: NOW + 86_400_000, isTester: false };
+      prefs.setUser(user);
+      const land = NOW + 26 * MIN;
+      const stock = withAll({
+        predictions: vi.fn(async () => ({ shelves: [{ country: 'mex', itemId: 2, confidence: 'HIGH', prediction: { earliest: land - 5 * MIN, optimal: land + 3 * MIN, latest: land + 10 * MIN } }] })),
+      });
+      mount(stock, { api: { validateKey: vi.fn(), me: vi.fn(async () => ({ user, payment: null })) } });
+      await flush();
+      button('✈ Best trips right now').click();
+      await flush();
+      expect(stock.predictions).toHaveBeenCalled();
+      expect(text()).toContain('Mexico — Flower');
+      expect(text()).toContain('⭐ Sold out now — restock ≈');
+      expect(text()).not.toContain('⭐ Premium also shows');
+    });
+  });
+
   it('never renders null / undefined / NaN', async () => {
     mount(fakeStock({ detail: xanaxDetail({ price: null, prediction: null, current: null, stats: null }) }));
     await flush();

@@ -12,6 +12,7 @@ A small floating panel on Torn. **Informational only:** it never flies, buys, se
 - **Prices abroad**, plus an **estimated price on arrival** and a likely price range
 - **Torn market value** and **profit per item** — sort any country's list by profit
 - **Profit per trip** — reads your carry limit automatically when you're in a foreign shop
+- **✈ Best trips right now** — every item in every country ranked by profit per hour if you leave now
 - **Restock alerts** — star up to 10 items and get a notification when they come back (while a Torn tab is open)
 - **Trip history** — your trips are logged automatically (kept in your browser only)
 - Movable, resizable panel that remembers where you left it
@@ -20,6 +21,7 @@ A small floating panel on Torn. **Informational only:** it never flies, buys, se
 
 - **Predicted restock time** (always an estimate, shown with a likely window)
 - **When to leave Torn** so you land on time — for your travel method
+- **Best trips include sold-out items** predicted to restock around when you land
 - **"Time to leave" alerts** for your starred items
 - **Confidence** for each prediction, based on how often we've actually been right
 - **Historical accuracy** — every prediction is checked against what really happened, and the results are shown in the panel

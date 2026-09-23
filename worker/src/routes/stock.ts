@@ -26,7 +26,7 @@ const ACCURACY_SAMPLE = 400; // newest scored predictions for this shelf, all mo
 const COUNTRY_RE = /^[a-z]{3}$/;
 
 /** The recorder's current view of every shelf, plus hourly Torn market prices (profit). One query. */
-async function loadState(env: Env): Promise<(CollectorState & { market: MarketState | null }) | null> {
+export async function loadState(env: Env): Promise<(CollectorState & { market: MarketState | null }) | null> {
   const { results } = await env.DB.prepare('SELECT provider, state_json FROM collector_state WHERE provider IN (?, ?)')
     .bind(STOCK_SOURCE, MARKET_ROW)
     .all<{ provider: string; state_json: string }>();

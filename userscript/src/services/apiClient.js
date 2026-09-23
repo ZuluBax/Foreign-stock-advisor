@@ -70,6 +70,8 @@ export function createApiClient({ baseUrl, transport, getToken, timeoutMs = 10_0
     stock: (country) => request('GET', country ? `/api/stock?country=${encodeURIComponent(country)}` : '/api/stock'),
     item: (country, itemId, { lite = false } = {}) =>
       request('GET', `/api/item?country=${encodeURIComponent(country)}&item=${encodeURIComponent(itemId)}${lite ? '&lite=1' : ''}`, undefined, { auth: 'optional' }),
+    /** Premium: restock predictions for every empty shelf, for the Best trips list. */
+    predictions: () => request('GET', '/api/predictions', undefined, { auth: true }),
     /** Whole-site accuracy of every model (public). */
     accuracy: () => request('GET', '/api/accuracy'),
   };

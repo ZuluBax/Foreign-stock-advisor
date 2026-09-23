@@ -7,6 +7,7 @@ import { getItem, getStock } from './routes/stock';
 import { setTesterPlan } from './routes/tester';
 import { getAccuracy } from './routes/accuracy';
 import { getAdminSummary } from './routes/admin';
+import { getAllPredictions } from './routes/predictions';
 import { paymentInfo } from './collector/payments';
 
 type Handler = (req: Request, env: Env, ctx: ExecutionContext) => Promise<Response>;
@@ -26,6 +27,9 @@ const routes: Record<string, Handler> = {
   'GET /api/item': async (req, env) => getItem(env, req, new URL(req.url)),
 
   'GET /api/accuracy': async (_req, env) => getAccuracy(env),
+
+  // Every empty shelf's restock prediction in one call (Premium) — for the panel's Best trips list.
+  'GET /api/predictions': async (req, env) => getAllPredictions(env, req),
 
   'POST /api/auth/validate': async (req, env) => {
     if (env.AUTH_LIMITER) {

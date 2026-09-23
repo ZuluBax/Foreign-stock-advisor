@@ -126,6 +126,18 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .pay { display: grid; gap: 4px; margin-top: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
 .pay a { color: var(--accent); }
 .pay-price { font-weight: 700; color: var(--warn); }
+.best { display: grid; gap: 6px; }
+.best-row {
+  all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 2px; padding: 6px 8px;
+  border: 1px solid var(--line); border-radius: 6px;
+}
+.best-row:hover { background: var(--bg-2); }
+.best-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.best-top { display: flex; gap: 6px; align-items: center; }
+.best-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank { color: var(--muted); min-width: 16px; }
+.gain { color: var(--ok); }
+.best-btn { width: 100%; box-sizing: border-box; }
 .hidden { display: none !important; }
 @media (prefers-reduced-motion: no-preference) { .panel { transition: box-shadow .15s; } }
 `;

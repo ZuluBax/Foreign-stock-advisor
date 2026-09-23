@@ -36,6 +36,15 @@ export function createStockService({ api, now = () => Date.now(), ttlMs = 60_000
       const res = await cached('stock:all', () => api.stock());
       return res.countries?.find((c) => c.id === countryId) ?? null;
     },
+    /** Every country (same single request as country()). */
+    async all() {
+      const res = await cached('stock:all', () => api.stock());
+      return res.countries ?? [];
+    },
+    /** Premium restock predictions for all empty shelves; the server shares one answer for 5 min. */
+    predictions() {
+      return api.predictions ? cached('predictions', () => api.predictions(), 5 * 60_000) : Promise.resolve(null);
+    },
     /** Full /api/item payload (lite: no price history — for background alerts). */
     item(countryId, itemId, { lite = false } = {}) {
       return cached(`item:${countryId}:${itemId}${lite ? ':lite' : ''}`, () => api.item(countryId, itemId, { lite }));

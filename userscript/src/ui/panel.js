@@ -3,7 +3,8 @@
 
 import { PANEL_CSS } from './styles.js';
 import { h } from './dom.js';
-import { itemList, itemDetail, adminView, accuracyLine, tripsView } from './views.js';
+import { itemList, itemDetail, adminView, accuracyLine, tripsView, bestTripsView } from './views.js';
+import { bestTrips } from '../util/bestTrips.js';
 import { MAX_WATCHES } from '../services/alerts.js';
 import { flagEl } from './flags.js';
 import { formatTctDate } from '../util/time.js';
@@ -89,6 +90,11 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
   const closeBtn = h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: () => setPanel({ closed: true }) }, '×');
   // ⚙ swaps the panel body to a settings view (trips, account, admin) so the main view stays short.
   let showSettings = false;
+  // "Best trips right now" view: every country ranked by profit per hour (Premium adds predicted restocks).
+  let showBest = false;
+  let allCountries = null;
+  let bestPredictions = null; // Map "country:itemId" -> { prediction, confidence }
+  let bestPredictionsError = null;
   const settingsBtn = h('button', {
     class: 'icon-btn',
     'aria-label': 'Settings',
@@ -96,6 +102,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     title: 'Your trips, account and admin',
     onclick: () => {
       showSettings = !showSettings;
+      showBest = false;
       if (state.panel.minimised) setPanel({ minimised: false });
       render();
     },
@@ -382,12 +389,79 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     loadDetail();
   }
 
+  const isPremium = () => auth.status === 'signed_in' && auth.user?.subscriptionStatus === 'premium';
+
+  function openBest() {
+    showBest = true;
+    render();
+    loadBest();
+  }
+
+  async function loadBest() {
+    try {
+      allCountries = await stock.all();
+    } catch (err) {
+      error = err.status === 503 ? 'Collecting data — check back in a minute.' : `Couldn't load stock: ${err.message}`;
+    }
+    if (isPremium() && stock.predictions) {
+      try {
+        const res = await stock.predictions();
+        bestPredictions = new Map((res?.shelves ?? []).map((x) => [`${x.country}:${x.itemId}`, x]));
+        bestPredictionsError = null;
+      } catch (err) {
+        bestPredictions = null;
+        bestPredictionsError = err.message;
+      }
+    } else {
+      bestPredictions = null;
+      bestPredictionsError = null;
+    }
+    if (showBest) render();
+  }
+
+  function pickBest(row) {
+    showBest = false;
+    state = prefs.update({ destinationId: row.country, itemId: row.itemId });
+    country = null;
+    detail = null;
+    refresh();
+  }
+
+  function bestSection(t) {
+    const methodSel = h('select', { 'aria-label': 'Travel method', onchange: (e) => { state = prefs.update({ travelMethod: e.target.value }); render(); } },
+      Object.entries(TRAVEL_METHODS).map(([k, m]) => h('option', { value: k, selected: k === state.travelMethod }, m.label)));
+    methodSel.value = state.travelMethod;
+    const premium = isPremium();
+    return [
+      h('div', { class: 'row settings-head' },
+        h('button', { class: 'btn secondary', onclick: () => { showBest = false; render(); } }, '← Back'),
+        h('span', { class: 'section-title' }, '✈ Best trips')),
+      h('div', { class: 'row' }, methodSel),
+      error ? h('div', { class: 'status unknown', role: 'alert' }, error) : null,
+      allCountries === null
+        ? h('div', { class: 'status unknown' }, 'Loading…')
+        : bestTripsView({
+            rows: bestTrips({ countries: allCountries, predictions: premium ? bestPredictions : null, method: state.travelMethod, capacity: state.capacity ?? null, now: t, flightMinutesFor }),
+            premium,
+            predictionsError: bestPredictionsError,
+            hasCapacity: Number.isInteger(state.capacity),
+            methodLabel: TRAVEL_METHODS[state.travelMethod]?.label ?? state.travelMethod,
+            getDestination,
+            onPick: pickBest,
+          }),
+    ];
+  }
+
   function render() {
     const t = now();
     const dest = getDestination(state.destinationId);
     const flightMinutes = flightMinutesFor(state.destinationId, state.travelMethod);
     settingsBtn.setAttribute('aria-pressed', String(showSettings));
     settingsBtn.classList.toggle('on', showSettings);
+    if (showBest && !showSettings) {
+      body.replaceChildren(...bestSection(t).filter(Boolean));
+      return;
+    }
     if (showSettings) {
       body.replaceChildren(...[
         h('div', { class: 'row settings-head' },
@@ -408,6 +482,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     // replaceChildren() renders null as the text "null", so drop empty slots first.
     body.replaceChildren(...[
       controls(),
+      h('button', { class: 'btn secondary best-btn', onclick: openBest }, '✈ Best trips right now'),
       error ? h('div', { class: 'status unknown', role: 'alert' }, error) : null,
       itemList({
         country,
@@ -525,6 +600,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       if (document.visibilityState !== 'visible' || state.panel.closed || state.panel.minimised) return;
       stock.invalidate();
       refresh();
+      if (showBest) loadBest();
     }, REFRESH_MS);
   }
 

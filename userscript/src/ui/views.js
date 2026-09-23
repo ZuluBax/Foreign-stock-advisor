@@ -6,6 +6,8 @@ import { planFlight } from '../../../prediction-engine/src/flight.ts';
 import { flagEl } from './flags.js';
 import { profitEach, profitPerTrip, parseCapacity } from '../util/profit.js';
 
+const perHourText = (r) => `${signedMoney(r.perHour)}/hour${r.perHourIsPerItem ? ' per item' : ''}`;
+
 const signedMoney = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + fmtMoney(Math.abs(n));
 
 // Measured accuracy is shown only once enough predictions have been scored to mean something.
@@ -51,6 +53,34 @@ export function itemList({ country, loading = false, filter, selectedId, onSelec
           ? h('span', { class: `price ${(profitEach(i.marketPrice, i.price) ?? 0) >= 0 ? 'gain' : 'loss'}` }, profitEach(i.marketPrice, i.price) === null ? '–' : signedMoney(profitEach(i.marketPrice, i.price)))
           : h('span', { class: 'price' }, fmtMoney(i.price)))));
   return h('div', {}, meta, chips, list);
+}
+
+/**
+ * "Best trips right now" list. rows come from util/bestTrips.js; picking one opens that item.
+ * premium: whether sold-out items predicted to restock on landing are included.
+ */
+export function bestTripsView({ rows, premium, predictionsError = null, hasCapacity, methodLabel, getDestination, onPick }) {
+  const list = rows.length === 0
+    ? h('div', { class: 'small pad' }, 'Nothing profitable to buy right now. Check again in a few minutes.')
+    : h('div', { class: 'best', role: 'list' }, rows.map((r, i) => h('button', { class: 'best-row', role: 'listitem', onclick: () => onPick(r) },
+        h('div', { class: 'best-top' },
+          h('span', { class: 'rank' }, `${i + 1}.`),
+          flagEl(r.country, 16),
+          h('span', { class: 'best-name' }, `${getDestination(r.country)?.name ?? r.country} — ${r.name}`)),
+        h('div', { class: 'best-money' },
+          h('strong', { class: 'gain' }, r.trip !== null ? `${signedMoney(r.trip)} per trip (${r.units})` : `${signedMoney(r.each)} each`),
+          h('span', { class: 'small' }, ` · ${perHourText(r)} · fly ${formatDuration(r.flightMinutes)}`)),
+        r.kind === 'restock'
+          ? h('div', { class: 'small warn' }, `⭐ Sold out now — restock ≈ ${formatTctShort(r.restockAt)} TCT${r.waitMin ? ` (wait ~${r.waitMin}m after landing)` : ''} · ${r.confidence.toLowerCase()} confidence`)
+          : h('div', { class: `small${r.lowStock ? ' warn' : ''}` }, r.lowStock ? `Only ${fmtQty(r.qty)} left — may sell out before you land` : `${fmtQty(r.qty)} in stock now`))));
+  return h('div', { class: 'detail' },
+    h('div', { class: 'small' }, `If you leave now, flying ${methodLabel}. Ranked by profit per hour there and back.`),
+    list,
+    hasCapacity ? null : h('div', { class: 'small' }, 'Tip: open a foreign shop once (or enter how many you carry on any item) to see profit per trip.'),
+    premium
+      ? (predictionsError ? h('div', { class: 'small error' }, `Couldn't load restock predictions: ${predictionsError}`) : null)
+      : h('div', { class: 'small' }, '⭐ Premium also shows sold-out items predicted to restock around when you land.'),
+    h('div', { class: 'small' }, 'Profit is before selling fees. Stock can sell out while you fly, and restock times are estimates.'));
 }
 
 const STATE_TEXT = {
