@@ -463,10 +463,9 @@ describe('panel', () => {
       pick2.value = 'none';
       pick2.dispatchEvent(new Event('change'));
       expect(text()).toContain('+$2,001,000 (29 items)');
-      expect(text()).toContain('the fee rows and the trip total show what you keep');
-      // $900,000 x 0.95 = $855,000 - $831,000; anonymously $810,000 - $831,000 is a loss.
-      expect(text()).toContain('After 5% fee+$24,000 (fee −⁠$45,000)');
-      expect(text()).toContain('Anonymous, 10% fee−$21,000 (fee −⁠$90,000)');
+      expect(text()).toContain('the trip total takes off the fee you pick below');
+      expect(text()).not.toContain('After 5% fee');
+      expect(text()).not.toContain('Anonymous, 10% fee');
     });
 
     it('rejects a nonsense carry number instead of showing a made-up total', async () => {

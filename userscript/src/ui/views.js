@@ -4,7 +4,7 @@ import { h, fmtMoney, fmtQty } from './dom.js';
 import { formatTct, formatAge, formatDuration, tctWithLocal, tctRangeWithLocal } from '../util/time.js';
 import { planFlight } from '../../../prediction-engine/src/flight.ts';
 import { flagEl } from './flags.js';
-import { profitEach, profitPerTrip, parseCapacity, profitAfterFee, SALE_FEE, ANON_SALE_FEE, FEE_OPTIONS, feeFor, tripAfterFee } from '../util/profit.js';
+import { profitEach, profitPerTrip, parseCapacity, profitAfterFee, FEE_OPTIONS, feeFor, tripAfterFee } from '../util/profit.js';
 
 const perHourText = (r) => `${signedMoney(r.perHour)}/hour${r.perHourIsPerItem ? ' per item' : ''}`;
 
@@ -160,9 +160,6 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
   const profitRows = marketPrice === null ? [] : [
     ['Torn market value', fmtMoney(marketPrice)],
     ['Profit per item', each === null ? '–' : signedMoney(each)],
-    // The fee comes off the sale price; showing its size makes it clear the fee is taken, not added.
-    [`After ${SALE_FEE * 100}% fee`, each === null ? '–' : `${signedMoney(profitAfterFee(marketPrice, buyAt, SALE_FEE))} (fee −⁠${fmtMoney(Math.round(marketPrice * SALE_FEE))})`],
-    [`Anonymous, ${ANON_SALE_FEE * 100}% fee`, each === null ? '–' : `${signedMoney(profitAfterFee(marketPrice, buyAt, ANON_SALE_FEE))} (fee −⁠${fmtMoney(Math.round(marketPrice * ANON_SALE_FEE))})`],
     [
       'Profit per trip',
       tripText(tripAfterFee({ marketPrice, buyPrice: buyAt, units: trip?.units, fee: feeFor(tripFee) })),
@@ -230,7 +227,7 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
       : null,
     // Next to the carry box, not inside the table: a control in the label column widens it and squeezes the numbers.
     marketPrice !== null && feePick ? h('label', { class: 'row small carry' }, 'Selling fee (for trip profit)', feePick) : null,
-    marketPrice !== null ? h('div', { class: 'small' }, 'Profit per item is before selling fees; the fee rows and the trip total show what you keep. Market values from Torn, updated hourly.') : null,
+    marketPrice !== null ? h('div', { class: 'small' }, 'Profit per item is before selling fees; the trip total takes off the fee you pick below. Market values from Torn, updated hourly.') : null,
     h('div', { class: 'restock' }, h('div', { class: 'section-title' }, 'Restock', h('span', { class: 'badge beta', title: 'Predictions are still being tested against real restocks' }, 'BETA')), ...restock),
     // Free users on an empty shelf: no flight state at all — "LOW CONFIDENCE" would be misleading.
     locked || partial ? null : h('div', { class: `status ${stateClass}` }, stateLabel),
