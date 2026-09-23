@@ -9,10 +9,10 @@
   "vars": {
     "TORN_API_BASE": "https://api.torn.com/v2",
     "SESSION_TTL_DAYS": "30",
-    // Feed recorder. "lean" ≈ 33k D1 rows/day (fits Workers Free); "full" ≈ 290k/day (Workers Paid).
+    // Feed recorder. "lean" ≈ 35k D1 rows/day (fits Workers Free); "full" ≈ 290k/day (Workers Paid).
     // Since 2026-09-01 the Free plan blocks ALL D1 queries account-wide past 100k rows/day, and
     // other apps (shaka-control-centre, live-solar-system) share that allowance — hence the hard cap.
-    "COLLECTOR_ENABLED": "false",
+    "COLLECTOR_ENABLED": "true",
     "COLLECTOR_MODE": "lean",
     "DAILY_WRITE_BUDGET": "60000"
   },
@@ -22,8 +22,7 @@
     {
       "binding": "DB",
       "database_name": "tfsfa",
-      // Placeholder until `wrangler d1 create tfsfa` is run for the real deploy.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "96a85e00-561a-4182-9bf1-d7252d7361c2",
       "migrations_dir": "../database/migrations"
     }
   ],
