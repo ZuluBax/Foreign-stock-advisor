@@ -1,9 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DESTINATIONS, flightMinutesFor, getDestination } from '../src/config/destinations.js';
-import { ITEMS, getItem } from '../src/config/items.js';
 import { formatTct, formatDuration, formatAge } from '../src/util/time.js';
-import { MockStockProvider } from '../src/services/mockStockProvider.js';
-import { validateObservation } from '../src/services/stockProvider.js';
+import { createStockService } from '../src/services/stockService.js';
 import { createPrefsStore, DEFAULT_PREFS } from '../src/storage/prefs.js';
 import { createApiClient, ApiError } from '../src/services/apiClient.js';
 
@@ -16,11 +14,6 @@ describe('config', () => {
 
   it('includes the destinations the spec calls out', () => {
     for (const id of ['jap', 'can', 'uni', 'sou', 'swi']) expect(getDestination(id)).not.toBeNull();
-  });
-
-  it('items only reference known destinations', () => {
-    for (const item of ITEMS) for (const c of item.supportedCountries) expect(getDestination(c)).not.toBeNull();
-    expect(getItem('xanax').tornItemId).toBe(206);
   });
 
   it('applies travel-method multipliers', () => {
@@ -58,36 +51,6 @@ describe('time', () => {
   });
 });
 
-describe('MockStockProvider', () => {
-  const now = () => Date.UTC(2026, 8, 23, 10, 46, 21);
-  const p = new MockStockProvider(now);
-
-  it('returns a valid, clearly-labelled mock observation', async () => {
-    const o = await p.getCurrentStock('jap', 'xanax');
-    expect(validateObservation(o)).toEqual([]);
-    expect(o.source).toBe('mock');
-    expect(formatTct(o.observedAt)).toBe('10:43:21');
-  });
-
-  it('returns null for unknown pairs (no invented data)', async () => {
-    expect(await p.getCurrentStock('can', 'xanax')).toBeNull();
-    expect(await p.getHistoricalStock('can', 'xanax')).toEqual([]);
-  });
-
-  it('history is oldest-first and valid', async () => {
-    const hist = await p.getHistoricalStock('jap', 'xanax');
-    for (let i = 1; i < hist.length; i++) expect(hist[i].observedAt).toBeGreaterThan(hist[i - 1].observedAt);
-    for (const o of hist) expect(validateObservation(o)).toEqual([]);
-  });
-});
-
-describe('validateObservation', () => {
-  it('flags bad fields', () => {
-    const errs = validateObservation({ destinationId: 'jap', itemId: 'xanax', stock: -1, price: 1.5, observedAt: 'x', source: 'made_up' });
-    expect(errs.length).toBe(4);
-  });
-});
-
 function memStorage() {
   const m = new Map();
   return { get: (k, d) => (m.has(k) ? m.get(k) : d), set: (k, v) => m.set(k, v), del: (k) => m.delete(k) };
@@ -100,7 +63,7 @@ describe('prefs', () => {
     s.update({ panel: { x: 10 } });
     s.update({ panel: { minimised: true } });
     const p = s.load();
-    expect(p.panel).toMatchObject({ x: 10, minimised: true, width: 300 });
+    expect(p.panel).toMatchObject({ x: 10, minimised: true, width: 340 });
   });
 
   it('stores and clears the session token', () => {
@@ -138,5 +101,43 @@ describe('apiClient', () => {
     const err = await api.validateKey('x').catch((e) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect(err.message).toBe('Invalid key');
+  });
+});
+
+describe('stockService', () => {
+  function fakeApi() {
+    const calls = { stock: 0, item: 0 };
+    let fail = false;
+    return {
+      calls,
+      setFail: (v) => { fail = v; },
+      stock: async (c) => { calls.stock++; if (fail) throw new Error('down'); return { countries: [{ id: c, items: [] }] }; },
+      item: async (c, i) => { calls.item++; return { country: c, item: { id: i } }; },
+    };
+  }
+
+  it('caches for the TTL and shares in-flight requests', async () => {
+    let t = 0;
+    const api = fakeApi();
+    const s = createStockService({ api, now: () => t, ttlMs: 1000 });
+    await Promise.all([s.country('jap'), s.country('jap')]);
+    expect(api.calls.stock).toBe(1);
+    t = 500;
+    await s.country('jap');
+    expect(api.calls.stock).toBe(1);
+    t = 1500;
+    await s.country('jap');
+    expect(api.calls.stock).toBe(2);
+  });
+
+  it('keeps showing the last good data if a refresh fails, but errors when there is none', async () => {
+    let t = 0;
+    const api = fakeApi();
+    const s = createStockService({ api, now: () => t, ttlMs: 10 });
+    expect((await s.country('jap')).id).toBe('jap');
+    api.setFail(true);
+    t = 100;
+    expect((await s.country('jap')).id).toBe('jap');
+    await expect(s.country('can')).rejects.toThrow('down');
   });
 });

@@ -7,9 +7,10 @@ const TOKEN_KEY = 'tfsfa.sessionToken.v1';
 
 export const DEFAULT_PREFS = Object.freeze({
   destinationId: 'jap',
-  itemId: 'xanax',
+  itemId: 206, // Torn item id (Xanax)
   travelMethod: 'standard',
-  panel: { x: null, y: null, width: 300, minimised: false, closed: false },
+  filter: 'all',
+  panel: { x: null, y: null, width: 340, minimised: false, closed: false },
 });
 
 export function gmStorage() {

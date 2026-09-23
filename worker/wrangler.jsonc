@@ -14,7 +14,9 @@
     // other apps (shaka-control-centre, live-solar-system) share that allowance — hence the hard cap.
     "COLLECTOR_ENABLED": "true",
     "COLLECTOR_MODE": "lean",
-    "DAILY_WRITE_BUDGET": "60000"
+    "DAILY_WRITE_BUDGET": "60000",
+    // Beta: predictions visible to everyone. Switch to "premium" before a public GreasyFork release.
+    "PREDICTION_ACCESS": "all"
   },
   // Secrets (set with `wrangler secret put`, or .dev.vars locally — never committed):
   //   API_KEY_PEPPER  – random 32+ byte string used to HMAC Torn API keys

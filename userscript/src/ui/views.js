@@ -1,0 +1,98 @@
+// Pure view builders: data in, DOM out. No fetching, no state — easy to test.
+
+import { h, fmtMoney, fmtQty } from './dom.js';
+import { formatTctShort, formatTct, formatAge, formatDuration } from '../util/time.js';
+import { planFlight } from '../../../prediction-engine/src/flight.ts';
+
+export const FILTERS = [
+  ['all', 'All'],
+  ['in', 'In stock'],
+  ['out', 'Sold out'],
+];
+
+/** Item list for one country. */
+export function itemList({ country, filter, selectedId, onSelect, onFilter, now }) {
+  if (!country) return h('div', { class: 'status unknown' }, 'No data for this country yet.');
+  const items = country.items.filter((i) => filter === 'in' ? i.qty > 0 : filter === 'out' ? i.qty === 0 : true);
+  const meta = h('div', { class: 'meta' },
+    country.updatedAt ? `Updated ${formatAge(country.updatedAt, now)} · ${formatTct(country.updatedAt)} TCT` : 'No update time',
+    country.stale ? h('span', { class: 'warn' }, ' · may be out of date') : null);
+  const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter items' },
+    FILTERS.map(([id, label]) => h('button', { class: `chip${filter === id ? ' on' : ''}`, 'aria-pressed': String(filter === id), onclick: () => onFilter(id) }, label)));
+  const list = h('div', { class: 'list', role: 'list' },
+    items.length === 0
+      ? h('div', { class: 'small pad' }, 'Nothing matches this filter.')
+      : items.map((i) => h('button', {
+          class: `item-row${i.id === selectedId ? ' selected' : ''}${i.qty === 0 ? ' empty' : ''}`,
+          role: 'listitem',
+          'aria-current': i.id === selectedId ? 'true' : null,
+          onclick: () => onSelect(i.id),
+        },
+        h('span', { class: 'name' }, i.name),
+        h('span', { class: 'qty' }, i.qty === 0 ? 'SOLD OUT' : fmtQty(i.qty)),
+        h('span', { class: 'price' }, fmtMoney(i.price)))));
+  return h('div', {}, meta, chips, list);
+}
+
+const STATE_TEXT = {
+  WAIT: ['⏳ WAIT', 'wait'],
+  FLIGHT_WINDOW_OPEN: ['🚨 FLIGHT WINDOW OPEN', 'go'],
+  LATE: ['🔴 LATE', 'late'],
+  LOW_CONFIDENCE: ['⚠️ LOW CONFIDENCE', 'low'],
+  IN_STOCK: ['🟢 IN STOCK NOW', 'in'],
+};
+
+/** Detail card for one item: stock, price, restock prediction, and when to leave. */
+export function itemDetail({ detail, destination, flightMinutes, now }) {
+  if (!detail) return h('div', { class: 'status unknown' }, 'Pick an item above.');
+  const { current, price, prediction, stats } = detail;
+  const inStock = (current?.qty ?? 0) > 0;
+  const plan = planFlight({ prediction, flightMinutes, now, inStock });
+  const [stateLabel, stateClass] = STATE_TEXT[plan.state];
+
+  const rows = [
+    ['Stock now', current ? (inStock ? fmtQty(current.qty) : 'Sold out') : '–'],
+    ['Last seen', current ? `${formatTct(current.seenAt)} TCT (${formatAge(current.seenAt, now)})` : '–'],
+    ['Price now', fmtMoney(price?.current)],
+    ['Est. price on arrival', price ? `${fmtMoney(price.estimate)}` : '–'],
+    ['Likely price range', price ? `${fmtMoney(price.low)} – ${fmtMoney(price.high)}` : '–'],
+    ['Your flight', formatDuration(flightMinutes)],
+  ];
+
+  const restock = [];
+  if (detail.premiumRequired) {
+    restock.push(h('div', { class: 'small' }, '⭐ Restock prediction is a Premium feature.'));
+  } else if (inStock) {
+    restock.push(h('div', { class: 'small' }, `In stock now. If you leave now you land at ${formatTctShort(plan.arriveIfLeaveNow)} TCT — it may sell out before then.`));
+  } else if (prediction) {
+    // Product rule: never "WILL restock at" — always approximate, always with a window.
+    restock.push(
+      h('div', {}, 'Predicted restock: approximately ', h('strong', {}, `${formatTctShort(prediction.optimal)} TCT`)),
+      h('div', {}, `Likely window: ${formatTctShort(prediction.earliest)} – ${formatTctShort(prediction.latest)} TCT`),
+    );
+  } else {
+    restock.push(h('div', { class: 'small' }, `Not enough history yet to predict (${stats?.restocksSeen ?? 0} restocks seen here in the last ${stats?.historyDays ?? 30} days).`));
+  }
+
+  const leave = [];
+  if (plan.departOptimal !== null && !inStock) {
+    if (plan.state === 'WAIT') leave.push(h('div', {}, 'Leave at ', h('strong', {}, `${formatTctShort(plan.departOptimal)} TCT`), ` (in ${formatDuration(plan.minutesUntilDeparture)})`));
+    if (plan.state === 'FLIGHT_WINDOW_OPEN') leave.push(h('div', {}, h('strong', {}, 'Fly now'), ` — you'd land ${formatTctShort(plan.arriveIfLeaveNow)} TCT`));
+    if (plan.lateRisk && plan.state !== 'LATE') leave.push(h('div', { class: 'small warn' }, 'Leaving now lands after the most likely restock time.'));
+    if (plan.state === 'LATE') leave.push(h('div', { class: 'small' }, 'You would probably land after the restock.'));
+    leave.push(h('div', { class: 'small' }, `Departure window: ${formatTctShort(plan.departEarliest)} – ${formatTctShort(plan.departLatest)} TCT`));
+  }
+
+  return h('div', { class: 'detail' },
+    h('div', { class: 'headline' },
+      h('span', { class: 'item' }, detail.item.name),
+      h('span', { class: 'dest' }, `${destination?.flag ?? ''} ${destination?.name ?? detail.country}`)),
+    h('dl', {}, rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+    h('div', { class: 'restock' }, h('div', { class: 'section-title' }, 'Restock', h('span', { class: 'badge beta', title: 'Predictions are still being tested against real restocks' }, 'BETA')), ...restock),
+    h('div', { class: `status ${stateClass}` }, stateLabel),
+    ...leave,
+    // Confidence is about the restock prediction, which doesn't apply while the shelf is stocked.
+    inStock ? null : h('div', { class: 'small' }, `Confidence: ${plan.confidence}. ${plan.reasons.join(' ')}`),
+    price?.stale ? h('div', { class: 'small warn' }, 'Price data is more than 2 hours old.') : null,
+  );
+}

@@ -2,7 +2,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mountPanel } from '../src/ui/panel.js';
 import { createPrefsStore } from '../src/storage/prefs.js';
-import { MockStockProvider } from '../src/services/mockStockProvider.js';
 
 // Shadow root is closed in production; open it here so tests can inspect it.
 const realAttach = Element.prototype.attachShadow;
@@ -18,7 +17,46 @@ function memStorage() {
   return { get: (k, d) => (m.has(k) ? m.get(k) : d), set: (k, v) => m.set(k, v), del: (k) => m.delete(k) };
 }
 
-const flush = () => new Promise((r) => setTimeout(r, 0));
+const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0)); };
+const MIN = 60_000;
+const NOW = Date.UTC(2026, 8, 23, 3, 0);
+
+const JAPAN = {
+  id: 'jap',
+  updatedAt: NOW - 2 * MIN,
+  stale: false,
+  items: [
+    { id: 8, name: 'Axe', qty: 5, price: 4200 },
+    { id: 206, name: 'Xanax', qty: 0, price: 830000 },
+  ],
+};
+
+// Restock ~12:43 TCT; Japan standard flight 3h45m -> leave ~08:58.
+function xanaxDetail(overrides = {}) {
+  const optimal = Date.UTC(2026, 8, 23, 12, 43);
+  return {
+    country: 'jap',
+    item: { id: 206, name: 'Xanax' },
+    current: { qty: 0, price: 830000, seenAt: NOW - 2 * MIN, stale: false },
+    price: { current: 830000, currentAt: NOW - 2 * MIN, estimate: 831000, low: 829000, high: 833000, sampleSize: 20, stale: false },
+    prediction: { model: 'empty-conditional', asOf: NOW, optimal, earliest: optimal - 10 * MIN, latest: optimal + 10 * MIN, sampleSize: 30 },
+    premiumRequired: false,
+    beta: true,
+    stats: { restocksSeen: 30, lastRestockAt: NOW - 5 * 60 * MIN, medianEmptyMinutes: 120, historyDays: 30 },
+    ...overrides,
+  };
+}
+
+function fakeStock({ country = JAPAN, detail = xanaxDetail(), countryError = null } = {}) {
+  return {
+    country: vi.fn(async () => { if (countryError) throw countryError; return country; }),
+    item: vi.fn(async () => detail),
+    invalidate: vi.fn(),
+  };
+}
+
+const text = () => lastShadow.textContent;
+const button = (label) => [...lastShadow.querySelectorAll('button')].find((b) => b.textContent.includes(label));
 
 describe('panel', () => {
   let prefs;
@@ -27,29 +65,98 @@ describe('panel', () => {
     prefs = createPrefsStore(memStorage());
   });
 
-  it('renders mock Xanax/Japan data with a DEMO badge', async () => {
-    const now = () => Date.UTC(2026, 8, 23, 10, 46, 21);
-    mountPanel({ prefs, provider: new MockStockProvider(now), api: null, now });
+  const mount = (stock, extra = {}) => mountPanel({ prefs, stock, api: null, now: () => NOW, autoRefresh: false, ...extra });
+
+  it('lists every item in the country with stock and price', async () => {
+    mount(fakeStock());
     await flush();
-    const text = lastShadow.textContent;
-    expect(text).toContain('Xanax');
-    expect(text).toContain('Japan');
-    expect(text).toContain('10:43:21 TCT');
-    expect(text).toContain('SOLD OUT');
-    expect(text).toContain('3h 45m');
-    expect(lastShadow.querySelector('.badge').classList.contains('hidden')).toBe(false);
+    expect(text()).toContain('Axe');
+    expect(text()).toContain('$4,200');
+    expect(text()).toContain('SOLD OUT');
+    expect(text()).toContain('Updated 2m ago');
   });
 
-  it('shows "no data" rather than inventing values for unsupported pairs', async () => {
-    prefs.update({ destinationId: 'can' });
-    mountPanel({ prefs, provider: new MockStockProvider(), api: null });
+  it('shows the selected item: price estimate, approximate restock, and when to leave', async () => {
+    mount(fakeStock());
     await flush();
-    expect(lastShadow.textContent).toContain('No data yet');
-    expect(lastShadow.querySelector('.badge').classList.contains('hidden')).toBe(true);
+    expect(text()).toContain('Est. price on arrival$831,000');
+    expect(text()).toContain('Predicted restock: approximately 12:43 TCT');
+    expect(text()).toContain('Likely window: 12:33 – 12:53 TCT');
+    expect(text()).toContain('WAIT');
+    expect(text()).toContain('Leave at 08:58 TCT');
+    expect(text()).toContain('BETA');
+    // Product rule: never promise.
+    expect(text()).not.toMatch(/WILL (spawn|restock)/i);
+  });
+
+  it('recomputes the departure time when the travel method changes', async () => {
+    mount(fakeStock());
+    await flush();
+    const sel = lastShadow.querySelector('[aria-label="Travel method"]');
+    sel.value = 'business'; // 225 * 0.3 = 68 min
+    sel.dispatchEvent(new Event('change'));
+    expect(text()).toContain('Leave at 11:35 TCT');
+  });
+
+  it('says "not enough history" instead of guessing', async () => {
+    mount(fakeStock({ detail: xanaxDetail({ prediction: null, stats: { restocksSeen: 1, historyDays: 30 } }) }));
+    await flush();
+    expect(text()).toContain('Not enough history yet to predict (1 restocks seen');
+    expect(text()).toContain('LOW CONFIDENCE');
+    expect(text()).not.toContain('Leave at');
+  });
+
+  it('switching to an in-stock item shows IN STOCK, not a restock plan', async () => {
+    const stock = fakeStock();
+    stock.item.mockResolvedValue({ ...xanaxDetail(), item: { id: 8, name: 'Axe' }, current: { qty: 5, price: 4200, seenAt: NOW, stale: false } });
+    mount(stock);
+    await flush();
+    button('Axe').click();
+    await flush();
+    expect(stock.item).toHaveBeenLastCalledWith('jap', 8);
+    expect(text()).toContain('IN STOCK NOW');
+    expect(text()).toContain('it may sell out');
+    expect(text()).not.toContain('Confidence:');
+  });
+
+  it('filters sold-out / in-stock items', async () => {
+    mount(fakeStock());
+    await flush();
+    button('In stock').click();
+    const rows = () => [...lastShadow.querySelectorAll('.item-row')].map((r) => r.querySelector('.name').textContent);
+    expect(rows()).toEqual(['Axe']);
+    button('Sold out').click();
+    expect(rows()).toEqual(['Xanax']);
+    expect(prefs.load().filter).toBe('out');
+  });
+
+  it('shows a friendly message while the server is still collecting', async () => {
+    mount(fakeStock({ countryError: Object.assign(new Error('x'), { status: 503 }) }));
+    await flush();
+    expect(text()).toContain('Collecting data');
+  });
+
+  it('shows the Premium note when the server withholds the prediction', async () => {
+    mount(fakeStock({ detail: xanaxDetail({ prediction: null, premiumRequired: true }) }));
+    await flush();
+    expect(text()).toContain('Premium feature');
+  });
+
+  it('never renders null / undefined / NaN', async () => {
+    mount(fakeStock({ detail: xanaxDetail({ price: null, prediction: null, current: null, stats: null }) }));
+    await flush();
+    expect(text()).not.toMatch(/\bnull\b|\bundefined\b|NaN/);
+  });
+
+  it('migrates an old slug item preference to the Xanax id', async () => {
+    prefs.save({ ...prefs.load(), itemId: 'xanax' });
+    mount(fakeStock());
+    await flush();
+    expect(prefs.load().itemId).toBe(206);
   });
 
   it('closes to a launcher and reopens, persisting state', async () => {
-    mountPanel({ prefs, provider: new MockStockProvider(), api: null });
+    mount(fakeStock());
     await flush();
     lastShadow.querySelector('[aria-label="Close"]').click();
     expect(prefs.load().panel.closed).toBe(true);
@@ -59,7 +166,7 @@ describe('panel', () => {
   });
 
   it('minimise toggles the body and is remembered', async () => {
-    mountPanel({ prefs, provider: new MockStockProvider(), api: null });
+    mount(fakeStock());
     await flush();
     lastShadow.querySelector('[aria-label="Minimise"]').click();
     expect(prefs.load().panel.minimised).toBe(true);
@@ -68,29 +175,13 @@ describe('panel', () => {
 
   it('rejects a malformed API key without calling the server', async () => {
     const api = { validateKey: vi.fn(), me: vi.fn() };
-    mountPanel({ prefs, provider: new MockStockProvider(), api });
+    mount(fakeStock(), { api });
     await flush();
     lastShadow.querySelector('input[type=password]').value = 'short';
-    [...lastShadow.querySelectorAll('button')].find((b) => b.textContent === 'Sign in').click();
+    button('Sign in').click();
     await flush();
     expect(api.validateKey).not.toHaveBeenCalled();
-    expect(lastShadow.textContent).toContain('16 letters/numbers');
-    expect(lastShadow.textContent).not.toContain('null');
-  });
-
-  it('never renders the literal text "null" and keeps the account section open across re-renders', async () => {
-    const api = { validateKey: vi.fn(), me: vi.fn() };
-    mountPanel({ prefs, provider: new MockStockProvider(), api });
-    await flush();
-    expect(lastShadow.textContent).not.toContain('null');
-    const details = [...lastShadow.querySelectorAll('details')].find((d) => d.textContent.includes('Account'));
-    details.open = true;
-    details.dispatchEvent(new Event('toggle'));
-    lastShadow.querySelector('input[type=password]').value = 'bad';
-    [...lastShadow.querySelectorAll('button')].find((b) => b.textContent === 'Sign in').click();
-    await flush();
-    const again = [...lastShadow.querySelectorAll('details')].find((d) => d.textContent.includes('Account'));
-    expect(again.open).toBe(true);
+    expect(text()).toContain('16 letters/numbers');
   });
 
   it('signs in, stores only the session token, and shows the user', async () => {
@@ -98,13 +189,13 @@ describe('panel', () => {
       validateKey: vi.fn(async () => ({ token: 'sess', user: { tornUserId: 123, subscriptionStatus: 'free' } })),
       me: vi.fn(),
     };
-    mountPanel({ prefs, provider: new MockStockProvider(), api });
+    mount(fakeStock(), { api });
     await flush();
     lastShadow.querySelector('input[type=password]').value = 'ABCDEFGH12345678';
-    [...lastShadow.querySelectorAll('button')].find((b) => b.textContent === 'Sign in').click();
+    button('Sign in').click();
     await flush();
     expect(api.validateKey).toHaveBeenCalledWith('ABCDEFGH12345678');
     expect(prefs.getToken()).toBe('sess');
-    expect(lastShadow.textContent).toContain('Signed in as 123');
+    expect(text()).toContain('Signed in as 123');
   });
 });

@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { backtestPrice, estimatePrice, planFlight, confidenceFor, type Prediction } from '../src/index.ts';
+import { backtestPrice, estimatePrice, planFlight, confidenceFor, runsToSnapshots, detectEvents, DEFAULT_CONFIG, type Prediction } from '../src/index.ts';
+
+describe('runsToSnapshots', () => {
+  it('rebuilds the last empty sighting so restock timing stays exact', () => {
+    const snaps = runsToSnapshots([
+      { provider: 'yata', qty: 250, price: 9, first_seen_at: 3_000, prev_last_seen_at: 2_000 },
+      { provider: 'yata', qty: 0, price: 9, first_seen_at: 1_000, prev_last_seen_at: null },
+    ]);
+    expect(snaps.map((s) => [s.t, s.qty, !!s.derived])).toEqual([[1_000, 0, false], [2_000, 0, true], [3_000, 250, false]]);
+    const [r] = detectEvents(snaps, DEFAULT_CONFIG).restocks;
+    expect(r).toMatchObject({ lastEmptyAt: 2_000, firstStockedAt: 3_000 });
+    // Derived points carry no price, so price estimates can't be skewed by copied values.
+    expect(snaps[1]!.price).toBeUndefined();
+  });
+});
 
 const MIN = 60_000;
 const H = 60 * MIN;

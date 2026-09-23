@@ -57,6 +57,35 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
   border-radius: 50%; background: var(--bg); border: 1px solid var(--line); color: var(--text);
   box-shadow: 0 6px 18px rgba(0,0,0,.4); cursor: pointer; font-size: 18px;
 }
+.meta { font-size: 11px; color: var(--muted); }
+.warn { color: var(--warn); }
+.pad { padding: 6px 2px; }
+.chips { display: flex; gap: 4px; margin: 6px 0; }
+.chip {
+  all: unset; cursor: pointer; font-size: 11px; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--muted);
+}
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip:focus-visible, .item-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.list { max-height: 210px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+.item-row {
+  all: unset; box-sizing: border-box; cursor: pointer; width: 100%;
+  display: grid; grid-template-columns: 1fr auto auto; gap: 8px; padding: 4px 8px;
+  border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums;
+}
+.item-row:last-child { border-bottom: 0; }
+.item-row:hover { background: var(--bg-2); }
+.item-row.selected { background: rgba(91,157,255,.18); }
+.item-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item-row .qty { text-align: right; min-width: 64px; }
+.item-row.empty .qty { color: var(--bad); font-size: 11px; }
+.item-row .price { text-align: right; min-width: 80px; color: var(--muted); }
+.detail { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+.section-title { font-weight: 700; display: flex; gap: 6px; align-items: center; }
+.badge.beta { background: var(--accent); color: #fff; }
+.status.wait { color: var(--warn); } .status.go { color: var(--ok); }
+.status.late { color: var(--bad); } .status.low { color: var(--muted); }
+.credit { border-top: 1px solid var(--line); padding-top: 6px; }
 .hidden { display: none !important; }
 @media (prefers-reduced-motion: no-preference) { .panel { transition: box-shadow .15s; } }
 `;

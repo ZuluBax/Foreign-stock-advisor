@@ -11,7 +11,10 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
 const PORT = 5173;
-const WORKER = 'http://127.0.0.1:8787';
+// WORKER / SCRIPT env vars let the same harness preview the release build against the live API:
+//   WORKER=https://tfsfa-api.old-account.workers.dev SCRIPT=dist/torn-foreign-stock-advisor.user.js node scripts/dev-harness.mjs
+const WORKER = process.env.WORKER ?? 'http://127.0.0.1:8787';
+const SCRIPT = process.env.SCRIPT ?? 'dist/torn-foreign-stock-advisor.dev.user.js';
 const STUB_KEY = 'DEVdevDEVdev0001';
 
 const page = (script) => `<!doctype html><html><head><meta charset="utf-8"><title>Fake Torn page</title>
@@ -30,7 +33,7 @@ window.GM_xmlhttpRequest=(o)=>{fetch(o.url.replace(${JSON.stringify(WORKER)},'')
 createServer(async (req, res) => {
   try {
     if (req.url === '/') {
-      const script = await readFile('dist/torn-foreign-stock-advisor.dev.user.js', 'utf8');
+      const script = await readFile(SCRIPT, 'utf8');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(page(script));
     } else if (req.url === '/torn-stub/v2/user/basic') {
       const key = (req.headers.authorization ?? '').replace(/^ApiKey /, '');

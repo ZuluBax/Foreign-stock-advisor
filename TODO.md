@@ -12,6 +12,12 @@
   Added estimated price on arrival (recency-weighted, with a range; benchmarked vs "current price")
   and the departure planner (WAIT / FLIGHT WINDOW OPEN / LATE / LOW CONFIDENCE / IN STOCK).
 
+- **Userscript v0.2.0 on live data** (2026-09-23): panel lists every item in the chosen country
+  (stock, price, filter), item detail shows price now / est. on arrival / range, Beta restock
+  prediction, and departure plan for the chosen travel method. API: `GET /api/stock`, `GET /api/item`.
+  Predictions open to all while `PREDICTION_ACCESS=all` — switch to `premium` before public release.
+  Install: `dist/torn-foreign-stock-advisor.user.js` (build: `API_BASE=https://tfsfa-api.old-account.workers.dev node scripts/build-userscript.mjs --release`).
+
 ## Early findings (first ~10 minutes of real data, 2026-09-23 — NOT conclusive)
 - Restocks did not land on :00/:15/:30/:45 (0 of 7), even though Prometheus publishes them that way.
 - 39 of 63 Prometheus predictions were already in the past when fetched.

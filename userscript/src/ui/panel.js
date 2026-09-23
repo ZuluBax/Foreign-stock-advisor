@@ -2,26 +2,9 @@
 // through textContent (never innerHTML) so nothing from the network can inject markup.
 
 import { PANEL_CSS } from './styles.js';
+import { h } from './dom.js';
+import { itemList, itemDetail } from './views.js';
 import { DESTINATIONS, TRAVEL_METHODS, getDestination, flightMinutesFor } from '../config/destinations.js';
-import { activeItems, getItem } from '../config/items.js';
-import { formatTct, formatAge, formatDuration } from '../util/time.js';
-
-function h(tag, attrs = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v == null || v === false) continue;
-    if (k === 'class') el.className = v;
-    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of children.flat()) {
-    if (c == null || c === false) continue;
-    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
-  }
-  return el;
-}
-
-const fmtMoney = (n) => `$${n.toLocaleString('en-US')}`;
 
 // Torn API ToS requires this disclosure wherever a key is requested.
 const TOS_ROWS = [
@@ -32,13 +15,16 @@ const TOS_ROWS = [
   ['Key access level', 'Public Only is enough.'],
 ];
 
+const REFRESH_MS = 60_000;
+const DEFAULT_ITEM_ID = 206; // Xanax
+
 /**
  * @param {object} deps
  * @param {ReturnType<import('../storage/prefs.js').createPrefsStore>} deps.prefs
- * @param {import('../services/stockProvider.js').ForeignStockProvider} deps.provider
+ * @param {ReturnType<import('../services/stockService.js').createStockService>} deps.stock
  * @param {ReturnType<import('../services/apiClient.js').createApiClient>|null} deps.api
  */
-export function mountPanel({ prefs, provider, api, now = () => Date.now(), host = document.body }) {
+export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = document.body, autoRefresh = true }) {
   const container = h('div', { id: 'tfsfa-root' });
   const shadow = container.attachShadow({ mode: 'closed' });
   shadow.append(h('style', {}, PANEL_CSS));
@@ -47,8 +33,13 @@ export function mountPanel({ prefs, provider, api, now = () => Date.now(), host 
   host.append(container);
 
   let state = prefs.load();
+  // Older versions stored the item as a slug ("xanax"); items are Torn ids now.
+  if (!Number.isInteger(state.itemId)) state = prefs.update({ itemId: DEFAULT_ITEM_ID });
   let auth = { status: prefs.getToken() ? 'checking' : 'signed_out', user: null, error: null };
   let accountOpen = false;
+  let country = null;
+  let detail = null;
+  let error = null;
 
   const launcher = h('button', {
     class: 'launcher',
@@ -60,16 +51,16 @@ export function mountPanel({ prefs, provider, api, now = () => Date.now(), host 
   const body = h('div', { class: 'body' });
   const minBtn = h('button', { class: 'icon-btn', 'aria-label': 'Minimise', onclick: () => setPanel({ minimised: !state.panel.minimised }) }, '–');
   const closeBtn = h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: () => setPanel({ closed: true }) }, '×');
-  const demoBadge = h('span', { class: 'badge hidden', title: 'Showing demo data, not real Torn stock' }, 'DEMO');
   const head = h('div', { class: 'head' },
     h('span', { class: 'title' }, '🌎 FOREIGN STOCK ADVISOR'),
-    demoBadge, minBtn, closeBtn);
+    minBtn, closeBtn);
   const panel = h('section', { class: 'panel', role: 'dialog', 'aria-label': 'Foreign Stock Advisor' }, head, body);
   root.append(panel, launcher);
 
   function setPanel(patch) {
     state = prefs.update({ panel: patch });
     applyPanelState();
+    if (!state.panel.closed && !state.panel.minimised) refresh();
   }
 
   function applyPanelState() {
@@ -124,48 +115,12 @@ export function mountPanel({ prefs, provider, api, now = () => Date.now(), host 
 
   window.addEventListener('resize', applyPanelState);
 
-  function selectors() {
-    const destSel = h('select', { 'aria-label': 'Destination', onchange: (e) => { state = prefs.update({ destinationId: e.target.value }); refresh(); } },
+  function controls() {
+    const destSel = h('select', { 'aria-label': 'Destination', onchange: (e) => { state = prefs.update({ destinationId: e.target.value }); country = null; detail = null; refresh(); } },
       DESTINATIONS.map((d) => h('option', { value: d.id, selected: d.id === state.destinationId }, `${d.flag} ${d.name}`)));
-    const itemSel = h('select', { 'aria-label': 'Item', onchange: (e) => { state = prefs.update({ itemId: e.target.value }); refresh(); } },
-      activeItems().map((i) => h('option', { value: i.id, selected: i.id === state.itemId }, `${i.icon} ${i.name}`)));
-    const methodSel = h('select', { 'aria-label': 'Travel method', onchange: (e) => { state = prefs.update({ travelMethod: e.target.value }); refresh(); } },
+    const methodSel = h('select', { 'aria-label': 'Travel method', onchange: (e) => { state = prefs.update({ travelMethod: e.target.value }); render(); } },
       Object.entries(TRAVEL_METHODS).map(([k, m]) => h('option', { value: k, selected: k === state.travelMethod }, m.label)));
-    return [h('div', { class: 'row' }, destSel, itemSel), h('div', { class: 'row' }, methodSel)];
-  }
-
-  function stockSection(obs) {
-    const dest = getDestination(state.destinationId);
-    const item = getItem(state.itemId);
-    const headline = h('div', { class: 'headline' },
-      h('span', { class: 'item' }, `${item?.icon ?? ''} ${item?.name ?? state.itemId}`.trim()),
-      h('span', { class: 'dest' }, `${dest?.flag ?? ''} ${dest?.name ?? state.destinationId}`));
-
-    const flight = h('dl', {},
-      h('dt', {}, 'Your flight'), h('dd', {}, formatDuration(flightMinutesFor(state.destinationId, state.travelMethod))));
-
-    if (!obs) {
-      return [headline, h('div', { class: 'status unknown' }, 'No data yet for this item here.'), flight];
-    }
-    const statusClass = obs.stock > 0 ? 'in' : 'out';
-    const statusText = obs.stock > 0 ? '🟢 IN STOCK' : '🔴 SOLD OUT';
-    return [
-      headline,
-      h('dl', {},
-        h('dt', {}, 'Current stock'), h('dd', {}, obs.stock.toLocaleString('en-US')),
-        h('dt', {}, 'Price'), h('dd', {}, fmtMoney(obs.price)),
-        h('dt', {}, 'Last observation'), h('dd', { title: formatAge(obs.observedAt, now()) }, `${formatTct(obs.observedAt)} TCT`),
-        h('dt', {}, 'Source'), h('dd', {}, obs.source),
-        h('dt', {}, 'Your flight'), h('dd', {}, formatDuration(flightMinutesFor(state.destinationId, state.travelMethod)))),
-      h('div', { class: `status ${statusClass}` }, statusText),
-    ];
-  }
-
-  function premiumSection() {
-    return h('details', { class: 'premium' },
-      h('summary', {}, '⭐ Restock prediction & flight planner'),
-      h('div', { class: 'small' }, 'Coming later, once there is enough real data to prove the predictions work. It will add:'),
-      h('ul', {}, ['Predicted restock window', 'When to start your flight', 'Confidence', 'Proven historical accuracy'].map((t) => h('li', {}, t))));
+    return h('div', { class: 'row' }, destSel, methodSel);
   }
 
   function accountSection() {
@@ -190,10 +145,10 @@ export function mountPanel({ prefs, provider, api, now = () => Date.now(), host 
     const trimmed = key.trim();
     if (!/^[A-Za-z0-9]{16}$/.test(trimmed)) {
       auth = { ...auth, error: 'A Torn API key is 16 letters/numbers.' };
-      return render(lastObs);
+      return render();
     }
     auth = { status: 'checking', user: null, error: null };
-    render(lastObs);
+    render();
     try {
       const res = await api.validateKey(trimmed);
       prefs.setToken(res.token);
@@ -201,28 +156,67 @@ export function mountPanel({ prefs, provider, api, now = () => Date.now(), host 
     } catch (err) {
       auth = { status: 'signed_out', user: null, error: err.message };
     }
-    render(lastObs);
+    render();
   }
 
   function signOut() {
     prefs.clearToken();
     auth = { status: 'signed_out', user: null, error: null };
-    render(lastObs);
+    render();
   }
 
-  let lastObs = null;
-  function render(obs) {
-    lastObs = obs;
-    demoBadge.classList.toggle('hidden', obs?.source !== 'mock');
-    body.replaceChildren(...selectors(), ...stockSection(obs), premiumSection(), accountSection());
+  function selectItem(id) {
+    state = prefs.update({ itemId: id });
+    detail = null;
+    render();
+    loadDetail();
+  }
+
+  function render() {
+    const t = now();
+    const dest = getDestination(state.destinationId);
+    const flightMinutes = flightMinutesFor(state.destinationId, state.travelMethod);
+    const selectedHere = country?.items.some((i) => i.id === state.itemId);
+    // replaceChildren() renders null as the text "null", so drop empty slots first.
+    body.replaceChildren(...[
+      controls(),
+      error ? h('div', { class: 'status unknown', role: 'alert' }, error) : null,
+      itemList({
+        country,
+        filter: state.filter ?? 'all',
+        selectedId: state.itemId,
+        onSelect: selectItem,
+        onFilter: (f) => { state = prefs.update({ filter: f }); render(); },
+        now: t,
+      }),
+      selectedHere ? itemDetail({ detail, destination: dest, flightMinutes, now: t }) : h('div', { class: 'small pad' }, 'Pick an item for price and restock details.'),
+      h('div', { class: 'small credit' }, 'Stock data: YATA (yata.yt). Predictions are estimates, never guarantees.'),
+      accountSection(),
+    ].filter(Boolean));
+  }
+
+  async function loadDetail() {
+    if (!country?.items.some((i) => i.id === state.itemId)) return;
+    const wanted = `${state.destinationId}:${state.itemId}`;
+    try {
+      const d = await stock.item(state.destinationId, state.itemId);
+      // Ignore a slow answer for an item the player has already clicked away from.
+      if (`${state.destinationId}:${state.itemId}` === wanted) detail = d;
+    } catch (err) {
+      error = `Couldn't load item details: ${err.message}`;
+    }
+    render();
   }
 
   async function refresh() {
     try {
-      render(await provider.getCurrentStock(state.destinationId, state.itemId));
+      country = await stock.country(state.destinationId);
+      error = null;
     } catch (err) {
-      body.replaceChildren(...selectors(), h('div', { class: 'status unknown', role: 'alert' }, `Couldn't load stock: ${err.message}`));
+      error = err.status === 503 ? 'Collecting data — check back in a minute.' : `Couldn't load stock: ${err.message}`;
     }
+    render();
+    await loadDetail();
   }
 
   async function restoreSession() {
@@ -234,12 +228,29 @@ export function mountPanel({ prefs, provider, api, now = () => Date.now(), host 
       if (err.status === 401) prefs.clearToken();
       auth = { status: 'signed_out', user: null, error: err.status === 401 ? null : err.message };
     }
-    render(lastObs);
+    render();
+  }
+
+  // Only our own Worker is polled, only while the panel is open and the tab is visible.
+  let timer = null;
+  if (autoRefresh) {
+    timer = setInterval(() => {
+      if (document.visibilityState !== 'visible' || state.panel.closed || state.panel.minimised) return;
+      stock.invalidate();
+      refresh();
+    }, REFRESH_MS);
   }
 
   applyPanelState();
-  refresh();
+  render();
+  if (!state.panel.closed) refresh();
   restoreSession();
 
-  return { refresh, destroy: () => container.remove() };
+  return {
+    refresh,
+    destroy: () => {
+      clearInterval(timer);
+      container.remove();
+    },
+  };
 }

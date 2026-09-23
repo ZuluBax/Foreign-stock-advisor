@@ -33,11 +33,10 @@ export function createApiClient({ baseUrl, transport, getToken, timeoutMs = 10_0
   async function request(method, path, payload, { auth = false } = {}) {
     const headers = { Accept: 'application/json' };
     if (payload !== undefined) headers['Content-Type'] = 'application/json';
-    if (auth) {
-      const token = getToken();
-      if (!token) throw new ApiError('Not signed in', 401, 'no_token');
-      headers.Authorization = `Bearer ${token}`;
-    }
+    const token = getToken();
+    if (auth === true && !token) throw new ApiError('Not signed in', 401, 'no_token');
+    // 'optional': send the token when we have one (Premium features), work without it otherwise.
+    if (auth && token) headers.Authorization = `Bearer ${token}`;
     const res = await transport({
       method,
       url: baseUrl.replace(/\/$/, '') + path,
@@ -63,5 +62,8 @@ export function createApiClient({ baseUrl, transport, getToken, timeoutMs = 10_0
     /** Exchanges a Torn API key for a session token. The key itself is not stored client-side. */
     validateKey: (apiKey) => request('POST', '/api/auth/validate', { apiKey }),
     me: () => request('GET', '/api/user', undefined, { auth: true }),
+    stock: (country) => request('GET', `/api/stock?country=${encodeURIComponent(country)}`),
+    item: (country, itemId) =>
+      request('GET', `/api/item?country=${encodeURIComponent(country)}&item=${encodeURIComponent(itemId)}`, undefined, { auth: 'optional' }),
   };
 }

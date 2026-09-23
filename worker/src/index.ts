@@ -3,6 +3,7 @@ import { HttpError, errorResponse, json, readJsonObject } from './lib/http';
 import { authenticate, exchangeApiKey } from './auth/sessions';
 import { getConfig } from './routes/config';
 import { collectFeeds } from './collector/feeds';
+import { getItem, getStock } from './routes/stock';
 
 type Handler = (req: Request, env: Env, ctx: ExecutionContext) => Promise<Response>;
 
@@ -10,6 +11,12 @@ const routes: Record<string, Handler> = {
   'GET /api/health': async () => json({ ok: true, service: 'tfsfa-api', time: Date.now() }),
 
   'GET /api/config': async (_req, env) => getConfig(env),
+
+  // Note: the Cache API is a no-op on *.workers.dev, so these hit D1 every time until the Worker
+  // moves to a custom domain. Reads are cheap (Free: 5M rows/day); revisit if traffic grows.
+  'GET /api/stock': async (req, env) => getStock(env, new URL(req.url)),
+
+  'GET /api/item': async (req, env) => getItem(env, req, new URL(req.url)),
 
   'POST /api/auth/validate': async (req, env) => {
     if (env.AUTH_LIMITER) {

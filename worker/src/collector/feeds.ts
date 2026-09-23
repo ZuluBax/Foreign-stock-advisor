@@ -15,6 +15,7 @@ import type { Env } from '../env';
 export interface FeedSighting {
   country: string;
   tornItemId: number;
+  name: string;
   qty: number;
   price: number;
   t: number;
@@ -50,9 +51,12 @@ interface CollectorState {
   day: string; // UTC date the write counter belongs to
   writes: number;
   capped: boolean;
+  names: Record<string, string>; // item id -> display name, for the API
 }
 
-const emptyState = (): CollectorState => ({ countries: {}, shelves: {}, published: {}, snapshotSlot: -1, day: '', writes: 0, capped: false });
+export type { CollectorState };
+
+export const emptyState = (): CollectorState => ({ countries: {}, shelves: {}, published: {}, snapshotSlot: -1, day: '', writes: 0, capped: false, names: {} });
 
 /** Validates and flattens both feeds' shared shape: { stocks: { country: { update, stocks: [...] } } }. */
 export function parseFeed(body: unknown, now: number): { country: string; update: number; items: FeedSighting[] }[] {
@@ -71,6 +75,8 @@ export function parseFeed(body: unknown, now: number): { country: string; update
       items.push({
         country,
         tornItemId: s.id,
+        // Third-party text: trimmed and capped; the UI only ever renders it as text.
+        name: typeof s.name === 'string' ? s.name.trim().slice(0, 60) : '',
         qty: s.quantity,
         price: Math.max(0, Math.round(Number(s.cost) || 0)),
         t: update,
@@ -150,6 +156,7 @@ async function store(env: Env, provider: string, stockHistory: 'always' | 'full-
         }
       }
       state.shelves[key] = [s.qty, s.price];
+      if (s.name) state.names[s.tornItemId] = s.name;
 
       if (s.nextRestock !== null && state.published[key] !== s.nextRestock) {
         state.published[key] = s.nextRestock;

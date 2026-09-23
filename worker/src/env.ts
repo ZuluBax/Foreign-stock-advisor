@@ -12,4 +12,6 @@ export interface Env {
   COLLECTOR_MODE?: string;
   /** Hard cap on D1 rows the recorder writes per UTC day. Default 60000. */
   DAILY_WRITE_BUDGET?: string;
+  /** "all" (Beta: everyone sees predictions) or "premium" (server-checked Premium only). */
+  PREDICTION_ACCESS?: string;
 }
