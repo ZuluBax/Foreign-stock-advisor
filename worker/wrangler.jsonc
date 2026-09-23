@@ -18,10 +18,13 @@
     // "premium": predictions only for server-verified Premium users; "all": everyone (open beta).
     "PREDICTION_ACCESS": "premium",
     // Torn player ids that may switch their own plan Free/Premium in the panel (testing only).
-    "TESTER_TORN_IDS": "3954550"
+    "TESTER_TORN_IDS": "3954550",
+    // Torn player ids who can open the admin dashboard in the panel.
+    "ADMIN_TORN_IDS": "3954550"
   },
   // Secrets (set with `wrangler secret put`, or .dev.vars locally — never committed):
-  //   API_KEY_PEPPER  – random 32+ byte string used to HMAC Torn API keys
+  //   API_KEY_PEPPER    – random 32+ byte string used to HMAC Torn API keys
+  //   ALERT_WEBHOOK_URL – optional Discord webhook for recorder alerts
   "d1_databases": [
     {
       "binding": "DB",

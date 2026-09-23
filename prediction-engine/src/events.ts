@@ -19,6 +19,14 @@ function statusFromTicks(n: number): RestockStatus {
   return n === 1 ? 'CONFIRMED' : n === 2 ? 'PROBABLE' : 'UNCONFIRMED';
 }
 
+/**
+ * Status of a restock seen as "empty at A, stocked at B" when no tick grid is assumed.
+ * Exported so the Worker's incremental recorder classifies restocks exactly like the engine.
+ */
+export function classifyRestockGap(gapMs: number, cfg: EngineConfig): RestockStatus {
+  return gapMs > cfg.maxGapMs ? 'UNCONFIRMED' : statusFromWidth(gapMs, cfg);
+}
+
 function statusFromWidth(width: number, cfg: EngineConfig): RestockStatus {
   if (width <= cfg.confirmedWithinMs) return 'CONFIRMED';
   if (width <= cfg.probableWithinMs) return 'PROBABLE';

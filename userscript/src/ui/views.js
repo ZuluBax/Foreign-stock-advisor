@@ -3,6 +3,11 @@
 import { h, fmtMoney, fmtQty } from './dom.js';
 import { formatTctShort, formatTct, formatAge, formatDuration } from '../util/time.js';
 import { planFlight } from '../../../prediction-engine/src/flight.ts';
+import { flagEl } from './flags.js';
+
+// Measured accuracy is shown only once enough predictions have been scored to mean something.
+const MIN_SCORED_TO_SHOW = 10;
+const pct = (x) => `${Math.round(x * 100)}%`;
 
 export const FILTERS = [
   ['all', 'All'],
@@ -76,8 +81,15 @@ export function itemDetail({ detail, destination, flightMinutes, now }) {
       h('div', {}, 'Predicted restock: approximately ', h('strong', {}, `${formatTctShort(prediction.optimal)} TCT`)),
       h('div', {}, `Likely window: ${formatTctShort(prediction.earliest)} – ${formatTctShort(prediction.latest)} TCT`),
     );
+  } else if (stats?.sellOutSeen === false) {
+    // We started watching after it sold out, so we don't know how long it has been empty.
+    restock.push(h('div', { class: 'small' }, 'This shelf was already empty when we started watching it. Predictions start from its next sell-out.'));
   } else {
-    restock.push(h('div', { class: 'small' }, `Not enough history yet to predict (${stats?.restocksSeen ?? 0} restocks seen here in the last ${stats?.historyDays ?? 30} days).`));
+    restock.push(h('div', { class: 'small' }, `Not enough history yet to predict (${stats?.restocksSeen ?? 0} restocks seen here so far).`));
+  }
+  const acc = detail.accuracy;
+  if (!locked && !inStock && acc?.scored >= MIN_SCORED_TO_SHOW) {
+    restock.push(h('div', { class: 'small' }, `Historical accuracy here: ${pct(acc.within5m)} within ±5 min (${acc.scored} predictions checked, typical miss ${acc.medianErrorMinutes} min).`));
   }
 
   const leave = [];
@@ -92,7 +104,7 @@ export function itemDetail({ detail, destination, flightMinutes, now }) {
   return h('div', { class: 'detail' },
     h('div', { class: 'headline' },
       h('span', { class: 'item' }, detail.item.name),
-      h('span', { class: 'dest' }, `${destination?.flag ?? ''} ${destination?.name ?? detail.country}`)),
+      h('span', { class: 'dest' }, flagEl(detail.country), ` ${destination?.name ?? detail.country}`)),
     h('dl', {}, rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
     h('div', { class: 'restock' }, h('div', { class: 'section-title' }, 'Restock', h('span', { class: 'badge beta', title: 'Predictions are still being tested against real restocks' }, 'BETA')), ...restock),
     // Free users on an empty shelf: no flight state at all — "LOW CONFIDENCE" would be misleading.
@@ -101,5 +113,35 @@ export function itemDetail({ detail, destination, flightMinutes, now }) {
     // Confidence is about the restock prediction, which doesn't apply while the shelf is stocked.
     inStock || locked ? null : h('div', { class: 'small' }, `Confidence: ${plan.confidence}. ${plan.reasons.join(' ')}`),
     price?.stale ? h('div', { class: 'small warn' }, 'Price data is more than 2 hours old.') : null,
+  );
+}
+
+/** Owner dashboard (spec §27–28). Data comes from GET /api/admin/summary (admin-only on the server). */
+export function adminView(summary, now) {
+  if (!summary) return h('div', { class: 'small pad' }, 'Loading…');
+  const u = summary.users;
+  const rec = summary.recorder.map((r) => h('div', { class: 'small' },
+    `${r.provider}: last run ${formatAge(r.lastRunAt, now)}, ${fmtQty(r.writesToday)} writes today${r.capped ? ' (CAPPED)' : ''}, ${r.emptyNow}/${r.shelves} shelves empty`));
+  const d = summary.data;
+  const pred = summary.predictions ?? {};
+  const accRows = [...summary.accuracy, ...summary.xanaxAccuracy.map((a) => ({ ...a, model: `Xanax ${a.country} · ${a.model}` }))];
+  const accTable = accRows.length
+    ? h('table', { class: 'tos' },
+        h('tr', {}, ['Model', 'n', '±2m', '±5m', '±10m', '±15m', 'median'].map((t) => h('td', {}, t))),
+        accRows.map((a) => h('tr', {}, [a.model, a.scored, pct(a.within2m), pct(a.within5m), pct(a.within10m), pct(a.within15m), `${a.medianErrorMinutes}m`].map((t) => h('td', {}, t)))))
+    : h('div', { class: 'small' }, 'No predictions scored yet.');
+  const problems = Object.values(summary.health?.open ?? {});
+  return h('div', { class: 'admin' },
+    h('div', { class: 'section-title' }, 'Health'),
+    problems.length ? problems.map((p) => h('div', { class: 'small warn' }, `⚠️ ${p.message}`)) : h('div', { class: 'small' }, '✅ No problems'),
+    ...(summary.health?.events ?? []).slice(0, 3).map((e) => h('div', { class: 'small' }, `${formatTct(e.at)} TCT — ${e.message}`)),
+    h('div', { class: 'section-title' }, 'Users'),
+    h('div', { class: 'small' }, `${u.total} total · ${u.free} free · ${u.premium} premium · ${u.expiringIn7Days} expiring within 7 days`),
+    h('div', { class: 'section-title' }, 'Recorder'),
+    ...rec,
+    h('div', { class: 'small' }, `${fmtQty(d.restocksToday)} restocks today · ${fmtQty(d.feedRowsRecorded)} history rows · shelves with 1+/5+/20+ cycles: ${d.shelvesWithHistory.atLeast1}/${d.shelvesWithHistory.atLeast5}/${d.shelvesWithHistory.atLeast20}`),
+    h('div', { class: 'section-title' }, 'Predictions'),
+    h('div', { class: 'small' }, `${fmtQty(pred.open ?? 0)} waiting · ${fmtQty(pred.scored ?? 0)} checked · ${fmtQty(pred.unverifiable ?? 0)} unverifiable (data gap)`),
+    accTable,
   );
 }

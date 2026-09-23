@@ -1,16 +1,29 @@
-// Cron-driven recorder for public foreign-stock feeds. See database/migrations/0003.
+// Cron-driven recorder for public foreign-stock feeds. See database/migrations/0003 and 0004.
 //
 // Two modes (COLLECTOR_MODE):
 //   lean (default) – fits the Workers Free plan. Polls every minute but only WRITES when a shelf
 //                    goes empty or gets restocked (what restock prediction needs), plus a full
 //                    snapshot of every shelf every 30 min (price + sell-rate history).
-//                    Estimated ~33k D1 rows/day from rates measured on 2026-09-23.
 //   full           – writes every qty/price change (~290k rows/day). Workers Paid only.
+//
+// On top of recording (YATA only), it keeps live prediction scoring going:
+//   - each restock is appended to shelf_stats (how long the shelf was empty),
+//   - every 15 min, predictions for empty shelves are logged to prediction_log when they move 5+ min,
+//   - when a shelf restocks, its open predictions are scored against when it actually happened.
 //
 // Safety cap (DAILY_WRITE_BUDGET, default 60k): once reached, data writes stop until 00:00 UTC.
 // The account's other D1 apps share the Free plan's 100k/day, and exceeding it blocks all of them.
 
 import type { Env } from '../env';
+import {
+  DEFAULT_CONFIG,
+  classifyRestockGap,
+  predictEmptyConditional,
+  predictIntervalMedian,
+  type Prediction,
+  type ShelfSummary,
+} from '../../../prediction-engine/src/index.ts';
+import { checkHealth } from './health';
 
 export interface FeedSighting {
   country: string;
@@ -29,11 +42,20 @@ export const FEEDS = [
   { provider: 'prometheus', url: 'https://api.prombot.co.uk/api/travel', stockHistory: 'full-only' },
 ] as const;
 
+// In lean mode Prometheus is only used for its published predictions, which change about once a
+// minute across ALL items; polling it every 5 min keeps most runs to one feed, which matters on the
+// Free plan's 10 ms CPU per run (measured 9–15 ms with both feeds every minute, 2026-09-23).
+const LEAN_SECONDARY_EVERY_MIN = 5;
+
 const UA = 'tfsfa-collector/0.1 (Torn Foreign Stock Flight Advisor; restock research)';
 const SNAPSHOT_EVERY_MS = 30 * 60_000;
+const PREDICT_EVERY_MS = 15 * 60_000;
+const RELOG_IF_MOVED_MS = 5 * 60_000;
+const MAX_RESTOCKS_KEPT = 50;
 const DEFAULT_DAILY_WRITE_BUDGET = 60_000;
-// D1 bills an indexed insert as two rows (table + index); the state row's TEXT key is indexed too.
-const ROWS_PER_INSERT = 2;
+// D1 bills an indexed insert/update as two rows (table + index); the state row's TEXT key is indexed too.
+const ROWS_PER_WRITE = 2;
+export const SCORED_MODELS = ['empty-conditional', 'interval-median'] as const;
 
 // Drugs, flowers and plushies sold abroad (ids from the YATA feed, 2026-09-23).
 // Every item is recorded by default; RECORD_ALL_ITEMS=false limits recording to this list.
@@ -52,11 +74,19 @@ interface CollectorState {
   writes: number;
   capped: boolean;
   names: Record<string, string>; // item id -> display name, for the API
+  /** "country:item" -> first empty sighting, only for empty spells we SAW start (sell-out observed). */
+  spells: Record<string, number>;
+  /** "country:item" -> model -> optimal time last logged, to log only real changes. */
+  lastLogged: Record<string, Record<string, number>>;
+  predictSlot: number;
 }
 
 export type { CollectorState };
 
-export const emptyState = (): CollectorState => ({ countries: {}, shelves: {}, published: {}, snapshotSlot: -1, day: '', writes: 0, capped: false, names: {} });
+export const emptyState = (): CollectorState => ({
+  countries: {}, shelves: {}, published: {}, snapshotSlot: -1, day: '', writes: 0, capped: false,
+  names: {}, spells: {}, lastLogged: {}, predictSlot: -1,
+});
 
 /** Validates and flattens both feeds' shared shape: { stocks: { country: { update, stocks: [...] } } }. */
 export function parseFeed(body: unknown, now: number): { country: string; update: number; items: FeedSighting[] }[] {
@@ -88,9 +118,22 @@ export function parseFeed(body: unknown, now: number): { country: string; update
   return out;
 }
 
+export interface FeedResult {
+  countries: number;
+  rows: number;
+  capped?: boolean;
+  error?: string;
+  /** When this feed's state was last saved before this run (detects missed runs). */
+  prevRunAt?: number | null;
+  /** Newest country report in state after this run (detects a stale feed). */
+  newestReportAt?: number | null;
+}
+
 export async function collectFeeds(env: Env, now = Date.now(), fetcher: typeof fetch = fetch) {
-  const summary: Record<string, { countries: number; rows: number; capped?: boolean; error?: string }> = {};
+  const summary: Record<string, FeedResult> = {};
+  const minute = Math.floor(now / 60_000);
   for (const feed of FEEDS) {
+    if (feed.stockHistory === 'full-only' && env.COLLECTOR_MODE !== 'full' && minute % LEAN_SECONDARY_EVERY_MIN !== 0) continue;
     try {
       const res = await fetcher(feed.url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(15_000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -101,30 +144,44 @@ export async function collectFeeds(env: Env, now = Date.now(), fetcher: typeof f
       summary[feed.provider] = { countries: 0, rows: 0, error: err instanceof Error ? err.message : String(err) };
     }
   }
+  try {
+    await checkHealth(env, summary, now, fetcher);
+  } catch (err) {
+    console.error('health check failed', err instanceof Error ? err.message : String(err));
+  }
   return summary;
 }
 
-async function store(env: Env, provider: string, stockHistory: 'always' | 'full-only', countries: ReturnType<typeof parseFeed>, now: number) {
+async function store(env: Env, provider: string, stockHistory: 'always' | 'full-only', countries: ReturnType<typeof parseFeed>, now: number): Promise<FeedResult> {
   const db = env.DB;
   const full = env.COLLECTOR_MODE === 'full';
   const recordAll = env.RECORD_ALL_ITEMS !== 'false';
   const recordStock = stockHistory === 'always' || full;
+  const scoring = stockHistory === 'always'; // predictions are made from the YATA history only
   const budget = Number(env.DAILY_WRITE_BUDGET) || DEFAULT_DAILY_WRITE_BUDGET;
 
-  // Read every provider's state: the budget is one shared daily total, not per feed.
-  const all = await db.prepare('SELECT provider, state_json FROM collector_state').all<{ provider: string; state_json: string }>();
+  // The budget is one shared daily total, so we need the other feeds' write counts too — but only
+  // those two fields, extracted in SQL: parsing every state in full every minute costs CPU the
+  // Free plan (10 ms per run) doesn't have.
   const today = new Date(now).toISOString().slice(0, 10);
+  const all = await db.prepare(
+    `SELECT provider, updated_at, CASE WHEN provider = ?1 THEN state_json END AS state_json,
+            CASE WHEN json_valid(state_json) THEN json_extract(state_json, '$.day') END AS day,
+            CASE WHEN json_valid(state_json) THEN json_extract(state_json, '$.writes') END AS writes
+     FROM collector_state WHERE provider != 'health'`,
+  ).bind(provider).all<{ provider: string; updated_at: number; state_json: string | null; day: string | null; writes: number | null }>();
   let state = emptyState();
+  let prevRunAt: number | null = null;
   let othersToday = 0;
   for (const r of all.results) {
-    let parsed: CollectorState;
-    try {
-      parsed = { ...emptyState(), ...JSON.parse(r.state_json) };
-    } catch {
-      parsed = emptyState(); // corrupt state: start fresh rather than fail every minute
-    }
-    if (r.provider === provider) state = parsed;
-    else if (parsed.day === today) othersToday += parsed.writes;
+    if (r.provider === provider) {
+      try {
+        state = { ...emptyState(), ...JSON.parse(r.state_json ?? '{}') };
+      } catch {
+        state = emptyState(); // corrupt state: start fresh rather than fail every minute
+      }
+      prevRunAt = r.updated_at;
+    } else if (r.day === today) othersToday += r.writes ?? 0;
   }
   if (state.day !== today) Object.assign(state, { day: today, writes: 0, capped: false });
 
@@ -141,10 +198,10 @@ async function store(env: Env, provider: string, stockHistory: 'always' | 'full-
     for (const s of c.items) {
       if (!recordAll && !TRACKED_ITEM_IDS.has(s.tornItemId)) continue;
       const key = `${s.country}:${s.tornItemId}`;
-      const prev = state.shelves[key];
+      const prev = recordStock || scoring ? state.shelves[key] : undefined;
+      const emptinessChanged = !prev || (prev[0] === 0) !== (s.qty === 0);
 
       if (recordStock) {
-        const emptinessChanged = !prev || (prev[0] === 0) !== (s.qty === 0);
         const anyChange = !prev || prev[0] !== s.qty || prev[1] !== s.price;
         const kind = (full ? anyChange : emptinessChanged) ? 'change' : snapshotDue ? 'snapshot' : null;
         if (kind) {
@@ -155,8 +212,14 @@ async function store(env: Env, provider: string, stockHistory: 'always' | 'full-
           );
         }
       }
-      state.shelves[key] = [s.qty, s.price];
-      if (s.name) state.names[s.tornItemId] = s.name;
+      if (scoring && prev && emptinessChanged && prevUpdate !== undefined) {
+        writes.push(...onTransition(db, state, key, s, prev[0], prevUpdate, now));
+      }
+      // A feed used only for its published predictions doesn't need shelf memory (saves CPU/JSON).
+      if (recordStock || scoring) {
+        state.shelves[key] = [s.qty, s.price];
+        if (s.name) state.names[s.tornItemId] = s.name;
+      }
 
       if (s.nextRestock !== null && state.published[key] !== s.nextRestock) {
         state.published[key] = s.nextRestock;
@@ -170,7 +233,13 @@ async function store(env: Env, provider: string, stockHistory: 'always' | 'full-
   }
   if (snapshotDue && seen > 0) state.snapshotSlot = slot;
 
-  const cost = (writes.length + 1) * ROWS_PER_INSERT; // + the state row
+  const predictSlot = Math.floor(now / PREDICT_EVERY_MS);
+  if (scoring && predictSlot !== state.predictSlot && Object.keys(state.spells).length) {
+    state.predictSlot = predictSlot;
+    writes.push(...(await logPredictions(db, state, now)));
+  }
+
+  const cost = (writes.length + 1) * ROWS_PER_WRITE; // + the state row
   if (othersToday + state.writes + cost > budget) {
     // Over budget: keep the state moving so timing stays right tomorrow, but write no history.
     // Losing some history is far better than blocking every D1 app on the account.
@@ -179,7 +248,7 @@ async function store(env: Env, provider: string, stockHistory: 'always' | 'full-
     writes.length = 0;
   }
   const dataRows = writes.length;
-  state.writes += (dataRows + 1) * ROWS_PER_INSERT;
+  state.writes += (dataRows + 1) * ROWS_PER_WRITE;
   writes.push(
     db.prepare(
       `INSERT INTO collector_state (provider, state_json, updated_at) VALUES (?1, ?2, ?3)
@@ -187,5 +256,92 @@ async function store(env: Env, provider: string, stockHistory: 'always' | 'full-
     ).bind(provider, JSON.stringify(state), now),
   );
   await db.batch(writes);
-  return { countries: seen, rows: dataRows, capped: state.capped };
+  const reports = Object.values(state.countries);
+  return { countries: seen, rows: dataRows, capped: state.capped, prevRunAt, newestReportAt: reports.length ? Math.max(...reports) : null };
+}
+
+/** A shelf just went empty or got restocked: track the spell, record the restock, score predictions. */
+function onTransition(db: D1Database, state: CollectorState, key: string, s: FeedSighting, prevQty: number, prevUpdate: number, now: number): D1PreparedStatement[] {
+  if (prevQty > 0 && s.qty === 0) {
+    state.spells[key] = s.t; // sell-out seen: this empty spell is predictable
+    delete state.lastLogged[key];
+    return [];
+  }
+  // Empty -> stocked. Same timing rules as the engine's detectEvents (no tick grid assumed).
+  const gap = s.t - prevUpdate;
+  const status = classifyRestockGap(gap, DEFAULT_CONFIG);
+  const at = prevUpdate + Math.round(gap / 2);
+  const emptySince = state.spells[key] ?? null;
+  delete state.spells[key];
+  delete state.lastLogged[key];
+  const out: D1PreparedStatement[] = [];
+  if (status === 'UNCONFIRMED') {
+    // Restocked during a data gap: we can't say when, so open predictions are neither right nor wrong.
+    out.push(
+      db.prepare(`UPDATE prediction_log SET outcome = 'unverifiable', resolved_at = ? WHERE country = ? AND torn_item_id = ? AND outcome = 'open'`)
+        .bind(now, s.country, s.tornItemId),
+    );
+    return out;
+  }
+  out.push(
+    db.prepare(
+      `UPDATE prediction_log SET outcome = 'scored', actual_at = ?1, error_s = CAST((?1 - optimal_at) / 1000 AS INTEGER), resolved_at = ?2
+       WHERE country = ?3 AND torn_item_id = ?4 AND outcome = 'open'`,
+    ).bind(at, now, s.country, s.tornItemId),
+    // Append [at, emptyMs] and keep only the newest MAX_RESTOCKS_KEPT, without reading the row first.
+    db.prepare(
+      `INSERT INTO shelf_stats (country, torn_item_id, restocks_json, updated_at) VALUES (?1, ?2, json_array(json_array(?3, ?4)), ?5)
+       ON CONFLICT (country, torn_item_id) DO UPDATE SET
+         restocks_json = (
+           SELECT json_group_array(json(value)) FROM (
+             SELECT value FROM json_each(json_insert(shelf_stats.restocks_json, '$[#]', json_array(?3, ?4)))
+             WHERE key >= json_array_length(shelf_stats.restocks_json) + 1 - ${MAX_RESTOCKS_KEPT}
+             ORDER BY key)),
+         updated_at = ?5`,
+    ).bind(s.country, s.tornItemId, at, emptySince === null ? null : at - emptySince, now),
+  );
+  return out;
+}
+
+export function parseRestocks(json: string): ShelfSummary['restocks'] {
+  try {
+    const arr = JSON.parse(json);
+    return Array.isArray(arr)
+      ? arr.filter((x) => Array.isArray(x) && Number.isFinite(x[0])).map(([at, emptyMs]) => ({ at, emptyMs: Number.isFinite(emptyMs) ? emptyMs : null }))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Every 15 min: log predictions for empty shelves whose predicted time is new or moved 5+ min. */
+async function logPredictions(db: D1Database, state: CollectorState, now: number): Promise<D1PreparedStatement[]> {
+  const { results } = await db.prepare('SELECT country, torn_item_id, restocks_json FROM shelf_stats').all<{ country: string; torn_item_id: number; restocks_json: string }>();
+  const history = new Map(results.map((r) => [`${r.country}:${r.torn_item_id}`, parseRestocks(r.restocks_json)]));
+  const out: D1PreparedStatement[] = [];
+  for (const [key, emptySince] of Object.entries(state.spells)) {
+    // A spell whose shelf is stocked again is stale (e.g. seeded by a backfill just before a restock).
+    if ((state.shelves[key]?.[0] ?? 0) > 0) {
+      delete state.spells[key];
+      continue;
+    }
+    const restocks = history.get(key);
+    if (!restocks?.length) continue;
+    const summary: ShelfSummary = { emptySince, restocks };
+    const preds: (Prediction | null)[] = [predictEmptyConditional(summary, now, DEFAULT_CONFIG), predictIntervalMedian(summary, now)];
+    const [country, item] = key.split(':');
+    for (const p of preds) {
+      if (!p) continue;
+      const last = state.lastLogged[key]?.[p.model];
+      if (last !== undefined && Math.abs(p.optimal - last) < RELOG_IF_MOVED_MS) continue;
+      (state.lastLogged[key] ??= {})[p.model] = p.optimal;
+      out.push(
+        db.prepare(
+          `INSERT INTO prediction_log (country, torn_item_id, model, made_at, empty_since, optimal_at, earliest_at, latest_at, sample_size)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).bind(country, Number(item), p.model, now, emptySince, p.optimal, p.earliest, p.latest, p.sampleSize),
+      );
+    }
+  }
+  return out;
 }

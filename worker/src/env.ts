@@ -16,4 +16,8 @@ export interface Env {
   PREDICTION_ACCESS?: string;
   /** Comma-separated Torn player ids allowed to switch their own plan for testing. */
   TESTER_TORN_IDS?: string;
+  /** Comma-separated Torn player ids who can see the admin dashboard. */
+  ADMIN_TORN_IDS?: string;
+  /** Secret: Discord webhook URL for recorder alerts. Optional; without it alerts only show in admin. */
+  ALERT_WEBHOOK_URL?: string;
 }

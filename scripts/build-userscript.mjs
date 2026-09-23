@@ -19,8 +19,9 @@ const banner = `// ==UserScript==
 // @name         Torn Foreign Stock Flight Advisor${release ? '' : ' (DEV)'}
 // @namespace    tfsfa
 // @version      ${pkg.version}
-// @description  Foreign-market stock info for Torn City. Informational only — never travels, buys or sells for you.
-// @license      UNLICENSED
+// @description  Foreign-market stock, prices and restock timing for Torn City. Informational only — never travels, buys or sells for you.
+// @license      MIT
+// @antifeature  payment Restock predictions and flight planning are a Premium feature; stock and price info is free.
 // @match        https://www.torn.com/*
 // @run-at       document-idle
 // @grant        GM_getValue
@@ -30,6 +31,10 @@ const banner = `// ==UserScript==
 // @connect      ${apiHost}
 // @noframes
 // ==/UserScript==
+//
+// MIT License — Copyright (c) 2026 Torn player [3954550]. Full text: LICENSE in the source repo.
+// Flag images: Twemoji v15.1.0 © Twitter/X and contributors, CC-BY 4.0 (https://github.com/jdecked/twemoji).
+// Stock data: YATA (yata.yt) and Prometheus (prombot.co.uk), used with their owners' permission.
 `;
 
 await mkdir('dist', { recursive: true });

@@ -26,5 +26,5 @@ export async function setTesterPlan(env: Env, user: AuthedUser, body: Record<str
     await env.DB.prepare(`UPDATE subscriptions SET status = 'cancelled' WHERE user_id = ? AND status = 'active'`).bind(user.userId).run();
   }
   const sub = await loadSubscription(env.DB, user.userId, now);
-  return json({ user: { tornUserId: user.tornUserId, ...sub, isTester: true } });
+  return json({ user: { tornUserId: user.tornUserId, ...sub, isTester: true, isAdmin: user.isAdmin } });
 }

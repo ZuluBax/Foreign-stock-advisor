@@ -45,13 +45,8 @@ export const intervalLast: Model = (input) => {
   return point('interval-last', input.asOf, restocks.at(-1)!.at + iv.at(-1)!, 1);
 };
 
-/** Baseline B: last restock + median interval. */
-export const intervalMedian: Model = (input) => {
-  const { restocks } = history(input);
-  const iv = intervals(restocks);
-  if (!iv.length) return null;
-  return point('interval-median', input.asOf, restocks.at(-1)!.at + median(iv), iv.length);
-};
+/** Baseline B: last restock + median interval. Same maths as predictIntervalMedian. */
+export const intervalMedian: Model = (input) => predictIntervalMedian(summarize(input.snapshots, input.asOf, input.cfg), input.asOf);
 
 /**
  * Empty-duration samples: how long the shelf stayed empty after selling out, per past cycle.
@@ -64,16 +59,13 @@ function emptyDurations(restocks: RestockEvent[], asOf: number, halfLifeMs: numb
     .map((r) => ({ value: r.at - r.soldOutAt, weight: halfLifeMs ? 2 ** (-(asOf - r.at) / halfLifeMs) : 1 }));
 }
 
-function fromEmptyDurations(name: string, input: ModelInput, samples: Weighted[], conditional: boolean): Prediction | null {
-  const { cfg, asOf } = input;
-  const state = currentState(history(input).visible, asOf);
-  if (!state?.empty) return null; // these models predict the end of an empty spell only
-  const elapsed = asOf - state.since;
+function fromEmptyDurations(name: string, emptySince: number, asOf: number, cfg: EngineConfig, samples: Weighted[], conditional: boolean): Prediction | null {
+  const elapsed = asOf - emptySince;
   // Conditional: the shelf is still empty now, so cycles that ended sooner are impossible.
   const usable = conditional ? samples.filter((s) => s.value > elapsed) : samples;
   if (usable.length === 0) return null;
   const lo = (1 - cfg.windowCoverage) / 2;
-  const q = (p: number) => state.since + weightedQuantile(usable, p);
+  const q = (p: number) => emptySince + weightedQuantile(usable, p);
   const floor = ceilTick(asOf + 1, cfg); // never predict the past
   const optimal = Math.max(ceilTick(q(0.5), cfg), floor);
   return {
@@ -86,13 +78,60 @@ function fromEmptyDurations(name: string, input: ModelInput, samples: Weighted[]
   };
 }
 
-/** Ours 1: sell-out + median empty duration. */
-export const emptyMedian: Model = (input) =>
-  fromEmptyDurations('empty-median', input, emptyDurations(history(input).restocks, input.asOf, null), false);
+/**
+ * Compact per-shelf history: everything the live models need, small enough for the Worker to keep
+ * per shelf and update on each restock instead of re-reading full history every time.
+ */
+export interface ShelfSummary {
+  /** First empty sighting of the current empty spell, or null if the shelf is stocked. */
+  emptySince: number | null;
+  /** Confirmed/probable restocks, oldest first. emptyMs = how long the shelf was empty before it (null if unknown). */
+  restocks: { at: number; emptyMs: number | null }[];
+}
 
-/** Ours 2: recency-weighted, conditioned on "still empty now". */
-export const emptyConditional: Model = (input) =>
-  fromEmptyDurations('empty-conditional', input, emptyDurations(history(input).restocks, input.asOf, input.cfg.halfLifeMs), true);
+/** Builds a ShelfSummary from raw sightings — the same view the Worker maintains incrementally. */
+export function summarize(snapshots: Snapshot[], asOf: number, cfg: EngineConfig): ShelfSummary {
+  const visible = snapshots.filter((s) => s.t <= asOf);
+  const restocks = detectEvents(visible, cfg).restocks.filter((r) => r.status !== 'UNCONFIRMED');
+  const state = currentState(visible, asOf);
+  // Only a spell we saw START (stocked -> empty) has a known sell-out time. If the shelf was
+  // already empty at our first sighting, predicting from that sighting would be a guess.
+  const sawSellOut = state?.empty === true && visible.some((s) => s.t < state.since && s.qty > 0);
+  return {
+    emptySince: sawSellOut ? state!.since : null,
+    restocks: restocks.map((r) => ({ at: r.at, emptyMs: Number.isFinite(r.soldOutAt) && r.at > r.soldOutAt ? r.at - r.soldOutAt : null })),
+  };
+}
+
+function summaryDurations(s: ShelfSummary, asOf: number, halfLifeMs: number | null): Weighted[] {
+  return s.restocks
+    .filter((r) => r.emptyMs !== null && r.at <= asOf)
+    .map((r) => ({ value: r.emptyMs!, weight: halfLifeMs ? 2 ** (-(asOf - r.at) / halfLifeMs) : 1 }));
+}
+
+/** Ours 2 on a summary: recency-weighted, conditioned on "still empty now". */
+export function predictEmptyConditional(s: ShelfSummary, asOf: number, cfg: EngineConfig): Prediction | null {
+  if (s.emptySince === null) return null; // predicts the end of an empty spell only
+  return fromEmptyDurations('empty-conditional', s.emptySince, asOf, cfg, summaryDurations(s, asOf, cfg.halfLifeMs), true);
+}
+
+/** Baseline B on a summary: last restock + median restock-to-restock gap. */
+export function predictIntervalMedian(s: ShelfSummary, asOf: number): Prediction | null {
+  const times = s.restocks.filter((r) => r.at <= asOf).map((r) => r.at);
+  if (times.length < 2) return null;
+  const gaps = times.slice(1).map((t, i) => t - times[i]!);
+  return point('interval-median', asOf, times.at(-1)! + median(gaps), gaps.length);
+}
+
+/** Ours 1: sell-out + median empty duration. */
+export const emptyMedian: Model = (input) => {
+  const state = currentState(history(input).visible, input.asOf);
+  if (!state?.empty) return null;
+  return fromEmptyDurations('empty-median', state.since, input.asOf, input.cfg, emptyDurations(history(input).restocks, input.asOf, null), false);
+};
+
+/** Ours 2: recency-weighted, conditioned on "still empty now". Same maths as predictEmptyConditional. */
+export const emptyConditional: Model = (input) => predictEmptyConditional(summarize(input.snapshots, input.asOf, input.cfg), input.asOf, input.cfg);
 
 export const MODELS: Record<string, Model> = {
   'interval-last': intervalLast,

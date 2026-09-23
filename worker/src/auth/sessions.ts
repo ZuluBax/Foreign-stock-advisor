@@ -12,15 +12,17 @@ export interface AuthedUser {
   subscriptionStatus: 'free' | 'premium';
   subscriptionExpiresAt: number | null;
   isTester: boolean;
+  isAdmin: boolean;
 }
 
+const inList = (list: string | undefined, tornUserId: number) =>
+  (list ?? '').split(',').map((x) => Number(x.trim())).includes(tornUserId);
+
 /** Testers (TESTER_TORN_IDS, comma-separated) may flip their own plan via /api/tester/plan. */
-export function isTester(env: Env, tornUserId: number): boolean {
-  return (env.TESTER_TORN_IDS ?? '')
-    .split(',')
-    .map((x) => Number(x.trim()))
-    .includes(tornUserId);
-}
+export const isTester = (env: Env, tornUserId: number) => inList(env.TESTER_TORN_IDS, tornUserId);
+
+/** Admins (ADMIN_TORN_IDS) may read /api/admin/summary. */
+export const isAdmin = (env: Env, tornUserId: number) => inList(env.ADMIN_TORN_IDS, tornUserId);
 
 function requirePepper(env: Env): string {
   // Fail closed: without a pepper we'd be storing weak hashes.
@@ -78,7 +80,7 @@ export async function exchangeApiKey(env: Env, apiKey: unknown, now = Date.now()
   ]);
 
   const sub = await loadSubscription(env.DB, user.id, now);
-  return { token, user: { tornUserId: identity.tornUserId, ...sub, isTester: isTester(env, identity.tornUserId) } };
+  return { token, user: { tornUserId: identity.tornUserId, ...sub, isTester: isTester(env, identity.tornUserId), isAdmin: isAdmin(env, identity.tornUserId) } };
 }
 
 /** Resolves `Authorization: Bearer <token>` to a user, or throws 401. */
@@ -102,5 +104,5 @@ export async function authenticate(env: Env, req: Request, now = Date.now()): Pr
     ]);
   }
   const sub = await loadSubscription(env.DB, row.user_id, now);
-  return { userId: row.user_id, tornUserId: row.torn_user_id, ...sub, isTester: isTester(env, row.torn_user_id) };
+  return { userId: row.user_id, tornUserId: row.torn_user_id, ...sub, isTester: isTester(env, row.torn_user_id), isAdmin: isAdmin(env, row.torn_user_id) };
 }

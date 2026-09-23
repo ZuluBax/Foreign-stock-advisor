@@ -3,7 +3,8 @@
 
 import { PANEL_CSS } from './styles.js';
 import { h } from './dom.js';
-import { itemList, itemDetail } from './views.js';
+import { itemList, itemDetail, adminView } from './views.js';
+import { flagEl } from './flags.js';
 import { DESTINATIONS, TRAVEL_METHODS, getDestination, flightMinutesFor } from '../config/destinations.js';
 
 // Torn API ToS requires this disclosure wherever a key is requested.
@@ -117,10 +118,11 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
 
   function controls() {
     const destSel = h('select', { 'aria-label': 'Destination', onchange: (e) => { state = prefs.update({ destinationId: e.target.value }); country = null; detail = null; refresh(); } },
-      DESTINATIONS.map((d) => h('option', { value: d.id, selected: d.id === state.destinationId }, `${d.flag} ${d.name}`)));
+      // <option> can't hold images, so the flag sits next to the select instead of emoji letters.
+      DESTINATIONS.map((d) => h('option', { value: d.id, selected: d.id === state.destinationId }, d.name)));
     const methodSel = h('select', { 'aria-label': 'Travel method', onchange: (e) => { state = prefs.update({ travelMethod: e.target.value }); render(); } },
       Object.entries(TRAVEL_METHODS).map(([k, m]) => h('option', { value: k, selected: k === state.travelMethod }, m.label)));
-    return h('div', { class: 'row' }, destSel, methodSel);
+    return h('div', { class: 'row' }, h('span', { class: 'flag-slot' }, flagEl(state.destinationId, 20)), destSel, methodSel);
   }
 
   function accountSection() {
@@ -179,6 +181,33 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
     reloadDetail();
   }
 
+  let adminOpen = false;
+  let adminSummary = null;
+  let adminError = null;
+  function adminSection() {
+    if (!api || auth.status !== 'signed_in' || !auth.user?.isAdmin) return null;
+    return h('details', {
+      open: adminOpen,
+      ontoggle: (e) => {
+        adminOpen = e.target.open;
+        if (adminOpen) loadAdmin();
+      },
+    },
+    h('summary', {}, '📊 Admin'),
+    adminError ? h('div', { class: 'small error', role: 'alert' }, adminError) : adminView(adminSummary, now()),
+    h('button', { class: 'btn secondary', onclick: loadAdmin }, 'Refresh'));
+  }
+
+  async function loadAdmin() {
+    try {
+      adminSummary = await api.adminSummary();
+      adminError = null;
+    } catch (err) {
+      adminError = `Couldn't load admin data: ${err.message}`;
+    }
+    render();
+  }
+
   let switchingPlan = false;
   async function switchPlan(plan) {
     if (switchingPlan || auth.user?.subscriptionStatus === plan) return;
@@ -227,8 +256,10 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
         now: t,
       }),
       selectedHere ? itemDetail({ detail, destination: dest, flightMinutes, now: t }) : h('div', { class: 'small pad' }, 'Pick an item for price and restock details.'),
-      h('div', { class: 'small credit' }, 'Stock data: YATA (yata.yt). Predictions are estimates, never guarantees.'),
+      // Both feed owners approved our use (2026-09-23); Prometheus asked to be credited.
+      h('div', { class: 'small credit' }, 'Stock data: YATA (yata.yt) and Prometheus (prombot.co.uk). Predictions are estimates, never guarantees.'),
       accountSection(),
+      adminSection(),
     ].filter(Boolean));
   }
 

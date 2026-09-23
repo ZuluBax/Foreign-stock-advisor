@@ -3,22 +3,22 @@
 
 import type { Env } from '../env';
 import { HttpError, json } from '../lib/http';
-import { emptyState, type CollectorState } from '../collector/feeds';
+import { emptyState, parseRestocks, type CollectorState } from '../collector/feeds';
 import { authenticate } from '../auth/sessions';
 import {
   DEFAULT_CONFIG,
-  describe as describeStats,
-  detectEvents,
-  emptyConditional,
   estimatePrice,
+  median,
+  predictEmptyConditional,
   runsToSnapshots,
   type FeedRunRow,
 } from '../../../prediction-engine/src/index.ts';
 
 const STOCK_SOURCE = 'yata';
 const STALE_AFTER_MS = 15 * 60_000;
-const HISTORY_DAYS = 30;
-const MAX_HISTORY_ROWS = 10_000;
+const PRICE_LOOKBACK_MS = 24 * 3_600_000;
+const MAX_PRICE_ROWS = 2_000;
+const ACCURACY_SAMPLE = 200;
 const COUNTRY_RE = /^[a-z]{3}$/;
 
 async function loadState(env: Env): Promise<CollectorState | null> {
@@ -75,22 +75,33 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
   const shelf = state.shelves[key];
   if (!shelf) throw new HttpError(404, 'unknown_item', 'That item is not sold in that country (or has not been seen yet).');
 
-  const { results } = await env.DB.prepare(
-    `SELECT provider, qty, price, first_seen_at, prev_last_seen_at, kind FROM feed_runs
-     WHERE country = ? AND torn_item_id = ? AND first_seen_at >= ? AND provider = ?
-     ORDER BY first_seen_at LIMIT ?`,
-  )
-    .bind(country, itemId, now - HISTORY_DAYS * 86_400_000, STOCK_SOURCE, MAX_HISTORY_ROWS)
-    .all<FeedRunRow>();
+  const [priceRows, statsRow, accRows] = await env.DB.batch([
+    // Price only needs the last day (the estimator's lookback).
+    env.DB.prepare(
+      `SELECT provider, qty, price, first_seen_at, prev_last_seen_at, kind FROM feed_runs
+       WHERE country = ? AND torn_item_id = ? AND first_seen_at >= ? AND provider = ?
+       ORDER BY first_seen_at LIMIT ?`,
+    ).bind(country, itemId, now - PRICE_LOOKBACK_MS, STOCK_SOURCE, MAX_PRICE_ROWS),
+    // Restock history: the same compact summary the recorder scores predictions from.
+    env.DB.prepare('SELECT restocks_json FROM shelf_stats WHERE country = ? AND torn_item_id = ?').bind(country, itemId),
+    env.DB.prepare(
+      `SELECT error_s FROM prediction_log WHERE country = ? AND torn_item_id = ? AND outcome = 'scored' AND model = 'empty-conditional'
+       ORDER BY id DESC LIMIT ?`,
+    ).bind(country, itemId, ACCURACY_SAMPLE),
+  ]);
 
-  const snapshots = runsToSnapshots(results);
+  const snapshots = runsToSnapshots(priceRows!.results as FeedRunRow[]);
   // Lean mode only stores changes, so the freshest sighting lives in the recorder's state.
   const seenAt = state.countries[country];
   if (seenAt && seenAt > (snapshots.at(-1)?.t ?? 0)) snapshots.push({ t: seenAt, qty: shelf[0], price: shelf[1], provider: STOCK_SOURCE });
 
-  const events = detectEvents(snapshots, DEFAULT_CONFIG).restocks.filter((r) => r.status !== 'UNCONFIRMED');
-  const emptyMins = events.filter((r) => Number.isFinite(r.soldOutAt)).map((r) => (r.at - r.soldOutAt) / 60_000);
-  const stats = describeStats(emptyMins);
+  const restocks = parseRestocks((statsRow!.results[0] as { restocks_json?: string } | undefined)?.restocks_json ?? '[]');
+  const summary = { emptySince: shelf[0] === 0 ? state.spells[key] ?? null : null, restocks };
+  const emptyMins = restocks.filter((r) => r.emptyMs !== null).map((r) => r.emptyMs! / 60_000);
+  const errs = (accRows!.results as { error_s: number }[]).map((r) => Math.abs(r.error_s));
+  const accuracy = errs.length
+    ? { scored: errs.length, within5m: errs.filter((e) => e <= 300).length / errs.length, medianErrorMinutes: Math.round((median(errs) / 60) * 10) / 10 }
+    : null;
   const priceEst = estimatePrice(
     snapshots.filter((s) => s.price !== undefined && !('derived' in s && s.derived)).map((s) => ({ t: s.t, price: s.price! })),
     now,
@@ -103,7 +114,7 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
     const user = req.headers.has('Authorization') ? await authenticate(env, req, now).catch(() => null) : null;
     premiumRequired = user?.subscriptionStatus !== 'premium';
   }
-  if (!premiumRequired) prediction = emptyConditional({ snapshots, asOf: now, cfg: DEFAULT_CONFIG });
+  if (!premiumRequired) prediction = predictEmptyConditional(summary, now, DEFAULT_CONFIG);
 
   return json(
     {
@@ -115,11 +126,14 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
       premiumRequired,
       beta: true,
       stats: {
-        restocksSeen: events.length,
-        lastRestockAt: events.at(-1)?.at ?? null,
-        medianEmptyMinutes: Number.isFinite(stats.median) ? Math.round(stats.median) : null,
-        historyDays: HISTORY_DAYS,
+        restocksSeen: restocks.length,
+        lastRestockAt: restocks.at(-1)?.at ?? null,
+        medianEmptyMinutes: emptyMins.length ? Math.round(median(emptyMins)) : null,
+        // Sell-out not seen yet for the current empty spell: we won't guess when it started.
+        sellOutSeen: shelf[0] === 0 ? state.spells[key] !== undefined : null,
       },
+      // Measured on this shelf's past predictions; withheld from Free along with the prediction.
+      accuracy: premiumRequired ? null : accuracy,
       generatedAt: now,
     },
     200,

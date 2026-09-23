@@ -7,7 +7,9 @@ import {
   detectEvents,
   emptyConditional,
   intervalLast,
+  predictEmptyConditional,
   score,
+  summarize,
   ticksIn,
   weightedQuantile,
   type Snapshot,
@@ -49,6 +51,25 @@ function synth(cycles: { stocked: number; emptyFor: number }[], start = T0): Sna
   out.push({ t, qty: 100 });
   return out;
 }
+
+describe('summarize', () => {
+  it('only treats an empty spell as predictable if we saw it start', () => {
+    const alreadyEmpty = [{ t: T0, qty: 0 }, { t: T0 + MIN, qty: 0 }];
+    expect(summarize(alreadyEmpty, T0 + 2 * MIN, DEFAULT_CONFIG).emptySince).toBeNull();
+    const sawIt = [{ t: T0, qty: 5 }, { t: T0 + MIN, qty: 0 }, { t: T0 + 2 * MIN, qty: 0 }];
+    expect(summarize(sawIt, T0 + 3 * MIN, DEFAULT_CONFIG).emptySince).toBe(T0 + MIN);
+  });
+
+  it('gives the same prediction as the history-based model', () => {
+    const snaps = synth([200, 40, 300, 90, 150].map((stocked) => ({ stocked, emptyFor: 100 })));
+    const last = detectEvents(snaps, DEFAULT_CONFIG).restocks.at(-1)!;
+    const asOf = last.soldOutAt + 10 * MIN;
+    const cut = snaps.filter((s) => s.t <= asOf);
+    expect(predictEmptyConditional(summarize(cut, asOf, DEFAULT_CONFIG), asOf, DEFAULT_CONFIG)).toEqual(
+      emptyConditional({ snapshots: snaps, asOf, cfg: DEFAULT_CONFIG }),
+    );
+  });
+});
 
 describe('ticksIn', () => {
   it('finds quarter-hour ticks inside a bracket', () => {

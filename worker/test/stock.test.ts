@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 const MIN = 60_000;
 const NOW = Date.now();
 
-async function seedState(countryUpdate = NOW - 2 * MIN) {
+async function seedState(countryUpdate = NOW - 2 * MIN, spells: Record<string, number> = {}) {
   const state = {
     countries: { jap: countryUpdate, can: NOW - 60 * MIN },
     shelves: { 'jap:206': [0, 830000], 'jap:8': [5, 4200], 'can:206': [120, 860000] },
@@ -14,31 +14,28 @@ async function seedState(countryUpdate = NOW - 2 * MIN) {
     day: '',
     writes: 0,
     capped: false,
+    spells,
+    lastLogged: {},
+    predictSlot: 0,
   };
   await env.DB.prepare(`INSERT INTO collector_state (provider, state_json, updated_at) VALUES ('yata', ?, ?)`).bind(JSON.stringify(state), NOW).run();
 }
 
-/** Real-looking cycles: stocked, sells out, empty ~2h, restocks. Synthetic test data only. */
+/**
+ * Synthetic test data only: 5 past restocks that each followed a 2h empty spell, the current
+ * empty spell started 30 min ago (sell-out seen), and a few price sightings in the last day.
+ */
 async function seedHistory() {
-  const rows: [number, number, number | null][] = [];
-  let t = NOW - 20 * 60 * MIN;
-  for (let i = 0; i < 5; i++) {
-    // First sighting has no previous value; later restocks carry "empty last seen a minute ago",
-    // exactly as the recorder stores them.
-    rows.push([t, 300, i === 0 ? null : t - MIN]);
-    t += 90 * MIN;
-    rows.push([t, 0, t - MIN]); // sold out
-    t += 120 * MIN;
-  }
-  rows.push([t, 250, t - MIN]);
-  t += 60 * MIN;
-  rows.push([t, 0, t - MIN]); // current empty spell started here
-  for (const [at, qty, prev] of rows) {
+  const soldOut = NOW - 30 * MIN;
+  const restocks = [5, 4, 3, 2, 1].map((h) => [NOW - h * 5 * 60 * MIN, 120 * MIN]);
+  await env.DB.prepare(`INSERT INTO shelf_stats (country, torn_item_id, restocks_json, updated_at) VALUES ('jap', 206, ?, ?)`)
+    .bind(JSON.stringify(restocks), NOW).run();
+  for (const [at, qty] of [[NOW - 5 * 60 * MIN, 300], [soldOut, 0]]) {
     await env.DB.prepare(
-      `INSERT INTO feed_runs (provider, country, torn_item_id, qty, price, first_seen_at, prev_last_seen_at, kind) VALUES ('yata', 'jap', 206, ?, 830000, ?, ?, 'change')`,
-    ).bind(qty, at, prev).run();
+      `INSERT INTO feed_runs (provider, country, torn_item_id, qty, price, first_seen_at, prev_last_seen_at, kind) VALUES ('yata', 'jap', 206, ?, 830000, ?, NULL, 'change')`,
+    ).bind(qty, at).run();
   }
-  return t;
+  return soldOut;
 }
 
 describe('GET /api/stock', () => {
@@ -69,8 +66,8 @@ describe('GET /api/stock', () => {
 
 describe('GET /api/item', () => {
   it('returns current stock, a price estimate, stats, and a Beta prediction for an empty shelf', async () => {
-    await seedState();
     const soldOut = await seedHistory();
+    await seedState(NOW - 2 * MIN, { 'jap:206': soldOut });
     // Open-beta mode explicitly: the deployed config may gate predictions behind Premium.
     const { getItem } = await import('../src/routes/stock');
     const req = new Request('https://api.test/api/item?country=jap&item=206');
@@ -96,8 +93,8 @@ describe('GET /api/item', () => {
 
   it('hides predictions behind Premium when PREDICTION_ACCESS=premium', async () => {
     const { getItem } = await import('../src/routes/stock');
-    await seedState();
-    await seedHistory();
+    const soldOut = await seedHistory();
+    await seedState(NOW - 2 * MIN, { 'jap:206': soldOut });
     const req = new Request('https://api.test/api/item?country=jap&item=206');
     const res = await getItem({ ...env, PREDICTION_ACCESS: 'premium' } as any, req, new URL(req.url));
     const body = await res.json<any>();

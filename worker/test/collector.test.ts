@@ -79,10 +79,11 @@ describe('collectFeeds — lean mode (default)', () => {
     expect(await rows(8)).toHaveLength(2); // Axe too: every item is recorded
   });
 
+  // at(4) and at(9) fall on the 5-minute beat when lean mode polls Prometheus.
   it('records Prometheus predictions (once each) but not its stock', async () => {
-    const prom = feed(sec(0), 0, '2026-09-23T10:00:00.000Z');
-    await collectFeeds(env, at(0), fetcherFor(feed(sec(0), 0), prom));
-    await collectFeeds(env, at(1), fetcherFor(feed(sec(1), 0), feed(sec(1), 0, '2026-09-23T10:00:00.000Z')));
+    const prom = feed(sec(4), 0, '2026-09-23T10:00:00.000Z');
+    await collectFeeds(env, at(4), fetcherFor(feed(sec(4), 0), prom));
+    await collectFeeds(env, at(9), fetcherFor(feed(sec(9), 0), feed(sec(9), 0, '2026-09-23T10:00:00.000Z')));
     const pubs = await env.DB.prepare(`SELECT COUNT(*) AS n FROM published_predictions`).first<{ n: number }>();
     expect(pubs!.n).toBe(1);
     expect(await rows(206, 'prometheus')).toHaveLength(0);
@@ -93,7 +94,7 @@ describe('collectFeeds — lean mode (default)', () => {
     await collectFeeds(tight, at(0), fetcherFor(feed(sec(0), 0), feed(sec(0), 0, '2026-09-23T10:00:00.000Z')));
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM feed_runs').first<{ n: number }>();
     const p = await env.DB.prepare('SELECT COUNT(*) AS n FROM published_predictions').first<{ n: number }>();
-    // Run 1 fits exactly: yata (2 rows + state) x2 = 6, prometheus (1 row + state) x2 = 4 -> 10.
+    // Run 1 (off the Prometheus beat, so YATA only): (2 rows + state) x2 = 6 <= 10, fits.
     expect(n!.n).toBe(2);
     await collectFeeds(tight, at(1), fetcherFor(feed(sec(1), 50), feed(sec(1), 0, '2026-09-23T11:00:00.000Z')));
     const n2 = await env.DB.prepare('SELECT COUNT(*) AS n FROM feed_runs').first<{ n: number }>();
@@ -118,6 +119,19 @@ describe('collectFeeds — full mode', () => {
   });
 });
 
+describe('collectFeeds — lean polling', () => {
+  it('asks Prometheus only every 5 minutes in lean mode', async () => {
+    const calls: string[] = [];
+    const f = (async (url: string) => {
+      calls.push(String(url).includes('yata') ? 'yata' : 'prom');
+      return new Response(JSON.stringify(feed(sec(0), 1)));
+    }) as unknown as typeof fetch;
+    for (let m = 0; m < 10; m++) await collectFeeds(env, at(m), f);
+    expect(calls.filter((c) => c === 'yata')).toHaveLength(10);
+    expect(calls.filter((c) => c === 'prom')).toHaveLength(2);
+  });
+});
+
 describe('collectFeeds — resilience', () => {
   it('can be limited to drugs/flowers/plushies', async () => {
     await collectFeeds({ ...env, RECORD_ALL_ITEMS: 'false' } as any, at(0), fetcherFor(feed(sec(0), 0)));
@@ -128,7 +142,7 @@ describe('collectFeeds — resilience', () => {
   it('keeps going when one feed is down', async () => {
     const fetcher = (async (url: string) =>
       String(url).includes('yata') ? new Response('oops', { status: 503 }) : new Response(JSON.stringify(feed(sec(0), 7)))) as unknown as typeof fetch;
-    const summary = await collectFeeds(env, at(0), fetcher);
+    const summary = await collectFeeds(env, at(4), fetcher);
     expect(summary.yata!.error).toMatch(/503/);
     expect(summary.prometheus!.error).toBeUndefined();
   });

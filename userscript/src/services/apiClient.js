@@ -62,6 +62,8 @@ export function createApiClient({ baseUrl, transport, getToken, timeoutMs = 10_0
     /** Exchanges a Torn API key for a session token. The key itself is not stored client-side. */
     validateKey: (apiKey) => request('POST', '/api/auth/validate', { apiKey }),
     me: () => request('GET', '/api/user', undefined, { auth: true }),
+    /** Admins only (server-checked). */
+    adminSummary: () => request('GET', '/api/admin/summary', undefined, { auth: true }),
     /** Testers only (server-checked): switch own plan between 'free' and 'premium'. */
     setTesterPlan: (plan) => request('POST', '/api/tester/plan', { plan }, { auth: true }),
     stock: (country) => request('GET', `/api/stock?country=${encodeURIComponent(country)}`),

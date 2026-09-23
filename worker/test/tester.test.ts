@@ -31,7 +31,7 @@ describe('isTester', () => {
 });
 
 describe('tester plan switch', () => {
-  const user = (tornUserId: number, userId: number) => ({ userId, tornUserId, subscriptionStatus: 'free' as const, subscriptionExpiresAt: null, isTester: isTester(testerEnv, tornUserId) });
+  const user = (tornUserId: number, userId: number) => ({ userId, tornUserId, subscriptionStatus: 'free' as const, subscriptionExpiresAt: null, isTester: isTester(testerEnv, tornUserId), isAdmin: false });
 
   it('refuses non-testers', async () => {
     await expect(setTesterPlan(testerEnv, user(999, 1), { plan: 'premium' })).rejects.toMatchObject({ status: 403 });

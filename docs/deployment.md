@@ -70,6 +70,42 @@ node scripts/export-d1.mjs
 npm run benchmark -- --data data/d1
 ```
 
+## Backups (7 days, nothing extra stored)
+
+Owner decision (2026-09-23): keep backups for at most 5–7 days, storing as little as possible.
+D1 **Time Travel** does exactly that with zero extra storage: it's always on, free, and on the
+Workers Free plan can restore the database to any minute in the **last 7 days**. We keep no other copies.
+
+```bash
+cd worker
+npx wrangler d1 time-travel info tfsfa                                  # current restore point
+npx wrangler d1 time-travel restore tfsfa --timestamp=<UNIX_SECONDS>    # roll back (see warning)
+```
+
+⚠️ Restore **overwrites the live database** (everything after that moment is lost) and cancels
+in-flight queries. It prints the previous bookmark, so a restore can itself be undone. Before
+restoring, set `COLLECTOR_ENABLED` to `"false"` and deploy, so the recorder doesn't write mid-restore.
+
+## Alerts (optional Discord)
+
+The recorder checks its own health every minute (feed failing 10+ min, no fresh YATA reports for
+30 min, daily write cap hit, missed runs) and shows problems in the panel's 📊 Admin section.
+To also get a Discord message:
+
+1. Discord → your server → a channel's ⚙️ Edit Channel → Integrations → Webhooks → New Webhook → Copy URL.
+2. Save it as a secret (from a temp file, never a pipe — see above):
+   ```bash
+   node -e 'require("fs").writeFileSync("hook.json", JSON.stringify({ALERT_WEBHOOK_URL: process.argv[1]}))' "<webhook url>"
+   npx wrangler secret bulk hook.json && rm hook.json
+   ```
+
+## Live prediction scoring
+
+Every 15 min the recorder logs predictions for empty shelves (only when they move 5+ min) and
+scores them when the shelf restocks. See migration 0004 and `worker/src/collector/feeds.ts`.
+History recorded before 0004 was loaded with `scripts/backfill-shelf-stats.mjs` + `scripts/d1-run-sql.mjs`
+(`wrangler d1 execute --file` fails here with Authentication error 10000; use d1-run-sql instead).
+
 ## Roll back / stop
 
 - Stop recording: `"COLLECTOR_ENABLED": "false"`, then `npx wrangler deploy`.

@@ -181,6 +181,66 @@ describe('panel', () => {
     expect(text()).toContain('Predicted restock: approximately');
   });
 
+  it('shows real flag images instead of emoji letters', async () => {
+    mount(fakeStock());
+    await flush();
+    expect(lastShadow.querySelectorAll('svg.flag').length).toBeGreaterThanOrEqual(2); // next to select + in the detail
+    // No regional-indicator emoji anywhere (those render as "JP", "GB" on Windows).
+    expect(text()).not.toMatch(/[\u{1F1E6}-\u{1F1FF}]/u);
+  });
+
+  it('shows measured accuracy only once enough predictions were checked', async () => {
+    const acc = (scored) => xanaxDetail({ accuracy: { scored, within5m: 0.89, medianErrorMinutes: 2.1 } });
+    mount(fakeStock({ detail: acc(4) }));
+    await flush();
+    expect(text()).not.toContain('Historical accuracy');
+    document.body.innerHTML = '';
+    mount(fakeStock({ detail: acc(40) }));
+    await flush();
+    expect(text()).toContain('Historical accuracy here: 89% within ±5 min (40 predictions checked');
+  });
+
+  it('explains when a shelf was already empty before we started watching', async () => {
+    mount(fakeStock({ detail: xanaxDetail({ prediction: null, stats: { restocksSeen: 3, sellOutSeen: false } }) }));
+    await flush();
+    expect(text()).toContain('already empty when we started watching');
+  });
+
+  it('shows the admin dashboard only to admins, loaded from the server', async () => {
+    prefs.setToken('tok');
+    const summary = {
+      users: { total: 6, free: 5, premium: 1, expiringIn7Days: 0 },
+      recorder: [{ provider: 'yata', lastRunAt: NOW - MIN, writesToday: 12000, capped: false, shelves: 227, emptyNow: 80 }],
+      data: { restocksToday: 300, feedRowsRecorded: 5000, shelvesWithHistory: { atLeast1: 60, atLeast5: 20, atLeast20: 2 } },
+      predictions: { open: 40, scored: 120, unverifiable: 3 },
+      accuracy: [{ model: 'empty-conditional', scored: 120, within2m: 0.5, within5m: 0.8, within10m: 0.9, within15m: 0.95, medianErrorMinutes: 2 }],
+      xanaxAccuracy: [],
+      health: { open: {}, events: [] },
+    };
+    const api = {
+      validateKey: vi.fn(),
+      me: vi.fn(async () => ({ user: { tornUserId: 3954550, subscriptionStatus: 'premium', isTester: true, isAdmin: true } })),
+      adminSummary: vi.fn(async () => summary),
+    };
+    mount(fakeStock(), { api });
+    await flush();
+    const admin = [...lastShadow.querySelectorAll('details')].find((d) => d.textContent.includes('📊 Admin'));
+    expect(admin).toBeTruthy();
+    admin.open = true;
+    admin.dispatchEvent(new Event('toggle'));
+    await flush();
+    expect(api.adminSummary).toHaveBeenCalled();
+    expect(text()).toContain('6 total · 5 free · 1 premium');
+    expect(text()).toContain('✅ No problems');
+    expect(text()).toContain('80%');
+
+    document.body.innerHTML = '';
+    const notAdmin = { ...api, me: vi.fn(async () => ({ user: { tornUserId: 1, subscriptionStatus: 'free', isTester: false, isAdmin: false } })) };
+    mount(fakeStock(), { api: notAdmin });
+    await flush();
+    expect(text()).not.toContain('📊 Admin');
+  });
+
   it('never renders null / undefined / NaN', async () => {
     mount(fakeStock({ detail: xanaxDetail({ price: null, prediction: null, current: null, stats: null }) }));
     await flush();

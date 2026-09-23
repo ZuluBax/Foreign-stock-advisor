@@ -43,3 +43,8 @@ node scripts/dev-harness.mjs   # open http://127.0.0.1:5173, sign in with DEVdev
 - Session tokens are stored server-side as SHA-256 hashes; 30-day expiry.
 - Premium is derived server-side from `subscriptions` only. The userscript can't claim it.
 - No secrets in the userscript. `API_KEY_PEPPER` is a Worker secret.
+
+## Licence
+
+MIT — see `LICENSE`. Bundled flag images are Twemoji (CC-BY 4.0). Stock data from YATA and
+Prometheus is used with their owners' permission (2026-09-23) and credited in the panel.

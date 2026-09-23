@@ -20,6 +20,12 @@
   Free/Premium via real subscription rows (provider `tester`). Remove the owner from the list before launch if unwanted.
   Install: `dist/torn-foreign-stock-advisor.user.js` (build: `API_BASE=https://tfsfa-api.old-account.workers.dev node scripts/build-userscript.mjs --release`).
 
+- **v0.4.0** (2026-09-23): live prediction scoring (prediction_log, every 15 min, scored at restock),
+  📊 Admin section in the panel (ADMIN_TORN_IDS), recorder health checks + optional Discord alerts,
+  backups via D1 Time Travel (7 days, no extra storage), real flag images (Twemoji), MIT licence,
+  `@antifeature payment` declared for GreasyFork. Cron CPU cut from 9–15 ms to 4–6 ms by polling
+  Prometheus every 5 min in lean mode and not fully parsing other feeds' state each run.
+
 ## Early findings (first ~10 minutes of real data, 2026-09-23 — NOT conclusive)
 - Restocks did not land on :00/:15/:30/:45 (0 of 7), even though Prometheus publishes them that way.
 - 39 of 63 Prometheus predictions were already in the past when fetched.
@@ -33,8 +39,9 @@
    shows `exceededCpu`, trim work per run or move to Workers Paid.
    Check in ~1–2 weeks: `node scripts/export-d1.mjs && npm run benchmark -- --data data/d1`.
 2. **YATA / Prometheus permission — messages SENT 2026-09-23, awaiting replies.**
-   - YATA: Kivou [2000607] (support via Discord ticket: https://yata.yt/discord).
-   - Prometheus: owner -R3x- [483525], built by EddyCro [2310495] (Discord: https://www.prombot.co.uk/join).
+   - YATA: Kivou [2000607] — **APPROVED 2026-09-23** ("No problem, enjoy :)"). Keep the YATA credit in the panel.
+   - Prometheus: owner -R3x- [483525], built by EddyCro [2310495] — **APPROVED 2026-09-23**: fine with the
+     current polling rate; asked to be credited (credit added to the panel footer).
    - If either asks: poll less often = change the cron in `worker/wrangler.jsonc`; stop storing
      Prometheus predictions = drop the `published_predictions` insert in `worker/src/collector/feeds.ts`;
      stop using a feed entirely = remove it from `FEEDS` there. Our own predictions only need YATA.
@@ -48,7 +55,6 @@
 - Share the script (Free plan) with ~5 testers for feedback once YATA/Prometheus reply.
 
 ## Known small issues
-- Windows shows flag emojis as letters. Swap to inline SVG flags later.
 - API-key box is `type=password`; password managers may pop up over it.
 - `@cloudflare/vitest-pool-workers` bundles an older wrangler that warns about `ratelimits` (harmless).
 - One unexplained failure of the full `npm test` run on 2026-09-23; didn't recur in 3 later runs.

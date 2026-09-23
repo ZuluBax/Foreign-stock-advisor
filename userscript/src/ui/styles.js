@@ -88,6 +88,10 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .premium-list { margin: 2px 0 0; padding-left: 18px; }
 .tester { margin-top: 6px; align-items: center; }
 .chip[disabled] { opacity: .5; cursor: progress; }
+.flag { display: inline-block; vertical-align: -3px; }
+.flag-slot { display: grid; place-items: center; width: 22px; }
+.admin { display: grid; gap: 4px; margin: 6px 0; }
+.admin table.tos td { white-space: nowrap; }
 .credit { border-top: 1px solid var(--line); padding-top: 6px; }
 .hidden { display: none !important; }
 @media (prefers-reduced-motion: no-preference) { .panel { transition: box-shadow .15s; } }
