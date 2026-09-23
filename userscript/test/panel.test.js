@@ -446,16 +446,27 @@ describe('panel', () => {
       await flush();
       expect(text()).toContain('Torn market value$900,000');
       expect(text()).toContain('Profit per item+$69,000'); // 900,000 - 831,000 estimated arrival price
-      expect(text()).toContain('Profit per tripEnter how many you carry');
+      expect(text()).toContain('Enter how many you carry');
       const box = lastShadow.querySelector('input[aria-label="Items you carry per trip"]');
       box.value = '29';
       box.dispatchEvent(new Event('change'));
       expect(prefs.load().capacity).toBe(29);
-      expect(text()).toContain('Profit per trip+$2,001,000 (29 items)');
-      expect(text()).toContain('the two fee rows show what you keep');
+      // Default 5% fee: ($900,000 x 0.95 - $831,000) x 29; the fees take $45,000 x 29.
+      expect(text()).toContain('+$696,000 (29 items, fees −⁠$1,305,000)');
+      const pick = lastShadow.querySelector('select[aria-label="Selling fee for trip profit"]');
+      expect(pick.value).toBe('sale');
+      pick.value = 'anon';
+      pick.dispatchEvent(new Event('change'));
+      expect(prefs.load().tripFee).toBe('anon');
+      expect(text()).toContain('−$609,000 (29 items, fees −⁠$2,610,000)'); // anonymous: a loss
+      const pick2 = lastShadow.querySelector('select[aria-label="Selling fee for trip profit"]');
+      pick2.value = 'none';
+      pick2.dispatchEvent(new Event('change'));
+      expect(text()).toContain('+$2,001,000 (29 items)');
+      expect(text()).toContain('the fee rows and the trip total show what you keep');
       // $900,000 x 0.95 = $855,000 - $831,000; anonymously $810,000 - $831,000 is a loss.
-      expect(text()).toContain('After 5% fee+$24,000 (fee −$45,000)');
-      expect(text()).toContain('Anonymous, 10% fee−$21,000 (fee −$90,000)');
+      expect(text()).toContain('After 5% fee+$24,000 (fee −⁠$45,000)');
+      expect(text()).toContain('Anonymous, 10% fee−$21,000 (fee −⁠$90,000)');
     });
 
     it('rejects a nonsense carry number instead of showing a made-up total', async () => {
@@ -625,7 +636,8 @@ describe('panel', () => {
       button('✈ Best trips right now').click();
       await flush();
       expect(text()).toContain('Mexico — Plushie');
-      expect(text()).toContain('+$5,000 per trip (10)');
+      expect(text()).toContain('+$4,700 per trip (10)'); // after the default 5% fee: ($600 x 0.95 - $100) x 10
+      expect(text()).toContain('selling with 5% fee');
       expect(text()).toContain('⭐ Premium also shows sold-out items');
       expect(text()).not.toContain('Flower');
       expect(stock.predictions).not.toHaveBeenCalled(); // free: never asks for Premium data

@@ -48,11 +48,11 @@ select:focus-visible, input:focus-visible, button:focus-visible { outline: 2px s
 .headline { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .headline .item { font-size: 16px; font-weight: 700; }
 .headline .dest { color: var(--muted); }
-/* minmax(0, 1fr) + wrapping: a long value ("Enter how many you carry") wraps instead of widening the
+/* minmax(0, 1fr) + wrapping (at spaces, so "−$51,976" stays whole): a long value ("Enter how many you carry") wraps instead of widening the
    column past the panel edge (seen: right-hand numbers clipped once the scrollbar took its space). */
 dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; }
 dt { color: var(--muted); }
-dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
+dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: break-word; }
 .status { padding: 6px 8px; border-radius: 6px; background: var(--bg-2); font-weight: 600; }
 .status.out { color: var(--bad); } .status.in { color: var(--ok); } .status.unknown { color: var(--muted); }
 details { border-top: 1px solid var(--line); padding-top: 8px; }
@@ -122,6 +122,7 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .item-row .price.gain { color: var(--ok); } .item-row .price.loss { color: var(--bad); }
 .chip.sort { margin-left: auto; }
 .carry { align-items: center; justify-content: space-between; }
+.carry .fee-pick { flex: 0 0 auto; }
 .carry input { flex: 0 0 72px; text-align: right; }
 .accuracy-line { color: var(--text); }
 .credit { border-top: 1px solid var(--line); padding-top: 6px; }

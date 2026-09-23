@@ -77,3 +77,14 @@ describe('bestTrips', () => {
     expect(rows[0].name).toBe('I8');
   });
 });
+
+describe('bestTrips with a selling fee', () => {
+  it('ranks by what you keep after the fee, and drops items the fee turns into a loss', () => {
+    const countries = [{ id: 'mex', items: [item(1, 'Thin', 50, 950, 1000), item(2, 'Fat', 50, 100, 600)] }];
+    // No fee: Thin +50, Fat +500. With 10%: Thin 900-950 = loss (dropped), Fat 540-100 = +440.
+    expect(run(countries).map((r) => r.name)).toEqual(['Fat', 'Thin']);
+    const withFee = run(countries, { fee: 0.1, capacity: 10 });
+    expect(withFee.map((r) => r.name)).toEqual(['Fat']);
+    expect(withFee[0]).toMatchObject({ each: 440, trip: 4400 });
+  });
+});

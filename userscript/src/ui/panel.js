@@ -9,6 +9,7 @@ import { MAX_WATCHES } from '../services/alerts.js';
 import { flagEl } from './flags.js';
 import { tctDateWithLocal } from '../util/time.js';
 import { DESTINATIONS, TRAVEL_METHODS, getDestination, flightMinutesFor } from '../config/destinations.js';
+import { FEE_OPTIONS, feeFor } from '../util/profit.js';
 
 // Torn API ToS requires this disclosure wherever a key is requested.
 const TOS_ROWS = [
@@ -441,7 +442,8 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       allCountries === null
         ? h('div', { class: 'status unknown' }, 'Loading…')
         : bestTripsView({
-            rows: bestTrips({ countries: allCountries, predictions: premium ? bestPredictions : null, method: state.travelMethod, capacity: state.capacity ?? null, now: t, flightMinutesFor }),
+            rows: bestTrips({ countries: allCountries, predictions: premium ? bestPredictions : null, method: state.travelMethod, capacity: state.capacity ?? null, now: t, flightMinutesFor, fee: feeFor(state.tripFee) }),
+            feeLabel: (FEE_OPTIONS.find((o) => o.id === state.tripFee) ?? FEE_OPTIONS[0]).label.replace('10% (anonymous)', '10% anonymous fee'),
             premium,
             predictionsError: bestPredictionsError,
             hasCapacity: Number.isInteger(state.capacity),
@@ -496,6 +498,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
         onFilter: (f) => { state = prefs.update({ filter: f }); render(); },
         now: t,
         capacity: state.capacity ?? null,
+        fee: feeFor(state.tripFee),
       }),
       // The list row already has stock + price, so show those instantly; the server fills in the rest.
       selectedRow
@@ -504,6 +507,8 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
             watched: watchedHere().has(selectedRow.id), onToggleWatch: () => toggleWatch(selectedRow),
             capacity: state.capacity ?? null,
             onCapacity: (c) => { state = prefs.update({ capacity: c }); render(); },
+            tripFee: state.tripFee ?? 'sale',
+            onTripFee: (f) => { state = prefs.update({ tripFee: f }); render(); },
           })
         : h('div', { class: 'small pad' }, 'Pick an item for price and restock details.'),
       notice ? h('div', { class: 'small warn', role: 'status' }, notice) : null,

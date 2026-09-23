@@ -13,6 +13,20 @@ export function profitEach(marketPrice, buyPrice) {
 export const SALE_FEE = 0.05;
 export const ANON_SALE_FEE = 0.1;
 
+/** The player's choice for trip totals (saved in prefs as tripFee). */
+export const FEE_OPTIONS = Object.freeze([
+  { id: 'sale', label: '5% fee', fee: SALE_FEE },
+  { id: 'anon', label: '10% (anonymous)', fee: ANON_SALE_FEE },
+  { id: 'none', label: 'No fee', fee: 0 },
+]);
+export const feeFor = (id) => (FEE_OPTIONS.find((o) => o.id === id) ?? FEE_OPTIONS[0]).fee;
+
+/** A whole trip after a selling fee: { total, fees } (fees = what the fee takes), or null without a market value. */
+export function tripAfterFee({ marketPrice, buyPrice, units, fee }) {
+  if (profitEach(marketPrice, buyPrice) === null || !Number.isInteger(units) || units <= 0) return null;
+  return { total: Math.round((marketPrice * (1 - fee) - buyPrice) * units), fees: Math.round(marketPrice * fee * units) };
+}
+
 /** Profit per item after a selling fee (fee taken from the sale price), or null without a market value. */
 export function profitAfterFee(marketPrice, buyPrice, fee) {
   const each = profitEach(marketPrice, buyPrice);

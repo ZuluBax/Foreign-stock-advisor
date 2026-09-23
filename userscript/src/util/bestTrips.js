@@ -1,7 +1,7 @@
 // "Best trips right now": every item in every country, ranked by profit per hour of flying if the
 // player leaves now. Pure: data in, list out.
 //
-//   profit per item = Torn market value − price abroad (before selling fees)
+//   profit per item = Torn market value × (1 − chosen selling fee) − price abroad (what you keep)
 //   profit per trip = profit per item × units (what's on the shelf, up to the carry limit)
 //   hours           = there-and-back flight time (+ any wait abroad for a predicted restock)
 //
@@ -9,7 +9,7 @@
 // Sold out now → only with a Premium restock prediction whose window we'd land inside of (or at most
 // MAX_WAIT_MIN before the likely time). LOW-confidence predictions are left out, like planFlight does.
 
-import { profitEach } from './profit.js';
+import { profitAfterFee } from './profit.js';
 
 export const MAX_WAIT_MIN = 30;
 
@@ -19,7 +19,7 @@ export const MAX_WAIT_MIN = 30;
  * @param {Map<string, { prediction: { optimal: number, earliest: number, latest: number }, confidence: string }>|null} o.predictions  key "country:itemId"
  * @param {(countryId: string, method: string) => number} o.flightMinutesFor
  */
-export function bestTrips({ countries, predictions = null, method, capacity = null, now, flightMinutesFor, limit = 5 }) {
+export function bestTrips({ countries, predictions = null, method, capacity = null, now, flightMinutesFor, limit = 5, fee = 0 }) {
   const cap = Number.isInteger(capacity) && capacity > 0 ? capacity : null;
   const rows = [];
   for (const c of countries ?? []) {
@@ -33,7 +33,7 @@ export function bestTrips({ countries, predictions = null, method, capacity = nu
     }
     const arrive = now + flight * 60_000;
     for (const it of c.items ?? []) {
-      const each = profitEach(it.marketPrice, it.price);
+      const each = profitAfterFee(it.marketPrice, it.price, fee); // what you keep per item after the chosen fee
       if (each === null || each <= 0) continue;
       let kind;
       let units;

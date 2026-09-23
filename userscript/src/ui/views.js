@@ -4,7 +4,7 @@ import { h, fmtMoney, fmtQty } from './dom.js';
 import { formatTct, formatAge, formatDuration, tctWithLocal, tctRangeWithLocal } from '../util/time.js';
 import { planFlight } from '../../../prediction-engine/src/flight.ts';
 import { flagEl } from './flags.js';
-import { profitEach, profitPerTrip, parseCapacity, profitAfterFee, SALE_FEE, ANON_SALE_FEE } from '../util/profit.js';
+import { profitEach, profitPerTrip, parseCapacity, profitAfterFee, SALE_FEE, ANON_SALE_FEE, FEE_OPTIONS, feeFor, tripAfterFee } from '../util/profit.js';
 
 const perHourText = (r) => `${signedMoney(r.perHour)}/hour${r.perHourIsPerItem ? ' per item' : ''}`;
 
@@ -25,11 +25,11 @@ export const FILTERS = [
  * per trip when the carry limit is known (so a shelf with 3 left can't beat a full one), else per item.
  * Returns its id, or null when nothing in stock makes a profit.
  */
-export function bestInStockId(items, capacity = null) {
+export function bestInStockId(items, capacity = null, fee = 0) {
   let best = null;
   for (const i of items ?? []) {
     if (!(i.qty > 0)) continue;
-    const each = profitEach(i.marketPrice, i.price);
+    const each = profitAfterFee(i.marketPrice, i.price, fee);
     if (each === null || each <= 0) continue;
     const trip = profitPerTrip({ each, capacity, qty: i.qty });
     const score = trip ? trip.total : each;
@@ -39,12 +39,12 @@ export function bestInStockId(items, capacity = null) {
 }
 
 /** Item list for one country. */
-export function itemList({ country, loading = false, filter, selectedId, onSelect, onFilter, now, watched = new Set(), sort = 'name', onSort = null, capacity = null }) {
+export function itemList({ country, loading = false, filter, selectedId, onSelect, onFilter, now, watched = new Set(), sort = 'name', onSort = null, capacity = null, fee = 0 }) {
   if (!country) return h('div', { class: 'status unknown' }, loading ? 'Loading…' : 'No data for this country yet.');
   const items = country.items.filter((i) => filter === 'in' ? i.qty > 0 : filter === 'out' ? i.qty === 0 : true);
   const byProfit = sort === 'profit';
   // Worked out from every item, not just the filtered ones, so the 💰 never moves when filtering.
-  const bestId = bestInStockId(country.items, capacity);
+  const bestId = bestInStockId(country.items, capacity, fee);
   if (byProfit) {
     // Best earners first; items without a market value go last.
     const p = (i) => profitEach(i.marketPrice, i.price) ?? -Infinity;
@@ -82,7 +82,7 @@ export function itemList({ country, loading = false, filter, selectedId, onSelec
  * "Best trips right now" list. rows come from util/bestTrips.js; picking one opens that item.
  * premium: whether sold-out items predicted to restock on landing are included.
  */
-export function bestTripsView({ rows, premium, predictionsError = null, hasCapacity, methodLabel, getDestination, onPick }) {
+export function bestTripsView({ rows, premium, predictionsError = null, hasCapacity, methodLabel, feeLabel = null, getDestination, onPick }) {
   const list = rows.length === 0
     ? h('div', { class: 'small pad' }, 'Nothing profitable to buy right now. Check again in a few minutes.')
     : h('div', { class: 'best', role: 'list' }, rows.map((r, i) => h('button', { class: 'best-row', role: 'listitem', onclick: () => onPick(r) },
@@ -97,13 +97,13 @@ export function bestTripsView({ rows, premium, predictionsError = null, hasCapac
           ? h('div', { class: 'small warn' }, `⭐ Sold out now — restock ≈ ${tctWithLocal(r.restockAt)}${r.waitMin ? ` (wait ~${r.waitMin}m after landing)` : ''} · ${r.confidence.toLowerCase()} confidence`)
           : h('div', { class: `small${r.lowStock ? ' warn' : ''}` }, r.lowStock ? `Only ${fmtQty(r.qty)} left — may sell out before you land` : `${fmtQty(r.qty)} in stock now`))));
   return h('div', { class: 'detail' },
-    h('div', { class: 'small' }, `If you leave now, flying ${methodLabel}. Ranked by profit per hour there and back.`),
+    h('div', { class: 'small' }, `If you leave now, flying ${methodLabel}${feeLabel ? `, selling with ${feeLabel}` : ''}. Ranked by profit per hour there and back.`),
     list,
     hasCapacity ? null : h('div', { class: 'small' }, 'Tip: open a foreign shop once (or enter how many you carry on any item) to see profit per trip.'),
     premium
       ? (predictionsError ? h('div', { class: 'small error' }, `Couldn't load restock predictions: ${predictionsError}`) : null)
       : h('div', { class: 'small' }, '⭐ Premium also shows sold-out items predicted to restock around when you land.'),
-    h('div', { class: 'small' }, 'Profit is before selling fees. Stock can sell out while you fly, and restock times are estimates.'));
+    h('div', { class: 'small' }, 'Stock can sell out while you fly, and restock times are estimates.'));
 }
 
 const STATE_TEXT = {
@@ -115,7 +115,7 @@ const STATE_TEXT = {
 };
 
 /** Detail card for one item: stock, price, restock prediction, and when to leave. */
-export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, countryId = null, destination, flightMinutes, now, watched = false, onToggleWatch = null, capacity = null, onCapacity = null }) {
+export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, countryId = null, destination, flightMinutes, now, watched = false, onToggleWatch = null, capacity = null, onCapacity = null, tripFee = 'sale', onTripFee = null }) {
   // Until the server's full answer arrives, show what the list already knows (stock + price).
   const detail = full ?? (row && {
     country: countryId,
@@ -150,13 +150,23 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
   const buyAt = price?.estimate ?? current?.price ?? null;
   const each = profitEach(marketPrice, buyAt);
   const trip = profitPerTrip({ each, capacity, qty: current?.qty ?? 0 });
+  const feePick = onTripFee
+    ? h('select', { class: 'fee-pick', 'aria-label': 'Selling fee for trip profit', onchange: (e) => onTripFee(e.target.value) },
+        FEE_OPTIONS.map((o) => h('option', { value: o.id, selected: o.id === tripFee }, o.label)))
+    : null;
+  if (feePick) feePick.value = FEE_OPTIONS.some((o) => o.id === tripFee) ? tripFee : FEE_OPTIONS[0].id;
+  // Trip total with the chosen fee taken off, and how much that fee is.
+  const tripText = (t) => (t ? `${signedMoney(t.total)} (${trip.units} items${t.fees ? `, fees −⁠${fmtMoney(t.fees)}` : ''})` : 'Enter how many you carry');
   const profitRows = marketPrice === null ? [] : [
     ['Torn market value', fmtMoney(marketPrice)],
     ['Profit per item', each === null ? '–' : signedMoney(each)],
     // The fee comes off the sale price; showing its size makes it clear the fee is taken, not added.
-    [`After ${SALE_FEE * 100}% fee`, each === null ? '–' : `${signedMoney(profitAfterFee(marketPrice, buyAt, SALE_FEE))} (fee −${fmtMoney(Math.round(marketPrice * SALE_FEE))})`],
-    [`Anonymous, ${ANON_SALE_FEE * 100}% fee`, each === null ? '–' : `${signedMoney(profitAfterFee(marketPrice, buyAt, ANON_SALE_FEE))} (fee −${fmtMoney(Math.round(marketPrice * ANON_SALE_FEE))})`],
-    ['Profit per trip', trip ? `${signedMoney(trip.total)} (${trip.units} items)` : 'Enter how many you carry'],
+    [`After ${SALE_FEE * 100}% fee`, each === null ? '–' : `${signedMoney(profitAfterFee(marketPrice, buyAt, SALE_FEE))} (fee −⁠${fmtMoney(Math.round(marketPrice * SALE_FEE))})`],
+    [`Anonymous, ${ANON_SALE_FEE * 100}% fee`, each === null ? '–' : `${signedMoney(profitAfterFee(marketPrice, buyAt, ANON_SALE_FEE))} (fee −⁠${fmtMoney(Math.round(marketPrice * ANON_SALE_FEE))})`],
+    [
+      'Profit per trip',
+      tripText(tripAfterFee({ marketPrice, buyPrice: buyAt, units: trip?.units, fee: feeFor(tripFee) })),
+    ],
   ];
 
   const restock = [];
@@ -218,7 +228,9 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
             onchange: (e) => onCapacity(parseCapacity(e.target.value)),
           }))
       : null,
-    marketPrice !== null ? h('div', { class: 'small' }, 'Profit per item and per trip are before selling fees; the two fee rows show what you keep. Market values from Torn, updated hourly.') : null,
+    // Next to the carry box, not inside the table: a control in the label column widens it and squeezes the numbers.
+    marketPrice !== null && feePick ? h('label', { class: 'row small carry' }, 'Selling fee (for trip profit)', feePick) : null,
+    marketPrice !== null ? h('div', { class: 'small' }, 'Profit per item is before selling fees; the fee rows and the trip total show what you keep. Market values from Torn, updated hourly.') : null,
     h('div', { class: 'restock' }, h('div', { class: 'section-title' }, 'Restock', h('span', { class: 'badge beta', title: 'Predictions are still being tested against real restocks' }, 'BETA')), ...restock),
     // Free users on an empty shelf: no flight state at all — "LOW CONFIDENCE" would be misleading.
     locked || partial ? null : h('div', { class: `status ${stateClass}` }, stateLabel),
