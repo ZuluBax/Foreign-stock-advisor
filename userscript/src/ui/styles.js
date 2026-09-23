@@ -125,6 +125,7 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .credit { border-top: 1px solid var(--line); padding-top: 6px; }
 .pay { display: grid; gap: 4px; margin-top: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
 .pay a { color: var(--accent); }
+.pay-price { font-weight: 700; color: var(--warn); }
 .hidden { display: none !important; }
 @media (prefers-reduced-motion: no-preference) { .panel { transition: box-shadow .15s; } }
 `;

@@ -241,10 +241,13 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     const premium = auth.user.subscriptionStatus === 'premium';
     return h('div', { class: 'pay' },
       h('div', {}, premium ? '⭐ Add more Premium time' : '⭐ Get Premium'),
+      h('div', { class: 'pay-price' }, `1 Xanax = ${payment.daysPerXanax} days Premium`),
       h('div', { class: 'small' },
-        'Send Xanax to ',
+        `Every Xanax adds another ${payment.daysPerXanax} days — e.g. 24 Xanax = ${24 * payment.daysPerXanax} days.`),
+      h('div', { class: 'small' },
+        'Send it to ',
         h('a', { href: `https://www.torn.com/profiles.php?XID=${payment.recipientId}`, target: '_blank', rel: 'noopener' }, who),
-        ` in Torn. Each Xanax adds ${payment.daysPerXanax} days, and days stack.`),
+        ' in Torn.'),
       h('div', { class: 'small warn' }, "Don't send anonymously — we can't tell who it came from."),
       h('div', { class: 'small' }, 'It shows up here within about 5 minutes.'),
       h('button', { class: 'btn secondary', disabled: checkingPayment, onclick: checkPayment }, checkingPayment ? 'Checking…' : 'Check now'));

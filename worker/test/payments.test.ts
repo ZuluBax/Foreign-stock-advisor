@@ -69,6 +69,13 @@ describe('checkPaymentsIfDue', () => {
     expect(await premiumUntil(222, later)).toBe(later + 3 * 15 * DAY);
   });
 
+  it('24 Xanax in one gift = 360 days', async () => {
+    await checkPaymentsIfDue(on, T0, eventsFetcher([]));
+    const later = T0 + 5 * MIN;
+    await checkPaymentsIfDue(on, later, eventsFetcher([{ id: 'x24', timestamp: s(T0) + 60, event: many('24', 333) }]));
+    expect(await premiumUntil(333, later)).toBe(later + 360 * DAY);
+  });
+
   it('keeps anonymous Xanax for the admin page, and keeps the cursor when Torn errors', async () => {
     await checkPaymentsIfDue(on, T0, eventsFetcher([]));
     await checkPaymentsIfDue(on, T0 + 5 * MIN, eventsFetcher([{ id: 'anon', timestamp: s(T0) + 30, event: 'You were sent some Xanax from someone' }]));

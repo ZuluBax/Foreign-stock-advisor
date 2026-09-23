@@ -588,7 +588,9 @@ describe('panel', () => {
     await flush();
     openSettings();
     expect(text()).toContain('⭐ Get Premium');
-    expect(text()).toContain('Send Xanax to LordZulu [3954550] in Torn. Each Xanax adds 15 days');
+    expect(text()).toContain('1 Xanax = 15 days Premium');
+    expect(text()).toContain('24 Xanax = 360 days');
+    expect(text()).toContain('Send it to LordZulu [3954550] in Torn.');
     expect(lastShadow.querySelector('.pay a').getAttribute('href')).toBe('https://www.torn.com/profiles.php?XID=3954550');
 
     // "Check now" asks the server again and shows the new end date.
