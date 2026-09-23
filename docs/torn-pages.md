@@ -42,3 +42,18 @@ was checked against YATA's export at the same minute: all 18 items matched on it
 - The travel agency page (choosing a destination).
 - City names for the other 10 destinations in the in-flight "X to Y" text (only "Zurich" seen) — don't map
   cities to countries until each has been seen.
+
+## Travel Agency (`page.php?sid=travel`, in Torn) — observed 2026-09-23
+
+- Flight type: `<input type="radio" name="travelType" value="1..4">` inside `fieldset.travelTypeSelector___*`.
+  1 = Standard, 2 = Airstrip, 3 = Private, 4 = Business. Types the player doesn't have are
+  `label.disabled___*` and can't be selected.
+- Destinations: `input.destinationRadio___*` with `aria-label="Japan - Tokyo"` (country - city).
+- Nothing about times is in the page until the player picks a destination. Then
+  `div.flightDetailsGrid___*` shows e.g. `Japan | - Tokyo | Flight Time - | 02:29 | 2 hours, and 29 minutes | Price - | No charge | BCT | TRAVEL`.
+- The time shown is the player's REAL time, perks included. On the owner's account every Standard time was
+  ~5% below the community table (Japan 3h33m vs 3h45m) and Airstrip was exactly 0.7 x Standard.
+  Owner's times (min), Standard / Airstrip: mex 24/17, cay 33/23, can 39/27, haw 127/89, uni 151/106,
+  arg 158/111, swi 166/116, jap 213/149, chi 229/160, uae 257/180, sou 282/197.
+- The userscript reads this passively (`parseTravelAgency`) whenever the player picks a destination, and
+  learns their times (`flightTimes` pref → `setLearnedFlightTimes`). It never clicks TRAVEL.

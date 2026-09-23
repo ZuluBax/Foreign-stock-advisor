@@ -3,7 +3,7 @@
 // TornTools' extra cells, which must be ignored. Class hashes are deliberately different from the
 // live ones: the parser must only rely on prefixes.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parseAbroadShop, parseFlight, parseDuration } from '../src/torn/pages.js';
+import { parseAbroadShop, parseFlight, parseDuration, parseTravelAgency } from '../src/torn/pages.js';
 import { createTripLog } from '../src/services/tripLog.js';
 
 function shopRow(id, name, price, stock) {
@@ -119,5 +119,27 @@ describe('trip log (browser only)', () => {
     expect(log.entries()).toHaveLength(100);
     log.clear();
     expect(log.entries()).toEqual([]);
+  });
+});
+
+describe('parseTravelAgency (structure seen live 2026-09-23)', () => {
+  const agency = ({ type = 2, dest = 'Japan - Tokyo', time = '02:29', picked = true } = {}) => {
+    document.body.innerHTML = `<div id="travel-root">
+      <fieldset class="travelTypeSelector___f1">
+        ${[1, 2, 3, 4].map((v) => `<label class="travelTypeRadioButton___m1${v === type ? ' checked___b1' : ''}"><input type="radio" name="travelType" value="${v}"${v === type ? ' checked' : ''}><span>${['', 'Standard', 'Airstrip', 'Private', 'Business'][v]}</span></label>`).join('')}
+      </fieldset>
+      ${['Mexico - Ciudad Juarez', 'Japan - Tokyo', 'South Africa - Johannesburg'].map((n) => `<input type="radio" class="destinationRadio___z1" aria-label="${n}"${picked && n === dest ? ' checked' : ''}>`).join('')}
+      ${picked ? `<div class="flightDetailsGrid___k1"><span>${dest.split(' - ')[0]}</span><span> - ${dest.split(' - ')[1]}</span><span>Flight Time - </span><span>${time}</span><span>2 hours, and 29 minutes</span><span>Price - </span><span>No charge</span><button>TRAVEL</button></div>` : ''}
+    </div>`;
+    return document;
+  };
+
+  it('reads the flight type, destination and the real flight time Torn shows', () => {
+    expect(parseTravelAgency(agency())).toEqual({ method: 'airstrip', countryName: 'Japan', minutes: 149 });
+    expect(parseTravelAgency(agency({ type: 1, dest: 'South Africa - Johannesburg', time: '04:42' }))).toEqual({ method: 'standard', countryName: 'South Africa', minutes: 282 });
+  });
+
+  it('returns null until a destination is picked (Torn shows no time before that)', () => {
+    expect(parseTravelAgency(agency({ picked: false }))).toBeNull();
   });
 });

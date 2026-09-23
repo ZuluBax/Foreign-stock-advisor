@@ -6,8 +6,8 @@ import { createApiClient, gmTransport } from './services/apiClient.js';
 import { createStockService } from './services/stockService.js';
 import { mountPanel } from './ui/panel.js';
 import { createAlerter, CHECK_EVERY_MS } from './services/alerts.js';
-import { flightMinutesFor, getDestination, DESTINATIONS } from './config/destinations.js';
-import { parseAbroadShop, parseFlight } from './torn/pages.js';
+import { flightMinutesFor, getDestination, DESTINATIONS, setLearnedFlightTimes } from './config/destinations.js';
+import { parseAbroadShop, parseFlight, parseTravelAgency } from './torn/pages.js';
 import { createTripLog } from './services/tripLog.js';
 
 /* global __API_BASE__, __VERSION__ */
@@ -16,6 +16,8 @@ function start() {
   if (window.top !== window.self) return; // don't mount inside Torn's iframes
   if (document.getElementById('tfsfa-root')) return; // guard against double-injection
   const prefs = createPrefsStore(gmStorage());
+  // Use the player's own flight times (learned from the Travel Agency) everywhere, from the start.
+  setLearnedFlightTimes(prefs.load().flightTimes);
   const api = createApiClient({ baseUrl: __API_BASE__, transport: gmTransport(), getToken: prefs.getToken });
   const stock = createStockService({ api });
   const trips = createTripLog(gmStorage());
@@ -55,6 +57,19 @@ function watchTravelPage({ prefs, trips, panel }) {
         panel.reloadPrefs();
       }
       if (trips.recordLanding(shop)) panel.reloadTrips();
+      return;
+    }
+    // Travel Agency with a destination picked: remember the real flight time Torn shows.
+    const agency = parseTravelAgency(document);
+    if (agency) {
+      const dest = DESTINATIONS.find((d) => d.name.toLowerCase() === agency.countryName.toLowerCase());
+      const known = prefs.load().flightTimes ?? {};
+      if (dest && known[agency.method]?.[dest.id] !== agency.minutes) {
+        const flightTimes = { ...known, [agency.method]: { ...(known[agency.method] ?? {}), [dest.id]: agency.minutes } };
+        prefs.update({ flightTimes });
+        setLearnedFlightTimes(flightTimes);
+        panel.reloadPrefs();
+      }
       return;
     }
     const flight = parseFlight(document);

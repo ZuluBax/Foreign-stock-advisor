@@ -51,6 +51,27 @@ export function parseAbroadShop(doc) {
   };
 }
 
+// Travel Agency flight types, from Torn's own radio buttons: <input name="travelType" value="1..4">
+// (observed 2026-09-23: 1 Standard, 2 Airstrip, 3 Private, 4 Business; locked types are disabled).
+const TRAVEL_TYPES = { 1: 'standard', 2: 'airstrip', 3: 'private', 4: 'business' };
+
+/**
+ * Travel Agency with a destination picked: { method, countryName, minutes } — the player's REAL flight
+ * time as Torn shows it ("Flight Time - 02:29"), which includes any travel perks they have.
+ * Null when no destination is picked (Torn only shows the time after one is chosen).
+ */
+export function parseTravelAgency(doc) {
+  const root = doc.getElementById('travel-root');
+  if (!root) return null;
+  const method = TRAVEL_TYPES[root.querySelector('input[name="travelType"]:checked')?.value];
+  const label = root.querySelector('input[type="radio"][aria-label]:checked')?.getAttribute('aria-label'); // "Japan - Tokyo"
+  const time = byPrefix(root, 'flightDetailsGrid___')?.textContent.match(/Flight Time\s*-\s*(\d{1,2}):(\d{2})/);
+  if (!method || !label || !time) return null;
+  const minutes = Number(time[1]) * 60 + Number(time[2]);
+  if (!(minutes > 0)) return null;
+  return { method, countryName: label.split(' - ')[0].trim(), minutes };
+}
+
 /** "1h 58m 16s" -> milliseconds (null if unreadable). */
 export function parseDuration(text) {
   const m = String(text ?? '').match(/^(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?$/);

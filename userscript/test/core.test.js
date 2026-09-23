@@ -173,3 +173,21 @@ describe('local time next to TCT', () => {
     expect(tctWithLocal(T, 'Atlantic/Reykjavik')).toBe('12:45 TCT');
   });
 });
+
+describe('learned flight times (real Travel Agency times, owner account 2026-09-23)', () => {
+  it('uses a time the player has seen, and adjusts the rest by the same amount', async () => {
+    const { flightMinutesFor, setLearnedFlightTimes } = await import('../src/config/destinations.js');
+    try {
+      expect(flightMinutesFor('jap', 'airstrip')).toBe(158); // table: 225 x 0.7
+      setLearnedFlightTimes({ airstrip: { jap: 149 } }); // what Torn really showed
+      expect(flightMinutesFor('jap', 'airstrip')).toBe(149);
+      // Everything else is scaled by 149 / 157.5; real values in brackets.
+      expect(flightMinutesFor('sou', 'airstrip')).toBe(197); // (3h17m = 197)
+      expect(flightMinutesFor('jap', 'standard')).toBe(213); // (3h33m = 213)
+      expect(flightMinutesFor('mex', 'standard')).toBe(25); // (24) — within a minute until Mexico is seen
+    } finally {
+      setLearnedFlightTimes({});
+    }
+    expect(flightMinutesFor('jap', 'airstrip')).toBe(158);
+  });
+});

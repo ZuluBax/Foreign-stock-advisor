@@ -21,6 +21,8 @@ export const DEFAULT_PREFS = Object.freeze({
   sort: 'name',
   /** Selling fee used for trip totals, Best trips and 💰: 'sale' (5%), 'anon' (10%) or 'none'. */
   tripFee: 'sale',
+  /** The player's real flight times read from Torn's Travel Agency: { method: { destinationId: minutes } }. */
+  flightTimes: {},
   // height: null = fit the content (up to the screen); a number once the player drags it taller/shorter.
   // listHeight: null = the default item-list height; a number once the player drags the list corner.
   panel: { x: null, y: null, width: 340, height: null, listHeight: null, minimised: false, closed: false },
