@@ -1,0 +1,108 @@
+import { SELF, env, fetchMock } from 'cloudflare:test';
+import { beforeAll, afterEach, describe, expect, it } from 'vitest';
+
+const GOOD_KEY = 'AAAAbbbbCCCC1234';
+
+beforeAll(() => {
+  fetchMock.activate();
+  fetchMock.disableNetConnect();
+});
+afterEach(() => fetchMock.assertNoPendingInterceptors());
+
+function mockTorn(body: unknown) {
+  fetchMock.get('https://torn.test').intercept({ path: '/v2/user/basic' }).reply(200, JSON.stringify(body));
+}
+
+const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+  SELF.fetch(`https://api.test${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
+
+describe('public endpoints', () => {
+  it('health', async () => {
+    const res = await SELF.fetch('https://api.test/api/health');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true });
+  });
+
+  it('config returns seeded destinations and items', async () => {
+    const res = await SELF.fetch('https://api.test/api/config');
+    const data = await res.json<any>();
+    expect(data.destinations).toHaveLength(11);
+    expect(data.destinations.find((d: any) => d.id === 'jap').flightMinutes).toBe(225);
+    expect(data.items[0]).toMatchObject({ id: 'xanax', tornItemId: 206, supportedCountries: ['jap'] });
+  });
+
+  it('unknown route is 404 JSON', async () => {
+    const res = await SELF.fetch('https://api.test/api/nope');
+    expect(res.status).toBe(404);
+    expect((await res.json<any>()).error.code).toBe('not_found');
+  });
+});
+
+describe('auth', () => {
+  it('rejects malformed keys without calling Torn', async () => {
+    const res = await post('/api/auth/validate', { apiKey: 'bad key!' });
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects non-JSON bodies', async () => {
+    const res = await post('/api/auth/validate', '{nope');
+    expect(res.status).toBe(400);
+  });
+
+  it('maps Torn "incorrect key" to 401', async () => {
+    mockTorn({ error: { code: 2, error: 'Incorrect key' } });
+    const res = await post('/api/auth/validate', { apiKey: GOOD_KEY });
+    expect(res.status).toBe(401);
+    expect((await res.json<any>()).error.code).toBe('invalid_key');
+  });
+
+  it('exchanges a valid key for a session, stores only hashes, and authenticates /api/user', async () => {
+    mockTorn({ profile: { id: 1234567, name: 'Tester', level: 10, gender: 'Male', status: {} } });
+    const res = await post('/api/auth/validate', { apiKey: GOOD_KEY });
+    expect(res.status).toBe(200);
+    const { token, user } = await res.json<any>();
+    expect(user).toMatchObject({ tornUserId: 1234567, subscriptionStatus: 'free' });
+
+    // Neither the key nor the token appears in the database.
+    const keys = await env.DB.prepare('SELECT key_hash FROM api_keys').all<{ key_hash: string }>();
+    expect(keys.results.every((r) => r.key_hash !== GOOD_KEY && r.key_hash.length === 64)).toBe(true);
+    const sess = await env.DB.prepare('SELECT token_hash FROM sessions').all<{ token_hash: string }>();
+    expect(sess.results.some((r) => r.token_hash === token)).toBe(false);
+
+    const me = await SELF.fetch('https://api.test/api/user', { headers: { Authorization: `Bearer ${token}` } });
+    expect(me.status).toBe(200);
+    expect((await me.json<any>()).user.tornUserId).toBe(1234567);
+  });
+
+  it('premium comes only from an unexpired server-side subscription', async () => {
+    mockTorn({ profile: { id: 7654321, name: 'Payer', level: 1, gender: 'Female', status: {} } });
+    const { token } = await (await post('/api/auth/validate', { apiKey: 'ZZZZyyyyXXXX9876' })).json<any>();
+    const { id } = (await env.DB.prepare('SELECT id FROM users WHERE torn_user_id = 7654321').first<{ id: number }>())!;
+    const now = Date.now();
+    await env.DB.prepare(
+      `INSERT INTO subscriptions (user_id, torn_user_id, status, started_at, expires_at, provider, reference, created_at)
+       VALUES (?, 7654321, 'active', ?, ?, 'manual_admin', 'test-1', ?)`,
+    ).bind(id, now, now + 15 * 86_400_000, now).run();
+    const me = await (await SELF.fetch('https://api.test/api/user', { headers: { Authorization: `Bearer ${token}` } })).json<any>();
+    expect(me.user.subscriptionStatus).toBe('premium');
+
+    await env.DB.prepare(`UPDATE subscriptions SET expires_at = ? WHERE reference = 'test-1'`).bind(now - 1).run();
+    const me2 = await (await SELF.fetch('https://api.test/api/user', { headers: { Authorization: `Bearer ${token}` } })).json<any>();
+    expect(me2.user.subscriptionStatus).toBe('free');
+  });
+
+  it('rejects missing, garbage, and expired tokens', async () => {
+    expect((await SELF.fetch('https://api.test/api/user')).status).toBe(401);
+    const garbage = await SELF.fetch('https://api.test/api/user', { headers: { Authorization: 'Bearer xxxxxxxxxxxxxxxxxxxxxxxxxxxx' } });
+    expect(garbage.status).toBe(401);
+
+    mockTorn({ profile: { id: 555, name: 'Old', level: 1, gender: 'Male', status: {} } });
+    const { token } = await (await post('/api/auth/validate', { apiKey: 'OLDoldOLDold1234' })).json<any>();
+    await env.DB.prepare('UPDATE sessions SET expires_at = 0').run();
+    expect((await SELF.fetch('https://api.test/api/user', { headers: { Authorization: `Bearer ${token}` } })).status).toBe(401);
+  });
+});

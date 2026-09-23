@@ -1,0 +1,51 @@
+// Preferences + secrets live in the userscript manager's storage (GM_*), never
+// in the DOM or localStorage, which Torn's page scripts could read.
+// A storage adapter is injected so this is testable outside Tampermonkey.
+
+const PREFS_KEY = 'tfsfa.prefs.v1';
+const TOKEN_KEY = 'tfsfa.sessionToken.v1';
+
+export const DEFAULT_PREFS = Object.freeze({
+  destinationId: 'jap',
+  itemId: 'xanax',
+  travelMethod: 'standard',
+  panel: { x: null, y: null, width: 300, minimised: false, closed: false },
+});
+
+export function gmStorage() {
+  /* global GM_getValue, GM_setValue, GM_deleteValue */
+  return {
+    get: (k, d) => GM_getValue(k, d),
+    set: (k, v) => GM_setValue(k, v),
+    del: (k) => GM_deleteValue(k),
+  };
+}
+
+export function createPrefsStore(storage) {
+  function load() {
+    const raw = storage.get(PREFS_KEY, null);
+    if (!raw || typeof raw !== 'object') return structuredClone(DEFAULT_PREFS);
+    // Merge so new default fields appear after an update without wiping old prefs.
+    return {
+      ...structuredClone(DEFAULT_PREFS),
+      ...raw,
+      panel: { ...DEFAULT_PREFS.panel, ...(raw.panel ?? {}) },
+    };
+  }
+
+  return {
+    load,
+    save(prefs) {
+      storage.set(PREFS_KEY, prefs);
+    },
+    update(patch) {
+      const next = { ...load(), ...patch };
+      if (patch.panel) next.panel = { ...load().panel, ...patch.panel };
+      storage.set(PREFS_KEY, next);
+      return next;
+    },
+    getToken: () => storage.get(TOKEN_KEY, null),
+    setToken: (t) => storage.set(TOKEN_KEY, t),
+    clearToken: () => storage.del(TOKEN_KEY),
+  };
+}

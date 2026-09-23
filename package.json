@@ -1,0 +1,18 @@
+{
+  "name": "torn-foreign-stock-advisor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": ["worker"],
+  "scripts": {
+    "build": "node scripts/build-userscript.mjs",
+    "test": "vitest run --root userscript && npm run test --workspace worker",
+    "test:userscript": "vitest run --root userscript",
+    "dev:worker": "npm run dev --workspace worker"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "happy-dom": "^18.0.0",
+    "vitest": "^3.2.0"
+  }
+}

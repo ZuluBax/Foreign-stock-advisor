@@ -1,0 +1,43 @@
+import type { Env } from './env';
+import { HttpError, errorResponse, json, readJsonObject } from './lib/http';
+import { authenticate, exchangeApiKey } from './auth/sessions';
+import { getConfig } from './routes/config';
+
+type Handler = (req: Request, env: Env, ctx: ExecutionContext) => Promise<Response>;
+
+const routes: Record<string, Handler> = {
+  'GET /api/health': async () => json({ ok: true, service: 'tfsfa-api', time: Date.now() }),
+
+  'GET /api/config': async (_req, env) => getConfig(env),
+
+  'POST /api/auth/validate': async (req, env) => {
+    if (env.AUTH_LIMITER) {
+      const ip = req.headers.get('CF-Connecting-IP') ?? 'unknown';
+      const { success } = await env.AUTH_LIMITER.limit({ key: `auth:${ip}` });
+      if (!success) throw new HttpError(429, 'rate_limited', 'Too many sign-in attempts. Wait a minute.');
+    }
+    const body = await readJsonObject(req);
+    return json(await exchangeApiKey(env, body.apiKey));
+  },
+
+  'GET /api/user': async (req, env) => {
+    const u = await authenticate(env, req);
+    return json({ user: { tornUserId: u.tornUserId, subscriptionStatus: u.subscriptionStatus, subscriptionExpiresAt: u.subscriptionExpiresAt } });
+  },
+};
+
+export default {
+  async fetch(req, env, ctx): Promise<Response> {
+    const url = new URL(req.url);
+    const handler = routes[`${req.method} ${url.pathname}`];
+    try {
+      if (!handler) throw new HttpError(404, 'not_found', 'No such endpoint.');
+      return await handler(req, env, ctx);
+    } catch (err) {
+      if (err instanceof HttpError) return errorResponse(err);
+      // Unknown failure: log details server-side only, return a generic message.
+      console.error('unhandled', { path: url.pathname, err: err instanceof Error ? err.stack : String(err) });
+      return errorResponse(new HttpError(500, 'internal', 'Something went wrong.'));
+    }
+  },
+} satisfies ExportedHandler<Env>;

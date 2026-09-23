@@ -1,0 +1,67 @@
+// Talks to OUR Worker only — never to torn.com. GM_xmlhttpRequest is used
+// because the Worker is cross-origin from torn.com; it also keeps the session
+// token out of any page-visible fetch/XHR hooks Torn might run.
+
+export class ApiError extends Error {
+  constructor(message, status, code) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function gmTransport() {
+  /* global GM_xmlhttpRequest */
+  return ({ method, url, headers, body, timeoutMs }) =>
+    new Promise((resolve, reject) => {
+      GM_xmlhttpRequest({
+        method,
+        url,
+        headers,
+        data: body,
+        timeout: timeoutMs,
+        onload: (r) => resolve({ status: r.status, text: r.responseText }),
+        onerror: () => reject(new ApiError('Network error', 0, 'network')),
+        ontimeout: () => reject(new ApiError('Request timed out', 0, 'timeout')),
+      });
+    });
+}
+
+export function createApiClient({ baseUrl, transport, getToken, timeoutMs = 10_000 }) {
+  if (!baseUrl) throw new Error('baseUrl required');
+
+  async function request(method, path, payload, { auth = false } = {}) {
+    const headers = { Accept: 'application/json' };
+    if (payload !== undefined) headers['Content-Type'] = 'application/json';
+    if (auth) {
+      const token = getToken();
+      if (!token) throw new ApiError('Not signed in', 401, 'no_token');
+      headers.Authorization = `Bearer ${token}`;
+    }
+    const res = await transport({
+      method,
+      url: baseUrl.replace(/\/$/, '') + path,
+      headers,
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+      timeoutMs,
+    });
+    let json = null;
+    try {
+      json = res.text ? JSON.parse(res.text) : null;
+    } catch {
+      throw new ApiError('Bad response from server', res.status, 'bad_json');
+    }
+    if (res.status < 200 || res.status >= 300) {
+      throw new ApiError(json?.error?.message ?? `HTTP ${res.status}`, res.status, json?.error?.code ?? 'http');
+    }
+    return json;
+  }
+
+  return {
+    health: () => request('GET', '/api/health'),
+    config: () => request('GET', '/api/config'),
+    /** Exchanges a Torn API key for a session token. The key itself is not stored client-side. */
+    validateKey: (apiKey) => request('POST', '/api/auth/validate', { apiKey }),
+    me: () => request('GET', '/api/user', undefined, { auth: true }),
+  };
+}

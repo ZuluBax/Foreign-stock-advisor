@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tfsfa-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-09-01",
+  "observability": { "enabled": true },
+  "vars": {
+    "TORN_API_BASE": "https://api.torn.com/v2",
+    "SESSION_TTL_DAYS": "30"
+  },
+  // Secrets (set with `wrangler secret put`, or .dev.vars locally — never committed):
+  //   API_KEY_PEPPER  – random 32+ byte string used to HMAC Torn API keys
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "tfsfa",
+      // Placeholder until `wrangler d1 create tfsfa` is run for the real deploy.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "../database/migrations"
+    }
+  ],
+  // Free Workers rate-limiting binding. Keyed per client IP on the auth route.
+  "ratelimits": [
+    { "name": "AUTH_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
+  ]
+}

@@ -1,0 +1,62 @@
+// Scoped inside a shadow root, so Torn's CSS can't leak in and ours can't leak out.
+export const PANEL_CSS = `
+:host { all: initial; }
+* { box-sizing: border-box; }
+.root {
+  --bg: #16181d; --bg-2: #1f232b; --line: #2d323c; --text: #e7e9ee; --muted: #9aa3b2;
+  --accent: #5b9dff; --ok: #3ecf8e; --warn: #f5b454; --bad: #ff6b6b;
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+}
+.panel {
+  position: fixed; z-index: 2147483000; min-width: 260px; max-width: 520px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.45); overflow: hidden; resize: horizontal;
+}
+.head {
+  display: flex; align-items: center; gap: 6px; padding: 8px 10px;
+  background: var(--bg-2); cursor: move; user-select: none; touch-action: none;
+}
+.title { font-weight: 700; font-size: 12px; letter-spacing: .06em; flex: 1; }
+.badge { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--warn); color: #1a1300; }
+.icon-btn {
+  all: unset; cursor: pointer; width: 22px; height: 22px; display: grid; place-items: center;
+  border-radius: 6px; color: var(--muted);
+}
+.icon-btn:hover, .icon-btn:focus-visible { background: var(--line); color: var(--text); outline: none; }
+.body { padding: 10px 12px 12px; display: grid; gap: 10px; }
+.row { display: flex; gap: 6px; }
+select, input {
+  flex: 1; min-width: 0; background: var(--bg-2); color: var(--text); border: 1px solid var(--line);
+  border-radius: 6px; padding: 5px 6px; font: inherit;
+}
+select:focus-visible, input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.headline { display: flex; align-items: baseline; gap: 8px; }
+.headline .item { font-size: 16px; font-weight: 700; }
+.headline .dest { color: var(--muted); }
+dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
+dt { color: var(--muted); }
+dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.status { padding: 6px 8px; border-radius: 6px; background: var(--bg-2); font-weight: 600; }
+.status.out { color: var(--bad); } .status.in { color: var(--ok); } .status.unknown { color: var(--muted); }
+details { border-top: 1px solid var(--line); padding-top: 8px; }
+summary { cursor: pointer; color: var(--muted); }
+.premium ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }
+.btn {
+  all: unset; cursor: pointer; text-align: center; padding: 6px 10px; border-radius: 6px;
+  background: var(--accent); color: #fff; font-weight: 600;
+}
+.btn.secondary { background: var(--line); color: var(--text); }
+.small { font-size: 11px; color: var(--muted); }
+.error { color: var(--bad); }
+table.tos { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 6px; }
+table.tos td { border-top: 1px solid var(--line); padding: 3px 4px; vertical-align: top; }
+table.tos td:first-child { color: var(--muted); white-space: nowrap; }
+.launcher {
+  position: fixed; z-index: 2147483000; right: 16px; bottom: 16px; width: 40px; height: 40px;
+  border-radius: 50%; background: var(--bg); border: 1px solid var(--line); color: var(--text);
+  box-shadow: 0 6px 18px rgba(0,0,0,.4); cursor: pointer; font-size: 18px;
+}
+.hidden { display: none !important; }
+@media (prefers-reduced-motion: no-preference) { .panel { transition: box-shadow .15s; } }
+`;
