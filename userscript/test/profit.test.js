@@ -1,6 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { profitEach, profitPerTrip, parseCapacity } from '../src/util/profit.js';
 
+describe('selling fees', () => {
+  it('takes 5% (normal) or 10% (anonymous) off the sale price — never both', async () => {
+    const { profitAfterFee, SALE_FEE, ANON_SALE_FEE } = await import('../src/util/profit.js');
+    // Sell at $100 after buying at $60: keep $95 -> +$35, or $90 anonymously -> +$30.
+    expect(profitAfterFee(100, 60, SALE_FEE)).toBe(35);
+    expect(profitAfterFee(100, 60, ANON_SALE_FEE)).toBe(30);
+    expect(profitAfterFee(37126, 31580, SALE_FEE)).toBe(3690); // 35,269.7 - 31,580, rounded
+    expect(profitAfterFee(null, 60, SALE_FEE)).toBeNull();
+  });
+});
+
 describe('profit', () => {
   it('is market value minus the price abroad; null without a market value', () => {
     expect(profitEach(840000, 710000)).toBe(130000);

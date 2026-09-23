@@ -452,7 +452,10 @@ describe('panel', () => {
       box.dispatchEvent(new Event('change'));
       expect(prefs.load().capacity).toBe(29);
       expect(text()).toContain('Profit per trip+$2,001,000 (29 items)');
-      expect(text()).toContain('before any selling fees');
+      expect(text()).toContain('the two fee rows show what you keep');
+      // $900,000 x 0.95 = $855,000 - $831,000; anonymously $810,000 - $831,000 is a loss.
+      expect(text()).toContain('After 5% sale fee+$24,000');
+      expect(text()).toContain('Selling anonymously (10% fee)−$21,000');
     });
 
     it('rejects a nonsense carry number instead of showing a made-up total', async () => {

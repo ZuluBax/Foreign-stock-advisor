@@ -7,6 +7,18 @@ export function profitEach(marketPrice, buyPrice) {
   return marketPrice - buyPrice;
 }
 
+// Torn Item Market selling fees, per the owner (2026-09-23): 5% on a normal sale, or 10% when
+// selling anonymously — one or the other, never both. (The Torn wiki blocks automated reads, so this
+// couldn't be checked against it; change here if Torn changes them.)
+export const SALE_FEE = 0.05;
+export const ANON_SALE_FEE = 0.1;
+
+/** Profit per item after a selling fee (fee taken from the sale price), or null without a market value. */
+export function profitAfterFee(marketPrice, buyPrice, fee) {
+  const each = profitEach(marketPrice, buyPrice);
+  return each === null ? null : Math.round(marketPrice * (1 - fee) - buyPrice);
+}
+
 /**
  * Profit for one trip: you can only buy what's on the shelf, up to what you can carry.
  * For a sold-out shelf we plan for a full load (you'd be flying for the restock).
