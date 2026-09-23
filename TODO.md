@@ -66,7 +66,10 @@
      `scripts/build-userscript.mjs` only if a moderator says it isn't needed. When Premium goes on sale, drop
      "(not on sale yet)" from its wording.
 4. **Flight times**: confirm in-game.
-5. **Move to its own Cloudflare account before going Public (decided 2026-09-23).** The server address
+5. ~~Move to its own Cloudflare account~~ **MOVED 2026-09-23** to account "flightadvisor" →
+   https://tfsfa-api.flightadvisor.workers.dev (v0.9.0). Still to do: owner re-adds the `TORN_MARKET_KEY` secret
+   there (market prices are frozen until then); owner decides when to delete the OLD Worker + D1 `tfsfa`
+   (96a85e00-…) in the old-account account (its collector is already off). Original plan, for reference: The server address
    `tfsfa-api.<account subdomain>.workers.dev` is inside the userscript (public on GreasyFork's Code tab), and
    the current account subdomain is the owner's email prefix. Moving to a new free account under the same
    Cloudflare login fixes that AND gives this project its own D1 daily limits (today it shares them with the
