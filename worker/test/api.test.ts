@@ -31,7 +31,7 @@ describe('public endpoints', () => {
     const res = await SELF.fetch('https://api.test/api/config');
     const data = await res.json<any>();
     expect(data.destinations).toHaveLength(11);
-    expect(data.destinations.find((d: any) => d.id === 'jap').flightMinutes).toBe(225);
+    expect(data.destinations.find((d: any) => d.id === 'jap').flightMinutes).toBe(213); // Torn's times since June 2026 (migration 0005)
     expect(data.items[0]).toMatchObject({ id: 'xanax', tornItemId: 206 });
     expect([...data.items[0].supportedCountries].sort()).toEqual(['can', 'jap', 'sou', 'uni']);
   });

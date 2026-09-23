@@ -3,10 +3,11 @@
 // panel work offline / before the backend answers. Keep the two in sync via
 // database/migrations/0002_seed_config.sql.
 //
-// flightMinutes = one-way STANDARD flight time with no perks (community table). Players with travel
-// perks fly faster, so the panel learns each player's real times from the Travel Agency page (see
-// flightMinutesFor below and docs/torn-pages.md). Values are community-known
-// figures; the Airstrip 0.7 multiplier was confirmed in-game 2026-09-23 (Private/Business unconfirmed).
+// flightMinutes = one-way STANDARD flight time, as Torn's Travel Agency showed it on 2026-09-23
+// (Torn changed travel times in June 2026 ahead of "Travel 2.0"; the older community table was ~5%
+// longer, e.g. Japan 3h45m -> 3h33m). Airstrip = exactly 0.7 x these, checked for all 11. Private and
+// Business multipliers are unconfirmed. Times may change again, and perks can shorten them, so the
+// panel also learns each player's real times from the Travel Agency (flightMinutesFor, docs/torn-pages.md).
 
 export const TRAVEL_METHODS = Object.freeze({
   standard: { label: 'Standard', multiplier: 1.0 },
@@ -16,17 +17,17 @@ export const TRAVEL_METHODS = Object.freeze({
 });
 
 export const DESTINATIONS = Object.freeze([
-  { id: 'mex', name: 'Mexico', flag: '🇲🇽', flightMinutes: 26 },
-  { id: 'cay', name: 'Cayman Islands', flag: '🇰🇾', flightMinutes: 35 },
-  { id: 'can', name: 'Canada', flag: '🇨🇦', flightMinutes: 41 },
-  { id: 'haw', name: 'Hawaii', flag: '🏝️', flightMinutes: 134 },
-  { id: 'uni', name: 'United Kingdom', flag: '🇬🇧', flightMinutes: 159 },
-  { id: 'arg', name: 'Argentina', flag: '🇦🇷', flightMinutes: 167 },
-  { id: 'swi', name: 'Switzerland', flag: '🇨🇭', flightMinutes: 175 },
-  { id: 'jap', name: 'Japan', flag: '🇯🇵', flightMinutes: 225 },
-  { id: 'chi', name: 'China', flag: '🇨🇳', flightMinutes: 242 },
-  { id: 'uae', name: 'UAE', flag: '🇦🇪', flightMinutes: 271 },
-  { id: 'sou', name: 'South Africa', flag: '🇿🇦', flightMinutes: 297 },
+  { id: 'mex', name: 'Mexico', flag: '🇲🇽', flightMinutes: 24 },
+  { id: 'cay', name: 'Cayman Islands', flag: '🇰🇾', flightMinutes: 33 },
+  { id: 'can', name: 'Canada', flag: '🇨🇦', flightMinutes: 39 },
+  { id: 'haw', name: 'Hawaii', flag: '🏝️', flightMinutes: 127 },
+  { id: 'uni', name: 'United Kingdom', flag: '🇬🇧', flightMinutes: 151 },
+  { id: 'arg', name: 'Argentina', flag: '🇦🇷', flightMinutes: 158 },
+  { id: 'swi', name: 'Switzerland', flag: '🇨🇭', flightMinutes: 166 },
+  { id: 'jap', name: 'Japan', flag: '🇯🇵', flightMinutes: 213 },
+  { id: 'chi', name: 'China', flag: '🇨🇳', flightMinutes: 229 },
+  { id: 'uae', name: 'UAE', flag: '🇦🇪', flightMinutes: 257 },
+  { id: 'sou', name: 'South Africa', flag: '🇿🇦', flightMinutes: 282 },
 ]);
 
 export function getDestination(id) {

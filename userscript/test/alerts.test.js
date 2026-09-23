@@ -59,8 +59,8 @@ describe('alerts', () => {
   it('sends "time to leave" once when the flight window opens (Premium prediction)', async () => {
     const w = world();
     const t0 = 1_000 * MIN;
-    // Japan standard flight = 225 min. Restock predicted at t0 + 230 min -> leave around t0 + 5 min.
-    w.setPrediction({ model: 'empty-conditional', asOf: t0, optimal: t0 + 230 * MIN, earliest: t0 + 227 * MIN, latest: t0 + 233 * MIN, sampleSize: 20 });
+    // Japan standard flight = 213 min. Restock predicted at t0 + 218 min -> leave around t0 + 5 min.
+    w.setPrediction({ model: 'empty-conditional', asOf: t0, optimal: t0 + 218 * MIN, earliest: t0 + 215 * MIN, latest: t0 + 221 * MIN, sampleSize: 20 });
     const { alerter, notify, clock } = setup({ t: t0, w });
     await alerter.check(); // departure window not open yet (opens at +2 min)
     expect(notify).not.toHaveBeenCalled();
@@ -117,13 +117,13 @@ describe('alerts', () => {
 describe('alerts on long flights', () => {
   it('when the predicted restock is out of reach, alerts for a later one using the usual restock gap', async () => {
     const t0 = 1_000 * MIN;
-    // Japan standard flight 225 min, but the restock is predicted in only 100 min: can't make it.
-    // Restocks here come every ~130 min, so the one after lands ~230 min out: leave now.
+    // Japan standard flight 213 min, but the restock is predicted in only 100 min: can't make it.
+    // Restocks here come every ~118 min, so the one after is ~218 min out: leave now.
     const prediction = { model: 'empty-conditional', asOf: t0, optimal: t0 + 100 * MIN, earliest: t0 + 95 * MIN, latest: t0 + 105 * MIN, sampleSize: 20 };
     const w = {
       stock: {
         country: vi.fn(async (id) => (id === 'jap' ? { id, updatedAt: 1, items: [{ id: 206, name: 'Xanax', qty: 0, price: 830000 }] } : null)),
-        item: vi.fn(async () => ({ prediction, stats: { cycle: { medianMinutes: 130, spreadMinutes: 5 } } })),
+        item: vi.fn(async () => ({ prediction, stats: { cycle: { medianMinutes: 118, spreadMinutes: 5 } } })),
       },
     };
     const { alerter, notify, clock } = setup({ t: t0, w });

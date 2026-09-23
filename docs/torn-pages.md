@@ -51,7 +51,8 @@ was checked against YATA's export at the same minute: all 18 items matched on it
 - Destinations: `input.destinationRadio___*` with `aria-label="Japan - Tokyo"` (country - city).
 - Nothing about times is in the page until the player picks a destination. Then
   `div.flightDetailsGrid___*` shows e.g. `Japan | - Tokyo | Flight Time - | 02:29 | 2 hours, and 29 minutes | Price - | No charge | BCT | TRAVEL`.
-- The time shown is the player's REAL time, perks included. On the owner's account every Standard time was
+- The time shown is the player's REAL time, perks included. Torn changed travel times in June 2026 (ahead of
+  "Travel 2.0"), which is why every Standard time was
   ~5% below the community table (Japan 3h33m vs 3h45m) and Airstrip was exactly 0.7 x Standard.
   Owner's times (min), Standard / Airstrip: mex 24/17, cay 33/23, can 39/27, haw 127/89, uni 151/106,
   arg 158/111, swi 166/116, jap 213/149, chi 229/160, uae 257/180, sou 282/197.

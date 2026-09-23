@@ -17,10 +17,10 @@ describe('config', () => {
   });
 
   it('applies travel-method multipliers', () => {
-    expect(flightMinutesFor('jap', 'standard')).toBe(225);
-    expect(flightMinutesFor('jap', 'airstrip')).toBe(158);
-    expect(flightMinutesFor('jap', 'private')).toBe(113);
-    expect(flightMinutesFor('jap', 'business')).toBe(68);
+    expect(flightMinutesFor('jap', 'standard')).toBe(213);
+    expect(flightMinutesFor('jap', 'airstrip')).toBe(149);
+    expect(flightMinutesFor('jap', 'private')).toBe(107);
+    expect(flightMinutesFor('jap', 'business')).toBe(64);
   });
 
   it('rejects unknown destination or method', () => {
@@ -174,20 +174,19 @@ describe('local time next to TCT', () => {
   });
 });
 
-describe('learned flight times (real Travel Agency times, owner account 2026-09-23)', () => {
-  it('uses a time the player has seen, and adjusts the rest by the same amount', async () => {
+describe('learned flight times (read from the Travel Agency)', () => {
+  it('uses a time the player has seen, and scales the rest by the same amount', async () => {
     const { flightMinutesFor, setLearnedFlightTimes } = await import('../src/config/destinations.js');
     try {
-      expect(flightMinutesFor('jap', 'airstrip')).toBe(158); // table: 225 x 0.7
-      setLearnedFlightTimes({ airstrip: { jap: 149 } }); // what Torn really showed
-      expect(flightMinutesFor('jap', 'airstrip')).toBe(149);
-      // Everything else is scaled by 149 / 157.5; real values in brackets.
-      expect(flightMinutesFor('sou', 'airstrip')).toBe(197); // (3h17m = 197)
-      expect(flightMinutesFor('jap', 'standard')).toBe(213); // (3h33m = 213)
-      expect(flightMinutesFor('mex', 'standard')).toBe(25); // (24) — within a minute until Mexico is seen
+      expect(flightMinutesFor('jap', 'airstrip')).toBe(149); // table (Torn, 2026-09-23): 213 x 0.7
+      // A player whose flights are 10% faster (a perk, or Torn changing times again):
+      setLearnedFlightTimes({ airstrip: { jap: 134 } });
+      expect(flightMinutesFor('jap', 'airstrip')).toBe(134); // exactly what Torn showed them
+      expect(flightMinutesFor('sou', 'airstrip')).toBe(177); // 197.4 x 134/149.1
+      expect(flightMinutesFor('jap', 'standard')).toBe(191); // 213 x 134/149.1
     } finally {
       setLearnedFlightTimes({});
     }
-    expect(flightMinutesFor('jap', 'airstrip')).toBe(158);
+    expect(flightMinutesFor('jap', 'airstrip')).toBe(149);
   });
 });
