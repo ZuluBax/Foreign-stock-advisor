@@ -5,7 +5,7 @@
 //   🚨 time to leave   — Premium: needs a prediction, fetched at most every 30 min per watched empty
 //                        shelf (lite item call), never every minute, to keep D1 reads low.
 
-import { planFlight } from '../../../prediction-engine/src/flight.ts';
+import { planFlight, nextReachableRestock } from '../../../prediction-engine/src/flight.ts';
 import { tctWithLocal } from '../util/time.js';
 
 const STATE_KEY = 'tfsfa.alerts.v1';
@@ -80,7 +80,7 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
       if (!p || now() - p.fetchedAt > PREDICTION_REFRESH_MS) {
         try {
           const d = await stock.item(w.country, w.itemId, { lite: true });
-          p = st.preds[key] = { fetchedAt: now(), prediction: d?.prediction ?? null };
+          p = st.preds[key] = { fetchedAt: now(), prediction: d?.prediction ?? null, cycle: d?.stats?.cycle ?? null };
         } catch {
           continue;
         }
@@ -89,6 +89,14 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
       const plan = planFlight({ prediction: p.prediction, flightMinutes: flightMinutesFor(w.country, method), now: now() });
       if (plan.state === 'FLIGHT_WINDOW_OPEN' && once(st, `leave:${key}:${p.prediction.optimal}`)) {
         notify(`🚨 Time to leave for ${place} — ${row.name}`, `Fly now to land around ${tctWithLocal(plan.arriveIfLeaveNow)}. Predicted restock ≈ ${tctWithLocal(p.prediction.optimal)}.`);
+      }
+      // Long flight, next restock already out of reach: alert for the first later one we can still make.
+      if (plan.state === 'LATE') {
+        const flightMinutes = flightMinutesFor(w.country, method);
+        const later = nextReachableRestock({ prediction: p.prediction, cycle: p.cycle ?? null, flightMinutes, now: now() });
+        if (later && now() >= later.departEarliest && now() <= later.departLatest && once(st, `leave:${key}:later:${Math.round(later.optimal / 600_000)}`)) {
+          notify(`🚨 Time to leave for ${place} — ${row.name}`, `Fly now to land around ${tctWithLocal(now() + flightMinutes * 60_000)}. Aiming for a later restock, ≈ ${tctWithLocal(later.optimal)} (less certain).`);
+        }
       }
     }
 

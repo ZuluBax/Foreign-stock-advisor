@@ -81,3 +81,72 @@ export function planFlight(opts: {
     lateRisk: now > departOptimal,
   };
 }
+
+/** How regular a shelf's restocks are: the typical gap between restocks, and how much it wobbles. */
+export interface RestockCycle {
+  /** Median minutes from one restock to the next. */
+  medianMinutes: number;
+  /** Half the spread of recent gaps, in minutes (min 5, max 30): how much to widen each step ahead. */
+  spreadMinutes: number;
+}
+
+/**
+ * Typical restock-to-restock gap from restock times (UTC ms, oldest first). Uses the last 10 gaps;
+ * needs at least 2. Median, so one missed restock (a doubled gap) doesn't drag it.
+ */
+export function restockCycle(restockTimes: number[]): RestockCycle | null {
+  const gaps: number[] = [];
+  for (let i = 1; i < restockTimes.length; i++) gaps.push((restockTimes[i]! - restockTimes[i - 1]!) / 60_000);
+  const recent = gaps.filter((g) => g > 0 && g < 24 * 60).slice(-10);
+  if (recent.length < 2) return null;
+  const sorted = [...recent].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  const medianMinutes = Math.round(sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2);
+  const spreadMinutes = Math.min(30, Math.max(5, Math.round((sorted.at(-1)! - sorted[0]!) / 2)));
+  return { medianMinutes, spreadMinutes };
+}
+
+export interface LaterChance {
+  /** How many restocks after the predicted one (1 = the one after next). */
+  restocksAhead: number;
+  optimal: number;
+  earliest: number;
+  latest: number;
+  departOptimal: number;
+  departEarliest: number;
+  departLatest: number;
+}
+
+/**
+ * When the flight is longer than the gap between restocks, the leave time for the NEXT restock can
+ * already be over by the time the shelf sells out (seen live 2026-09-23: Japan Xanax, ~2h10m gaps,
+ * 2h38m Airstrip flight). This projects forward whole restock gaps to the first restock you can
+ * still reach by leaving at its best time, widening the window by the gap's wobble for every step.
+ * Null when the predicted restock is still reachable, or there is no regular cycle to go on.
+ * Looks at most MAX_AHEAD restocks ahead: further than that isn't worth showing.
+ */
+export function nextReachableRestock(opts: { prediction: Prediction | null; cycle: RestockCycle | null; flightMinutes: number; now: number }): LaterChance | null {
+  const { prediction: p, cycle, flightMinutes, now } = opts;
+  if (!p || !cycle) return null;
+  const flightMs = flightMinutes * 60_000;
+  if (p.optimal - flightMs >= now) return null; // leaving at the best time is still possible
+  const MAX_AHEAD = 3;
+  for (let k = 1; k <= MAX_AHEAD; k++) {
+    const shift = k * cycle.medianMinutes * 60_000;
+    const widen = k * cycle.spreadMinutes * 60_000;
+    const optimal = p.optimal + shift;
+    if (optimal - flightMs < now) continue;
+    const earliest = p.earliest + shift - widen;
+    const latest = p.latest + shift + widen;
+    return {
+      restocksAhead: k,
+      optimal,
+      earliest,
+      latest,
+      departOptimal: optimal - flightMs,
+      departEarliest: earliest - flightMs,
+      departLatest: latest - flightMs,
+    };
+  }
+  return null;
+}

@@ -113,3 +113,26 @@ describe('alerts', () => {
     expect(w.stock.country).not.toHaveBeenCalled();
   });
 });
+
+describe('alerts on long flights', () => {
+  it('when the predicted restock is out of reach, alerts for a later one using the usual restock gap', async () => {
+    const t0 = 1_000 * MIN;
+    // Japan standard flight 225 min, but the restock is predicted in only 100 min: can't make it.
+    // Restocks here come every ~130 min, so the one after lands ~230 min out: leave now.
+    const prediction = { model: 'empty-conditional', asOf: t0, optimal: t0 + 100 * MIN, earliest: t0 + 95 * MIN, latest: t0 + 105 * MIN, sampleSize: 20 };
+    const w = {
+      stock: {
+        country: vi.fn(async (id) => (id === 'jap' ? { id, updatedAt: 1, items: [{ id: 206, name: 'Xanax', qty: 0, price: 830000 }] } : null)),
+        item: vi.fn(async () => ({ prediction, stats: { cycle: { medianMinutes: 130, spreadMinutes: 5 } } })),
+      },
+    };
+    const { alerter, notify, clock } = setup({ t: t0, w });
+    await alerter.check();
+    clock.t = t0 + 2 * MIN;
+    await alerter.check();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls[0][0]).toBe('🚨 Time to leave for Japan — Xanax');
+    expect(notify.mock.calls[0][1]).toContain('Aiming for a later restock');
+    expect(notify.mock.calls[0][1]).toContain('(less certain)');
+  });
+});

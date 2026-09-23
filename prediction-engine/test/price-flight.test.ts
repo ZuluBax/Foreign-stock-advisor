@@ -99,3 +99,37 @@ describe('planFlight', () => {
     expect(confidenceFor(pred(100, 20, 10)).confidence).toBe('MEDIUM');
   });
 });
+
+describe('restockCycle / nextReachableRestock', () => {
+  const MIN = 60_000;
+  const at = (h: number, m: number) => Date.UTC(2026, 8, 23, h, m);
+
+  it('reads the typical gap from real Japan Xanax restocks (2026-09-23)', async () => {
+    const { restockCycle } = await import('../src/index.ts');
+    const c = restockCycle([at(12, 40), at(14, 58), at(17, 11), at(19, 10), at(21, 30)]);
+    // Gaps 138, 133, 119, 140 -> median 135.5 -> 136; spread (140-119)/2 = 10.5 -> 11.
+    expect(c).toEqual({ medianMinutes: 136, spreadMinutes: 11 });
+    expect(restockCycle([at(12, 40), at(14, 58)])).toBeNull(); // one gap is not a pattern
+  });
+
+  it('when the next restock is out of reach, offers the one after it (the case that was missed)', async () => {
+    const { nextReachableRestock } = await import('../src/index.ts');
+    // Seen at 21:50: restock predicted 23:38-23:57 (best 23:46), Airstrip flight 2h38m -> leave by 21:08: missed.
+    const p: Prediction = { model: 'm', asOf: at(21, 50), earliest: at(23, 38), optimal: at(23, 46), latest: at(23, 57), sampleSize: 4 };
+    const later = nextReachableRestock({ prediction: p, cycle: { medianMinutes: 136, spreadMinutes: 11 }, flightMinutes: 158, now: at(21, 50) })!;
+    expect(later.restocksAhead).toBe(1);
+    expect(later.optimal).toBe(at(23, 46) + 136 * MIN); // ~02:02
+    expect(later.departOptimal).toBe(later.optimal - 158 * MIN); // ~23:24
+    expect(later.earliest).toBe(at(23, 38) + (136 - 11) * MIN); // one step ahead = one wobble wider
+    expect(later.latest).toBe(at(23, 57) + (136 + 11) * MIN);
+  });
+
+  it('stays out of the way when you can still make the predicted restock, or there is no pattern', async () => {
+    const { nextReachableRestock } = await import('../src/index.ts');
+    const p: Prediction = { model: 'm', asOf: 0, earliest: at(23, 38), optimal: at(23, 46), latest: at(23, 57), sampleSize: 4 };
+    expect(nextReachableRestock({ prediction: p, cycle: { medianMinutes: 136, spreadMinutes: 11 }, flightMinutes: 60, now: at(21, 50) })).toBeNull();
+    expect(nextReachableRestock({ prediction: p, cycle: null, flightMinutes: 158, now: at(21, 50) })).toBeNull();
+    // Never more than 3 restocks ahead.
+    expect(nextReachableRestock({ prediction: p, cycle: { medianMinutes: 10, spreadMinutes: 5 }, flightMinutes: 600, now: at(21, 50) })).toBeNull();
+  });
+});

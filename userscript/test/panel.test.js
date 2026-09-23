@@ -692,6 +692,23 @@ describe('panel', () => {
     });
   });
 
+  it('offers a later restock when the predicted one is out of reach on a long flight', async () => {
+    // Japan standard flight 3h45m, restock predicted at 04:00 (in 1h): out of reach. Restocks come every
+    // ~2h10m, so the next reachable one is two gaps later (08:20), leaving at 04:35.
+    const optimal = NOW + 60 * MIN;
+    const detail = xanaxDetail({
+      prediction: { model: 'empty-conditional', asOf: NOW, optimal, earliest: optimal - 10 * MIN, latest: optimal + 10 * MIN, sampleSize: 30 },
+      stats: { restocksSeen: 30, lastRestockAt: NOW - 70 * MIN, medianEmptyMinutes: 120, cycle: { medianMinutes: 130, spreadMinutes: 5 } },
+    });
+    mount(fakeStock({ detail }));
+    await flush();
+    expect(text()).toContain('⏳ WAIT — for a later restock');
+    expect(text()).toContain('Too late for that one. Next chance: restock ≈ 08:20 TCT');
+    expect(text()).toContain('Leave at 04:35 TCT (in 1h 35m)');
+    expect(text()).toContain('Less certain: 3 restocks ahead, using the usual 2h 10m gap between restocks here.');
+    expect(text()).not.toContain('🔴 LATE');
+  });
+
   it('never renders null / undefined / NaN', async () => {
     mount(fakeStock({ detail: xanaxDetail({ price: null, prediction: null, current: null, stats: null }) }));
     await flush();

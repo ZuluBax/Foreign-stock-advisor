@@ -15,6 +15,7 @@ import {
   measuredConfidence,
   trackRecord,
   runsToSnapshots,
+  restockCycle,
   type FeedRunRow,
 } from '../../../prediction-engine/src/index.ts';
 
@@ -170,6 +171,9 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
         restocksSeen: restocks.length,
         lastRestockAt: restocks.at(-1)?.at ?? null,
         medianEmptyMinutes: emptyMins.length ? Math.round(median(emptyMins)) : null,
+        // Typical restock-to-restock gap: lets the panel offer a later restock when the next one is
+        // already out of reach for a long flight (see nextReachableRestock).
+        cycle: restockCycle(restocks.map((r) => r.at)),
         // Sell-out not seen yet for the current empty spell: we won't guess when it started.
         sellOutSeen: shelf[0] === 0 ? state.spells[key] !== undefined : null,
       },
