@@ -24,6 +24,21 @@ was checked against YATA's export at the same minute: all 18 items matched on it
   Players without TornTools won't have them.
 - Read only the page the player opened themselves; never fetch torn.com pages from the script.
 
+## In-flight page — observed 2026-09-23 ~17:30 TCT, owner flying Zurich → Torn by airstrip
+
+- URL: the same `page.php?sid=travel`; `h4[class^="title___"]` reads `Traveling`
+- Route (Torn's own): a `span` inside `[class^="progressTextLineBreaker___"]` in `section[class^="flightProgressSection___"]`
+  → text `Zurich to Torn.` (Torn uses **city** names here, e.g. Zurich — not the country name)
+- Time left (Torn's own): `time[datetime="1h 58m 16s"]` inside `#travel-root`
+- `Landing at 20:28:11.` is **TornTools** (`div.tt-landing-time`) — ignore it; compute arrival = now + time left
+- Torn draws this section **in stages**: 2.5 s after navigation the section existed but was empty. Readers
+  must wait for DOM changes (the userscript uses a debounced MutationObserver). Re-checked on a second load
+  (same flight): spans read `"Zurich to Torn."`, `"."`, `"Remaining Flight Time - 01:53:15"`; the parser
+  returned `{ from: 'Zurich', to: 'Torn', remainingMs: 6795000 }`.
+- Flight-time check: Switzerland by airstrip = 175 min × 0.7 = 2h 2m in our config; Torn's timer showed
+  1h 58m left a few minutes after take-off — consistent.
+
 ## Not yet observed
-- The in-flight travel page (departure/arrival times) — needed for flight history.
 - The travel agency page (choosing a destination).
+- City names for the other 10 destinations in the in-flight "X to Y" text (only "Zurich" seen) — don't map
+  cities to countries until each has been seen.

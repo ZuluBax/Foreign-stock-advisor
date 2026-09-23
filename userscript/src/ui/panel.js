@@ -3,7 +3,7 @@
 
 import { PANEL_CSS } from './styles.js';
 import { h } from './dom.js';
-import { itemList, itemDetail, adminView, accuracyLine } from './views.js';
+import { itemList, itemDetail, adminView, accuracyLine, tripsView } from './views.js';
 import { MAX_WATCHES } from '../services/alerts.js';
 import { flagEl } from './flags.js';
 import { DESTINATIONS, TRAVEL_METHODS, getDestination, flightMinutesFor } from '../config/destinations.js';
@@ -26,7 +26,7 @@ const DEFAULT_ITEM_ID = 206; // Xanax
  * @param {ReturnType<import('../services/stockService.js').createStockService>} deps.stock
  * @param {ReturnType<import('../services/apiClient.js').createApiClient>|null} deps.api
  */
-export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = document.body, autoRefresh = true }) {
+export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.now(), host = document.body, autoRefresh = true }) {
   const container = h('div', { id: 'tfsfa-root' });
   const shadow = container.attachShadow({ mode: 'closed' });
   shadow.append(h('style', {}, PANEL_CSS));
@@ -151,6 +151,10 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
       DESTINATIONS.map((d) => h('option', { value: d.id, selected: d.id === state.destinationId }, d.name)));
     const methodSel = h('select', { 'aria-label': 'Travel method', onchange: (e) => { state = prefs.update({ travelMethod: e.target.value }); render(); } },
       Object.entries(TRAVEL_METHODS).map(([k, m]) => h('option', { value: k, selected: k === state.travelMethod }, m.label)));
+    // Set the chosen values explicitly too: some DOM implementations (seen in happy-dom) pick the
+    // wrong option from the "selected" attribute alone.
+    destSel.value = state.destinationId;
+    methodSel.value = state.travelMethod;
     return h('div', { class: 'row' }, h('span', { class: 'flag-slot' }, flagEl(state.destinationId, 20)), destSel, methodSel);
   }
 
@@ -257,6 +261,16 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
     render();
   }
 
+  let tripsOpen = false;
+  function tripsSection() {
+    if (!trips) return null;
+    const list = trips.entries();
+    return h('details', { open: tripsOpen, ontoggle: (e) => { if (e.target.open !== tripsOpen) tripsOpen = e.target.open; } },
+      h('summary', {}, `✈ Your trips${list.length ? ` (${list.length})` : ''}`),
+      tripsView(list.slice(-10).reverse(), getDestination),
+      list.length ? h('button', { class: 'btn secondary', onclick: () => { trips.clear(); render(); } }, 'Clear history') : null);
+  }
+
   let switchingPlan = false;
   async function switchPlan(plan) {
     if (switchingPlan || auth.user?.subscriptionStatus === plan) return;
@@ -328,6 +342,7 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
       accuracyLine(siteAccuracy),
       // Both feed owners approved our use (2026-09-23); Prometheus asked to be credited.
       h('div', { class: 'small credit' }, 'Stock data: YATA (yata.yt) and Prometheus (prombot.co.uk). Predictions are estimates, never guarantees.'),
+      tripsSection(),
       accountSection(),
       adminSection(),
     ].filter(Boolean));
@@ -410,6 +425,17 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
 
   return {
     refresh,
+    /** Prefs changed outside the panel (e.g. carry limit read from Torn's page). */
+    reloadPrefs: () => {
+      const before = state.destinationId;
+      state = prefs.load();
+      if (state.destinationId !== before) {
+        country = null;
+        detail = null;
+        refresh();
+      } else render();
+    },
+    reloadTrips: () => render(),
     destroy: () => {
       clearInterval(timer);
       container.remove();

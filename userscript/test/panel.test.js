@@ -469,6 +469,36 @@ describe('panel', () => {
     });
   });
 
+  describe('your trips', () => {
+    const fakeTrips = (entries) => ({ entries: () => entries, clear: vi.fn() });
+
+    it('lists recent trips, newest first, and can clear them', async () => {
+      const trips = fakeTrips([
+        { type: 'landed', at: Date.UTC(2026, 8, 23, 16, 55), countryId: 'swi', countryName: 'Switzerland', capacity: 28, items: [[272, 5273, 900], [273, 0, 400]] },
+        { type: 'flight', at: Date.UTC(2026, 8, 23, 17, 28), from: 'Zurich', to: 'Torn', arrivalAt: Date.UTC(2026, 8, 23, 19, 28) },
+      ]);
+      mount(fakeStock(), { trips });
+      await flush();
+      expect(text()).toContain('✈ Your trips (2)');
+      const items = [...lastShadow.querySelectorAll('.trips li')].map((li) => li.textContent);
+      expect(items[0]).toBe('17:28:00 TCT — Zurich → Torn, landing about 19:28 TCT');
+      expect(items[1]).toBe('16:55:00 TCT — landed in  Switzerland · carry 28 · 1 of 2 items in stock');
+      button('Clear history').click();
+      expect(trips.clear).toHaveBeenCalled();
+    });
+
+    it('switches to the country the player landed in when told prefs changed', async () => {
+      const stock = fakeStock();
+      const handle = mount(stock, { trips: fakeTrips([]) });
+      await flush();
+      prefs.update({ destinationId: 'swi', capacity: 28 });
+      handle.reloadPrefs();
+      await flush();
+      expect(lastShadow.querySelector('[aria-label="Destination"]').value).toBe('swi');
+      expect(stock.country).toHaveBeenLastCalledWith('swi');
+    });
+  });
+
   it('never renders null / undefined / NaN', async () => {
     mount(fakeStock({ detail: xanaxDetail({ price: null, prediction: null, current: null, stats: null }) }));
     await flush();

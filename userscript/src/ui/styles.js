@@ -99,6 +99,7 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .watch.on { border-color: var(--warn); color: var(--warn); }
 .watch:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .star { color: var(--warn); }
+.trips { margin: 6px 0; padding-left: 16px; display: grid; gap: 3px; }
 .item-row .price.gain { color: var(--ok); } .item-row .price.loss { color: var(--bad); }
 .chip.sort { margin-left: auto; }
 .carry { align-items: center; justify-content: space-between; }

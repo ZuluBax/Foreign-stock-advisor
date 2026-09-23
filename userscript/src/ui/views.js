@@ -215,3 +215,16 @@ export function accuracyLine(acc) {
     `Checked so far: our predictions ${pct(ours.within5m)} within ±5 min (${ours.scored} checked)`,
     timer ? ` · simple timer ${pct(timer.within5m)} (${timer.scored})` : '');
 }
+
+/** Your recent trips (newest first). Stored only in this browser. */
+export function tripsView(entries, getDestination) {
+  if (!entries.length) return h('div', { class: 'small pad' }, 'Nothing yet. Trips appear here when you fly or land abroad with this script running. Stored only in your browser.');
+  return h('ul', { class: 'trips small' }, entries.map((e) => {
+    if (e.type === 'landed') {
+      const d = getDestination(e.countryId);
+      const inStock = (e.items ?? []).filter(([, qty]) => qty > 0).length;
+      return h('li', {}, `${formatTct(e.at)} TCT — landed in `, d ? flagEl(d.id) : null, ` ${e.countryName}${e.capacity ? ` · carry ${e.capacity}` : ''} · ${inStock} of ${(e.items ?? []).length} items in stock`);
+    }
+    return h('li', {}, `${formatTct(e.at)} TCT — ${e.from} → ${e.to}, landing about ${formatTctShort(e.arrivalAt)} TCT`);
+  }));
+}
