@@ -26,6 +26,12 @@
   `@antifeature payment` declared for GreasyFork. Cron CPU cut from 9–15 ms to 4–6 ms by polling
   Prometheus every 5 min in lean mode and not fully parsing other feeds' state each run.
 
+- **v0.5.0** (2026-09-23) — feature Group 1: 4 live models scored (empty-conditional, empty-unweighted,
+  empty-recent, interval-median), best-proven model chosen per shelf, confidence measured from each
+  shelf's window hit rate, 6-min minimum window, public GET /api/accuracy + footer line, ⭐ watch list
+  with restocked (free) and time-to-leave (Premium) alerts via GM_notification.
+  Live scoreboard at release: our main model 80% within ±5 min (60 checked) vs simple timer 43% (56).
+
 ## Early findings (first ~10 minutes of real data, 2026-09-23 — NOT conclusive)
 - Restocks did not land on :00/:15/:30/:45 (0 of 7), even though Prometheus publishes them that way.
 - 39 of 63 Prometheus predictions were already in the past when fetched.
@@ -62,7 +68,21 @@
 - Before GreasyFork: licence holder name in LICENSE (currently "Torn player [3954550]"), privacy note,
   TornPDA support, @homepageURL/@supportURL.
 
+## Feature plan (agreed 2026-09-23) — remaining
+- **Group 2** (needs owner): profit calculations (server needs the owner's *Public-only* Torn API key as a
+  secret; Torn API v2 `/torn/items` gives every item's `value.market_price` in one call); Discord alerts via
+  each player's own webhook (owner OK'd storing them — add to privacy note).
+- **Group 3** (needs a look at real Torn pages first — never guess their layout): community observations
+  from the abroad shop page; personal flight history.
+- **Travel tools:** "best trip right now" ranking (profit per hour incl. flight time and restock timing).
+- **Reads watch:** alerts use lite item calls ≤ every 30 min per watched empty shelf. If players grow, move
+  the Worker to a custom domain so the Cache API works (it's a no-op on workers.dev) before reads climb.
+
 ## Known small issues
 - API-key box is `type=password`; password managers may pop up over it.
 - `@cloudflare/vitest-pool-workers` bundles an older wrangler that warns about `ratelimits` (harmless).
 - One unexplained failure of the full `npm test` run on 2026-09-23; didn't recur in 3 later runs.
+- Some shell commands in this environment appear to run twice (a Claude Code plugin hook also leaves stray
+  files like `{}`, `{const`). Keep edit scripts idempotent and commit files by explicit path.
+- A click landing mid-redraw can be lost (seen once right after page load; not proven). Redraws were reduced;
+  if it recurs, stop rebuilding the list on every render.
