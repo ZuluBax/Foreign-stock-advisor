@@ -41,14 +41,16 @@ function pageAll(table, cols) {
 
 mkdirSync('data/d1', { recursive: true });
 
-const runs = pageAll('feed_runs', 'id, provider, country, torn_item_id, qty, price, first_seen_at, prev_last_seen_at');
+const runs = pageAll('feed_runs', 'id, provider, country, torn_item_id, qty, price, first_seen_at, prev_last_seen_at, kind');
 const prev = new Map();
 const snaps = [];
 for (const r of runs) {
   const key = `${r.provider}:${r.country}:${r.torn_item_id}`;
   const before = prev.get(key);
-  if (before && r.prev_last_seen_at && r.prev_last_seen_at > before.t) snaps.push({ ...before, t: r.prev_last_seen_at });
-  const row = { provider: r.provider, country: r.country, itemId: r.torn_item_id, qty: r.qty, price: r.price, t: r.first_seen_at };
+  // Rebuilt "last seen" sighting: its empty/stocked status is exact, but in lean mode qty and
+  // price are copied from the previous stored row, so price analysis must skip it (derived).
+  if (before && r.prev_last_seen_at && r.prev_last_seen_at > before.t) snaps.push({ ...before, t: r.prev_last_seen_at, derived: true });
+  const row = { provider: r.provider, country: r.country, itemId: r.torn_item_id, qty: r.qty, price: r.price, t: r.first_seen_at, kind: r.kind };
   snaps.push(row);
   prev.set(key, row);
 }

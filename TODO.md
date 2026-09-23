@@ -18,8 +18,9 @@
 - YATA and Prometheus disagree on empty/stocked in ~2% of close-in-time sightings.
 
 ## Decisions needed (owner)
-1. **Turn on 24/7 recording.** Needs Cloudflare Workers Paid ($5/month) and a fresh `npx wrangler login`
-   (token lacks `d1:write`). Steps in `docs/deployment.md`. Until then, `npm run collect` on the PC.
+1. **Turn on 24/7 recording on the Cloudflare FREE plan** (lean mode, ~35k D1 rows/day, hard cap 60k/day to
+   protect shaka-control-centre / live-solar-system). Needs a fresh `npx wrangler login` (token lacks
+   `d1:write`) and a go-ahead to deploy. Steps in `docs/deployment.md`. Upgrade to Paid + full mode later.
 2. **Tell/credit YATA and Prometheus** before recording at scale or showing their data to users.
 3. **Xanax payments**: confirm with Torn staff that selling script access for items is allowed.
 4. **Flight times**: confirm in-game.

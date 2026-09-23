@@ -6,6 +6,10 @@ export interface Env {
   API_KEY_PEPPER: string;
   /** Every foreign item is recorded unless this is "false" (then only drugs/flowers/plushies). */
   RECORD_ALL_ITEMS?: string;
-  /** "true" turns on the per-minute feed recorder. Needs the Workers Paid plan (see wrangler.jsonc). */
+  /** "true" turns on the per-minute feed recorder. */
   COLLECTOR_ENABLED?: string;
+  /** "lean" (default, Free-plan friendly) or "full" (every change; Workers Paid). */
+  COLLECTOR_MODE?: string;
+  /** Hard cap on D1 rows the recorder writes per UTC day. Default 60000. */
+  DAILY_WRITE_BUDGET?: string;
 }

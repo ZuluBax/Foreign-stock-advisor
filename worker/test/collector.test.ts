@@ -3,26 +3,40 @@ import { describe, expect, it } from 'vitest';
 import { collectFeeds, parseFeed } from '../src/collector/feeds';
 
 const S = 1_790_150_000; // feed timestamps are seconds
+const MIN = 60_000;
 
-function feed(update: number, xanaxQty: number, nextRestock: string | null = null, extra: object[] = []) {
+function feed(update: number, xanaxQty: number, nextRestock: string | null = null, xanaxPrice = 830000) {
   return {
     stocks: {
-      jap: { update, stocks: [{ id: 206, name: 'Xanax', quantity: xanaxQty, cost: 830000, nextRestock }, { id: 8, name: 'Axe', quantity: 5, cost: 4200 }, ...extra] },
+      jap: {
+        update,
+        stocks: [
+          { id: 206, name: 'Xanax', quantity: xanaxQty, cost: xanaxPrice, nextRestock },
+          { id: 8, name: 'Axe', quantity: 5, cost: 4200 },
+        ],
+      },
     },
   };
 }
 
-function fetcherFor(yata: unknown, prom: unknown): typeof fetch {
+function fetcherFor(yata: unknown, prom: unknown = { stocks: {} }): typeof fetch {
   return (async (url: string) =>
     new Response(JSON.stringify(String(url).includes('yata') ? yata : prom), { status: 200 })) as unknown as typeof fetch;
 }
 
-const runs = () =>
-  env.DB.prepare(`SELECT provider, qty, first_seen_at, prev_last_seen_at FROM feed_runs WHERE torn_item_id = 206 AND provider = 'yata' ORDER BY id`).all<any>();
+const rows = (item = 206, provider = 'yata') =>
+  env.DB.prepare(`SELECT qty, price, first_seen_at, prev_last_seen_at, kind FROM feed_runs WHERE torn_item_id = ? AND provider = ? ORDER BY id`)
+    .bind(item, provider)
+    .all<any>()
+    .then((r) => r.results);
+
+// Timestamps chosen so all calls fall in one 30-min snapshot slot unless stated.
+const base = Math.floor((S * 1000) / (30 * MIN)) * 30 * MIN + 60_000;
+const at = (m: number) => base + m * MIN;
+const sec = (m: number) => Math.floor(at(m) / 1000);
 
 describe('parseFeed', () => {
   it('drops bad rows and future timestamps instead of inventing data', () => {
-    const now = S * 1000;
     const out = parseFeed(
       {
         stocks: {
@@ -31,7 +45,7 @@ describe('parseFeed', () => {
           'bad key': { update: S, stocks: [] },
         },
       },
-      now,
+      S * 1000,
     );
     expect(out).toHaveLength(1);
     expect(out[0]!.items).toHaveLength(1);
@@ -42,44 +56,87 @@ describe('parseFeed', () => {
   });
 });
 
-describe('collectFeeds', () => {
-  const now = (S + 600) * 1000;
+describe('collectFeeds — lean mode (default)', () => {
+  it('writes only empty<->stocked changes, and pins when the empty shelf was last seen', async () => {
+    await collectFeeds(env, at(0), fetcherFor(feed(sec(0), 0)));
+    await collectFeeds(env, at(1), fetcherFor(feed(sec(1), 0))); // still empty
+    await collectFeeds(env, at(2), fetcherFor(feed(sec(1), 0))); // no new report
+    await collectFeeds(env, at(3), fetcherFor(feed(sec(3), 250))); // restock
+    await collectFeeds(env, at(4), fetcherFor(feed(sec(4), 180, null, 831000))); // sales + price move: not written in lean
 
-  it('records only changes and pins the last sighting of the old value', async () => {
-    const prom = feed(S, 0, '2026-09-23T10:00:00.000Z');
-    await collectFeeds(env, now, fetcherFor(feed(S, 0), prom));
-    await collectFeeds(env, now, fetcherFor(feed(S + 60, 0), prom)); // same value, new report
-    await collectFeeds(env, now, fetcherFor(feed(S + 60, 0), prom)); // no new report at all
-    await collectFeeds(env, now, fetcherFor(feed(S + 120, 250), prom)); // restock
-
-    const r = (await runs()).results;
+    const r = await rows();
     expect(r).toHaveLength(2);
-    expect(r[0]).toMatchObject({ qty: 0, first_seen_at: S * 1000, prev_last_seen_at: null });
-    // The empty shelf was last seen at S+60, which is exactly what restock timing needs.
-    expect(r[1]).toMatchObject({ qty: 250, first_seen_at: (S + 120) * 1000, prev_last_seen_at: (S + 60) * 1000 });
-
-    // Every item is recorded by default, not just drugs/flowers/plushies.
-    const axe = await env.DB.prepare(`SELECT COUNT(*) AS n FROM feed_runs WHERE torn_item_id = 8 AND provider = 'yata'`).first<{ n: number }>();
-    expect(axe!.n).toBe(1);
-
-    // Prometheus repeated the same prediction 4 times; it's stored once.
-    const pubs = await env.DB.prepare(`SELECT COUNT(*) AS n FROM published_predictions WHERE source = 'prometheus'`).first<{ n: number }>();
-    expect(pubs!.n).toBe(1);
+    expect(r[0]).toMatchObject({ qty: 0, kind: 'change', prev_last_seen_at: null });
+    expect(r[1]).toMatchObject({ qty: 250, kind: 'change', first_seen_at: sec(3) * 1000, prev_last_seen_at: sec(1) * 1000 });
   });
 
+  it('takes a full snapshot of every shelf each 30-minute slot', async () => {
+    await collectFeeds(env, at(0), fetcherFor(feed(sec(0), 100)));
+    await collectFeeds(env, at(31), fetcherFor(feed(sec(31), 90, null, 835000)));
+    const r = await rows();
+    expect(r.map((x: any) => x.kind)).toEqual(['change', 'snapshot']);
+    expect(r[1]).toMatchObject({ qty: 90, price: 835000 });
+    expect(await rows(8)).toHaveLength(2); // Axe too: every item is recorded
+  });
+
+  it('records Prometheus predictions (once each) but not its stock', async () => {
+    const prom = feed(sec(0), 0, '2026-09-23T10:00:00.000Z');
+    await collectFeeds(env, at(0), fetcherFor(feed(sec(0), 0), prom));
+    await collectFeeds(env, at(1), fetcherFor(feed(sec(1), 0), feed(sec(1), 0, '2026-09-23T10:00:00.000Z')));
+    const pubs = await env.DB.prepare(`SELECT COUNT(*) AS n FROM published_predictions`).first<{ n: number }>();
+    expect(pubs!.n).toBe(1);
+    expect(await rows(206, 'prometheus')).toHaveLength(0);
+  });
+
+  it('stops writing history at the shared daily budget, but keeps state moving', async () => {
+    const tight = { ...env, DAILY_WRITE_BUDGET: '10' } as any;
+    await collectFeeds(tight, at(0), fetcherFor(feed(sec(0), 0), feed(sec(0), 0, '2026-09-23T10:00:00.000Z')));
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM feed_runs').first<{ n: number }>();
+    const p = await env.DB.prepare('SELECT COUNT(*) AS n FROM published_predictions').first<{ n: number }>();
+    // Run 1 fits exactly: yata (2 rows + state) x2 = 6, prometheus (1 row + state) x2 = 4 -> 10.
+    expect(n!.n).toBe(2);
+    await collectFeeds(tight, at(1), fetcherFor(feed(sec(1), 50), feed(sec(1), 0, '2026-09-23T11:00:00.000Z')));
+    const n2 = await env.DB.prepare('SELECT COUNT(*) AS n FROM feed_runs').first<{ n: number }>();
+    const p2 = await env.DB.prepare('SELECT COUNT(*) AS n FROM published_predictions').first<{ n: number }>();
+    expect(n2!.n).toBe(2); // restock NOT written: over budget
+    expect(p2!.n).toBe(p!.n);
+    const st = await env.DB.prepare(`SELECT state_json FROM collector_state WHERE provider = 'yata'`).first<{ state_json: string }>();
+    const state = JSON.parse(st!.state_json);
+    expect(state.capped).toBe(true);
+    expect(state.shelves['jap:206'][0]).toBe(50); // state still tracks reality
+  });
+});
+
+describe('collectFeeds — full mode', () => {
+  it('writes every qty/price change from both feeds', async () => {
+    const full = { ...env, COLLECTOR_MODE: 'full' } as any;
+    await collectFeeds(full, at(0), fetcherFor(feed(sec(0), 100), feed(sec(0), 100)));
+    await collectFeeds(full, at(1), fetcherFor(feed(sec(1), 90), feed(sec(1), 90)));
+    await collectFeeds(full, at(2), fetcherFor(feed(sec(2), 90, null, 831000), feed(sec(2), 90)));
+    expect(await rows()).toHaveLength(3);
+    expect(await rows(206, 'prometheus')).toHaveLength(2);
+  });
+});
+
+describe('collectFeeds — resilience', () => {
   it('can be limited to drugs/flowers/plushies', async () => {
-    await collectFeeds({ ...env, RECORD_ALL_ITEMS: 'false' } as any, now, fetcherFor(feed(S, 0), feed(S, 0)));
-    const axe = await env.DB.prepare('SELECT COUNT(*) AS n FROM feed_runs WHERE torn_item_id = 8').first<{ n: number }>();
-    const xan = await env.DB.prepare('SELECT COUNT(*) AS n FROM feed_runs WHERE torn_item_id = 206').first<{ n: number }>();
-    expect(axe!.n).toBe(0);
-    expect(xan!.n).toBe(2);
+    await collectFeeds({ ...env, RECORD_ALL_ITEMS: 'false' } as any, at(0), fetcherFor(feed(sec(0), 0)));
+    expect(await rows(8)).toHaveLength(0);
+    expect(await rows(206)).toHaveLength(1);
   });
 
   it('keeps going when one feed is down', async () => {
     const fetcher = (async (url: string) =>
-      String(url).includes('yata') ? new Response('oops', { status: 503 }) : new Response(JSON.stringify(feed(S + 300, 7)))) as unknown as typeof fetch;
-    const summary = await collectFeeds(env, now, fetcher);
+      String(url).includes('yata') ? new Response('oops', { status: 503 }) : new Response(JSON.stringify(feed(sec(0), 7)))) as unknown as typeof fetch;
+    const summary = await collectFeeds(env, at(0), fetcher);
     expect(summary.yata!.error).toMatch(/503/);
     expect(summary.prometheus!.error).toBeUndefined();
+  });
+
+  it('recovers from corrupt saved state instead of failing every minute', async () => {
+    await env.DB.prepare(`INSERT INTO collector_state (provider, state_json, updated_at) VALUES ('yata', '{not json', 0)`).run();
+    const s = await collectFeeds(env, at(0), fetcherFor(feed(sec(0), 3)));
+    expect(s.yata!.error).toBeUndefined();
+    expect(await rows()).toHaveLength(1);
   });
 });

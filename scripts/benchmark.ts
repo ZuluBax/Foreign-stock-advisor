@@ -63,7 +63,7 @@ for (const r of snaps) {
   if (onlyItem && r.itemId !== onlyItem) continue;
   if (truth !== 'merged' && r.provider !== truth) continue;
   const k = `${r.country}:${r.itemId}`;
-  series.set(k, [...(series.get(k) ?? []), { t: r.t, qty: r.qty, price: r.price, provider: r.provider }]);
+  series.set(k, [...(series.get(k) ?? []), { t: r.t, qty: r.qty, price: r.derived ? undefined : r.price, provider: r.provider }]);
 }
 const published = new Map<string, PublishedPrediction[]>();
 for (const p of pubs) {
