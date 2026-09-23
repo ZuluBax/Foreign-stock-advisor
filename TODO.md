@@ -35,10 +35,9 @@
 1. ~~Turn on 24/7 recording~~ **LIVE since 2026-09-23 11:16 UTC** on the Cloudflare Free plan:
    Worker `tfsfa-api` (https://tfsfa-api.old-account.workers.dev), D1 `tfsfa` (96a85e00-…), lean mode,
    cap 60k rows/day. Steady state measured ~7 rows/min + 30-min snapshots ≈ 35k/day.
-   Watch: cron CPU was 13 ms on one run vs the Free plan's 10 ms guideline — if `wrangler tail`
-   shows `exceededCpu`, trim work per run or move to Workers Paid.
+   Cron CPU 4–6 ms per run since v0.4.0 (Free guideline 10 ms). Missed runs now raise a health alert.
    Check in ~1–2 weeks: `node scripts/export-d1.mjs && npm run benchmark -- --data data/d1`.
-2. **YATA / Prometheus permission — messages SENT 2026-09-23, awaiting replies.**
+2. ~~YATA / Prometheus permission~~ **both APPROVED 2026-09-23.**
    - YATA: Kivou [2000607] — **APPROVED 2026-09-23** ("No problem, enjoy :)"). Keep the YATA credit in the panel.
    - Prometheus: owner -R3x- [483525], built by EddyCro [2310495] — **APPROVED 2026-09-23**: fine with the
      current polling rate; asked to be credited (credit added to the panel footer).
@@ -50,9 +49,12 @@
 
 ## Next
 - Collect ≥ 1–2 weeks, then read the benchmark and pick/weight models per item.
-- Ensemble + depletion model; store predictions & scores in D1 for the admin page.
+- Ensemble weighted by measured accuracy per shelf; depletion model ("still in stock when I land?").
 - ~1 day in: pull real Xanax cycle counts per country and give dated estimates for LOW/MEDIUM/HIGH confidence.
-- Share the script (Free plan) with ~5 testers for feedback once YATA/Prometheus reply.
+- Share the script (Free plan) with ~5 testers for feedback (feed owners have approved).
+- Optional: Discord webhook for alerts (see docs/deployment.md → Alerts).
+- Before GreasyFork: licence holder name in LICENSE (currently "Torn player [3954550]"), privacy note,
+  TornPDA support, @homepageURL/@supportURL.
 
 ## Known small issues
 - API-key box is `type=password`; password managers may pop up over it.
