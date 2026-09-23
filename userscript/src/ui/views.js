@@ -153,8 +153,9 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
   const profitRows = marketPrice === null ? [] : [
     ['Torn market value', fmtMoney(marketPrice)],
     ['Profit per item', each === null ? '–' : signedMoney(each)],
-    [`After ${SALE_FEE * 100}% sale fee`, each === null ? '–' : signedMoney(profitAfterFee(marketPrice, buyAt, SALE_FEE))],
-    [`Selling anonymously (${ANON_SALE_FEE * 100}% fee)`, each === null ? '–' : signedMoney(profitAfterFee(marketPrice, buyAt, ANON_SALE_FEE))],
+    // The fee comes off the sale price; showing its size makes it clear the fee is taken, not added.
+    [`After ${SALE_FEE * 100}% fee`, each === null ? '–' : `${signedMoney(profitAfterFee(marketPrice, buyAt, SALE_FEE))} (fee −${fmtMoney(Math.round(marketPrice * SALE_FEE))})`],
+    [`Anonymous, ${ANON_SALE_FEE * 100}% fee`, each === null ? '–' : `${signedMoney(profitAfterFee(marketPrice, buyAt, ANON_SALE_FEE))} (fee −${fmtMoney(Math.round(marketPrice * ANON_SALE_FEE))})`],
     ['Profit per trip', trip ? `${signedMoney(trip.total)} (${trip.units} items)` : 'Enter how many you carry'],
   ];
 
