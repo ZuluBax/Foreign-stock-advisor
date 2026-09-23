@@ -48,7 +48,8 @@ await build({
   minify: false,
   legalComments: 'none',
   banner: { js: banner },
-  define: { __API_BASE__: JSON.stringify(apiBase) },
+  // __VERSION__ comes from package.json, the same source as @version above, so they always match.
+  define: { __API_BASE__: JSON.stringify(apiBase), __VERSION__: JSON.stringify(pkg.version) },
   outfile,
 });
 console.log(`Built ${outfile} -> ${apiBase}`);

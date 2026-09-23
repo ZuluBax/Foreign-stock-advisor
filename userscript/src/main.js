@@ -10,7 +10,7 @@ import { flightMinutesFor, getDestination, DESTINATIONS } from './config/destina
 import { parseAbroadShop, parseFlight } from './torn/pages.js';
 import { createTripLog } from './services/tripLog.js';
 
-/* global __API_BASE__ */
+/* global __API_BASE__, __VERSION__ */
 
 function start() {
   if (window.top !== window.self) return; // don't mount inside Torn's iframes
@@ -19,7 +19,7 @@ function start() {
   const api = createApiClient({ baseUrl: __API_BASE__, transport: gmTransport(), getToken: prefs.getToken });
   const stock = createStockService({ api });
   const trips = createTripLog(gmStorage());
-  const panel = mountPanel({ prefs, stock, api, trips });
+  const panel = mountPanel({ prefs, stock, api, trips, version: __VERSION__ });
   watchTravelPage({ prefs, trips, panel });
 
   /* global GM_notification */

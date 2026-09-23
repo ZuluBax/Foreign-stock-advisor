@@ -30,7 +30,7 @@ const DEFAULT_ITEM_ID = 206; // Xanax
  * @param {ReturnType<import('../services/stockService.js').createStockService>} deps.stock
  * @param {ReturnType<import('../services/apiClient.js').createApiClient>|null} deps.api
  */
-export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.now(), host = document.body, autoRefresh = true }) {
+export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.now(), host = document.body, autoRefresh = true, version = null }) {
   const container = h('div', { id: 'tfsfa-root' });
   const shadow = container.attachShadow({ mode: 'closed' });
   shadow.append(h('style', {}, PANEL_CSS));
@@ -515,7 +515,9 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       (state.watches ?? []).length ? h('div', { class: 'small' }, `★ Watching ${state.watches.length} item${state.watches.length === 1 ? '' : 's'} — alerts on while a Torn tab is open.`) : null,
       accuracyLine(siteAccuracy),
       // Both feed owners approved our use (2026-09-23); Prometheus asked to be credited.
-      h('div', { class: 'small credit' }, 'Stock data: YATA (yata.yt) and Prometheus (prombot.co.uk). Predictions are estimates, never guarantees.'),
+      h('div', { class: 'small credit' }, 'Stock data: YATA (yata.yt) and Prometheus (prombot.co.uk). Predictions are estimates, never guarantees.',
+        // Which version is installed: the first thing to ask when someone reports a problem.
+        version ? h('span', { class: 'version' }, ` · v${version}`) : null),
       // Trips, account and admin live behind the ⚙ button (settings view) to keep this view short.
     ].filter(Boolean));
     const newList = body.querySelector('.list');

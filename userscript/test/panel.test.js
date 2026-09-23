@@ -709,6 +709,12 @@ describe('panel', () => {
     expect(text()).not.toContain('🔴 LATE');
   });
 
+  it('shows the installed version next to the credits', async () => {
+    mount(fakeStock(), { version: '0.11.1' });
+    await flush();
+    expect(lastShadow.querySelector('.credit').textContent).toContain('Predictions are estimates, never guarantees. · v0.11.1');
+  });
+
   it('never renders null / undefined / NaN', async () => {
     mount(fakeStock({ detail: xanaxDetail({ price: null, prediction: null, current: null, stats: null }) }));
     await flush();
