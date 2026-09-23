@@ -18,6 +18,7 @@ const TOS_ROWS = [
 ];
 
 const REFRESH_MS = 60_000;
+const LIST_MIN_HEIGHT = 80; // matches .list min-height in styles.js
 const DEFAULT_ITEM_ID = 206; // Xanax
 
 /**
@@ -48,6 +49,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
   let accountOpen = false;
   let country = null;
   let listShownFor = null; // destination whose list is currently on screen (for scroll keeping)
+  let listSizeWatch = null; // ResizeObserver on the current item list (rebuilt every render)
   let loadingCountry = false;
   let detail = null;
   let error = null;
@@ -383,7 +385,25 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       // Trips, account and admin live behind the ⚙ button (settings view) to keep this view short.
     ].filter(Boolean));
     const newList = body.querySelector('.list');
-    if (newList && keepScroll) newList.scrollTop = keepScroll;
+    if (newList) {
+      watchListSize(newList);
+      if (keepScroll) newList.scrollTop = keepScroll;
+    }
+  }
+
+  // The list is rebuilt on every render, so re-apply the player's chosen height to each new one and
+  // save it when they drag the corner. The browser only sets an inline height when the player
+  // resizes (or we restored one), so an untouched list never gets a height saved for it.
+  function watchListSize(list) {
+    listSizeWatch?.disconnect();
+    const saved = state.panel.listHeight;
+    if (Number.isFinite(saved)) list.style.height = `${Math.max(LIST_MIN_HEIGHT, saved)}px`;
+    listSizeWatch = new ResizeObserver(() => {
+      if (!list.isConnected || !list.style.height) return;
+      const hgt = Math.round(list.offsetHeight);
+      if (hgt > 0 && hgt !== state.panel.listHeight) state = prefs.update({ panel: { listHeight: hgt } });
+    });
+    listSizeWatch.observe(list);
   }
 
   async function loadDetail() {
@@ -474,6 +494,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     reloadTrips: () => render(),
     destroy: () => {
       clearInterval(timer);
+      listSizeWatch?.disconnect();
       container.remove();
     },
   };

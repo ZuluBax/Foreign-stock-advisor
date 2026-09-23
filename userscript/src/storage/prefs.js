@@ -20,7 +20,8 @@ export const DEFAULT_PREFS = Object.freeze({
   /** List order: 'name' or 'profit'. */
   sort: 'name',
   // height: null = fit the content (up to the screen); a number once the player drags it taller/shorter.
-  panel: { x: null, y: null, width: 340, height: null, minimised: false, closed: false },
+  // listHeight: null = the default item-list height; a number once the player drags the list corner.
+  panel: { x: null, y: null, width: 340, height: null, listHeight: null, minimised: false, closed: false },
 });
 
 export function gmStorage() {

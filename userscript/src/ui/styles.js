@@ -83,7 +83,8 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 }
 .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .chip:focus-visible, .item-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.list { max-height: 210px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+/* The player can drag the list's bottom-right corner to make it taller or shorter (saved in prefs). */
+.list { height: 210px; min-height: 80px; resize: vertical; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
 .item-row {
   all: unset; box-sizing: border-box; cursor: pointer; width: 100%;
   display: grid; grid-template-columns: 1fr auto auto; gap: 8px; padding: 4px 8px;

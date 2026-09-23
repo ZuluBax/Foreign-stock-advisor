@@ -557,6 +557,19 @@ describe('panel', () => {
     expect(panelEl().style.height).toBe('500px');
   });
 
+  it('restores the item list height the player chose, on every redraw', async () => {
+    mount(fakeStock());
+    await flush();
+    expect(lastShadow.querySelector('.list').style.height).toBe(''); // untouched: CSS default
+    document.body.innerHTML = '';
+    prefs.update({ panel: { listHeight: 400 } });
+    mount(fakeStock());
+    await flush();
+    expect(lastShadow.querySelector('.list').style.height).toBe('400px');
+    lastShadow.querySelector('.chip').click(); // any redraw rebuilds the list
+    expect(lastShadow.querySelector('.list').style.height).toBe('400px');
+  });
+
   it('never renders null / undefined / NaN', async () => {
     mount(fakeStock({ detail: xanaxDetail({ price: null, prediction: null, current: null, stats: null }) }));
     await flush();
