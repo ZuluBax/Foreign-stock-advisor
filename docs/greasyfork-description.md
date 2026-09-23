@@ -50,7 +50,7 @@ Every Xanax adds another 15 days — e.g. **24 Xanax = 360 days**.
 | **Data sharing** | Nobody. Your data is not sold or shared. |
 | **Trips and settings** | Stay in your browser. |
 
-The script only talks to its own server (`tfsfa-api.old-account.workers.dev`), never to anyone else.
+The script only talks to its own server, never to anyone else.
 
 ## Honest about predictions
 
