@@ -32,7 +32,8 @@ describe('public endpoints', () => {
     const data = await res.json<any>();
     expect(data.destinations).toHaveLength(11);
     expect(data.destinations.find((d: any) => d.id === 'jap').flightMinutes).toBe(225);
-    expect(data.items[0]).toMatchObject({ id: 'xanax', tornItemId: 206, supportedCountries: ['jap'] });
+    expect(data.items[0]).toMatchObject({ id: 'xanax', tornItemId: 206 });
+    expect([...data.items[0].supportedCountries].sort()).toEqual(['can', 'jap', 'sou', 'uni']);
   });
 
   it('unknown route is 404 JSON', async () => {

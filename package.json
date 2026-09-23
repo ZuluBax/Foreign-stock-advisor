@@ -6,7 +6,9 @@
   "workspaces": ["worker"],
   "scripts": {
     "build": "node scripts/build-userscript.mjs",
-    "test": "vitest run --root userscript && npm run test --workspace worker",
+    "test": "vitest run --root userscript && vitest run --root prediction-engine && npm run test --workspace worker",
+    "benchmark": "node scripts/benchmark.ts",
+    "collect": "node scripts/collect.mjs",
     "test:userscript": "vitest run --root userscript",
     "dev:worker": "npm run dev --workspace worker"
   },

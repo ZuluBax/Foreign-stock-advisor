@@ -10,7 +10,7 @@ export const ITEMS = Object.freeze([
     tornItemId: 206,
     category: 'drug',
     icon: '💊',
-    supportedCountries: ['jap'],
+    supportedCountries: ['can', 'uni', 'jap', 'sou'], // seen in the YATA feed, 2026-09-23
     predictionEnabled: true,
     active: true,
   },

@@ -4,9 +4,14 @@
   "main": "src/index.ts",
   "compatibility_date": "2025-09-01",
   "observability": { "enabled": true },
+  // Records YATA + Prometheus feeds once a minute (see src/collector/feeds.ts).
+  "triggers": { "crons": ["* * * * *"] },
   "vars": {
     "TORN_API_BASE": "https://api.torn.com/v2",
-    "SESSION_TTL_DAYS": "30"
+    "SESSION_TTL_DAYS": "30",
+    // ~190k D1 rows written/day when on. Only enable on the Workers Paid plan: since
+    // 2026-09-01 the Free plan blocks ALL D1 queries account-wide once 100k/day is passed.
+    "COLLECTOR_ENABLED": "false"
   },
   // Secrets (set with `wrangler secret put`, or .dev.vars locally — never committed):
   //   API_KEY_PEPPER  – random 32+ byte string used to HMAC Torn API keys

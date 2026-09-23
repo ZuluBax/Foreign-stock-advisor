@@ -2,6 +2,7 @@ import type { Env } from './env';
 import { HttpError, errorResponse, json, readJsonObject } from './lib/http';
 import { authenticate, exchangeApiKey } from './auth/sessions';
 import { getConfig } from './routes/config';
+import { collectFeeds } from './collector/feeds';
 
 type Handler = (req: Request, env: Env, ctx: ExecutionContext) => Promise<Response>;
 
@@ -39,5 +40,18 @@ export default {
       console.error('unhandled', { path: url.pathname, err: err instanceof Error ? err.stack : String(err) });
       return errorResponse(new HttpError(500, 'internal', 'Something went wrong.'));
     }
+  },
+
+  // Every minute: record the public foreign-stock feeds for the prediction engine.
+  // Off unless COLLECTOR_ENABLED=true: measured at ~190k D1 rows written/day, which on the
+  // Workers Free plan would hit the account-wide daily limit and break every D1 app on the account.
+  async scheduled(_event, env, ctx): Promise<void> {
+    if (env.COLLECTOR_ENABLED !== 'true') return;
+    ctx.waitUntil(
+      collectFeeds(env).then((s) => {
+        const failed = Object.entries(s).filter(([, v]) => v.error);
+        if (failed.length) console.warn('feed collection errors', Object.fromEntries(failed));
+      }),
+    );
   },
 } satisfies ExportedHandler<Env>;

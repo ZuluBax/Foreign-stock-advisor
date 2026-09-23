@@ -14,7 +14,10 @@ Full product spec: `docs/spec.md` (the original brief). Where things stand: `TOD
 | `userscript/test` | Vitest tests (config, time, provider, prefs, API client, panel DOM) |
 | `worker/src` | Cloudflare Worker: `/api/health`, `/api/config`, `/api/auth/validate`, `/api/user` |
 | `worker/test` | Worker tests against a real local D1 (vitest-pool-workers) |
+| `prediction-engine/src` | Restock detection, prediction models, walk-forward backtest (see `docs/prediction-model.md`) |
 | `database/migrations` | D1 schema (source of truth) + seed config |
+| `scripts/collect.mjs` | Records YATA + Prometheus feeds to `data/` once a minute |
+| `scripts/benchmark.ts` | Scores our models vs simple timers vs Prometheus on recorded history |
 | `scripts/build-userscript.mjs` | Bundles the userscript into one readable `.user.js` for GreasyFork |
 | `scripts/dev-harness.mjs` | Fake Torn page + Torn API stub for local end-to-end testing |
 

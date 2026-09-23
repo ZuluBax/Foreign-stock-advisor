@@ -4,3 +4,6 @@ dist/
 .dev.vars
 *.log
 .claude-flow/
+.claude-flow/
+data/
+data/
