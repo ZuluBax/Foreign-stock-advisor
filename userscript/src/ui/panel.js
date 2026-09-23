@@ -36,7 +36,14 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
   let state = prefs.load();
   // Older versions stored the item as a slug ("xanax"); items are Torn ids now.
   if (!Number.isInteger(state.itemId)) state = prefs.update({ itemId: DEFAULT_ITEM_ID });
-  let auth = { status: prefs.getToken() ? 'checking' : 'signed_out', user: null, error: null };
+  // Signed in before? Show it straight away from the saved user; the server re-checks in the
+  // background (restoreSession) and only a real 401 signs the player out.
+  const savedUser = prefs.getToken() ? prefs.getUser() : null;
+  let auth = !prefs.getToken()
+    ? { status: 'signed_out', user: null, error: null }
+    : savedUser
+      ? { status: 'signed_in', user: savedUser, error: null }
+      : { status: 'restoring', user: null, error: null };
   let accountOpen = false;
   let country = null;
   let listShownFor = null; // destination whose list is currently on screen (for scroll keeping)
@@ -153,6 +160,11 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
     }
     const input = h('input', { type: 'password', autocomplete: 'off', placeholder: 'Torn API key (Public Only)', 'aria-label': 'Torn API key' });
     const btn = h('button', { class: 'btn', onclick: () => signIn(input.value) }, auth.status === 'checking' ? '…' : 'Sign in');
+    // Never show an empty sign-in box to someone who is signed in and just being re-checked.
+    if (auth.status === 'restoring') {
+      wrap.append(h('div', { class: 'small' }, auth.error ? `Checking your sign-in… (${auth.error} — retrying)` : 'Checking your sign-in…'));
+      return wrap;
+    }
     wrap.append(h('div', { class: 'row' }, input, btn));
     if (auth.error) wrap.append(h('div', { class: 'small error', role: 'alert' }, auth.error));
     wrap.append(h('table', { class: 'tos' }, TOS_ROWS.map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', {}, v)))));
@@ -170,6 +182,7 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
     try {
       const res = await api.validateKey(trimmed);
       prefs.setToken(res.token);
+      prefs.setUser(res.user);
       auth = { status: 'signed_in', user: res.user, error: null };
     } catch (err) {
       auth = { status: 'signed_out', user: null, error: err.message };
@@ -231,6 +244,7 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
     render();
     try {
       const res = await api.setTesterPlan(plan);
+      prefs.setUser(res.user);
       auth = { status: 'signed_in', user: res.user, error: null };
     } catch (err) {
       auth = { ...auth, error: `Couldn't switch plan: ${err.message}` };
@@ -317,14 +331,26 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
     await loadDetail();
   }
 
+  const RESTORE_RETRY_MS = 30_000;
+  const RESTORE_MAX_TRIES = 5;
+  let restoreTries = 0;
   async function restoreSession() {
-    if (!api || auth.status !== 'checking') return;
+    if (!api || !prefs.getToken()) return;
+    restoreTries++;
     try {
       const res = await api.me();
+      prefs.setUser(res.user);
       auth = { status: 'signed_in', user: res.user, error: null };
     } catch (err) {
-      if (err.status === 401) prefs.clearToken();
-      auth = { status: 'signed_out', user: null, error: err.status === 401 ? null : err.message };
+      if (err.status === 401) {
+        // The server says this session is gone (expired or revoked): now they really are signed out.
+        prefs.clearToken();
+        auth = { status: 'signed_out', user: null, error: 'Your sign-in expired — please sign in again.' };
+      } else {
+        // Network hiccup or timeout: that is NOT "signed out". Keep what we know and try again.
+        if (auth.status === 'restoring') auth = { ...auth, error: err.message };
+        if (restoreTries < RESTORE_MAX_TRIES) setTimeout(restoreSession, RESTORE_RETRY_MS);
+      }
     }
     render();
   }

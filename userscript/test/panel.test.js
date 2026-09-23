@@ -357,6 +357,126 @@ describe('panel', () => {
     expect(text()).not.toContain('No data for this country yet');
   });
 
+  describe('staying signed in across pages', () => {
+    const me = { tornUserId: 3954550, subscriptionStatus: 'free', isTester: false, isAdmin: false };
+    const keyInput = () => lastShadow.querySelector('input[type=password]');
+
+    it('after signing in, a new page shows "Signed in" straight away (the bug report)', async () => {
+      const api = { validateKey: vi.fn(async () => ({ token: 'sess', user: me })), me: vi.fn(() => new Promise(() => {})) };
+      mount(fakeStock(), { api });
+      await flush();
+      keyInput().value = 'ABCDEFGH12345678';
+      button('Sign in').click();
+      await flush();
+      // "Go to another page": a brand-new panel with the same storage; the server check never answers.
+      document.body.innerHTML = '';
+      mount(fakeStock(), { api });
+      await flush();
+      expect(text()).toContain('Signed in as 3954550');
+      expect(keyInput()).toBeNull();
+      expect(api.me).toHaveBeenCalled(); // still re-checked in the background
+    });
+
+    it('stays signed in when the background check fails for a non-auth reason', async () => {
+      prefs.setToken('tok');
+      prefs.setUser(me);
+      const api = { validateKey: vi.fn(), me: vi.fn(async () => { throw Object.assign(new Error('Request timed out'), { status: 0 }); }) };
+      mount(fakeStock(), { api });
+      await flush();
+      expect(text()).toContain('Signed in as 3954550');
+      expect(prefs.getToken()).toBe('tok');
+    });
+
+    it('signs out only when the server says the session is gone (401)', async () => {
+      prefs.setToken('tok');
+      prefs.setUser(me);
+      const api = { validateKey: vi.fn(), me: vi.fn(async () => { throw Object.assign(new Error('Session expired'), { status: 401 }); }) };
+      mount(fakeStock(), { api });
+      await flush();
+      expect(text()).toContain('sign-in expired');
+      expect(keyInput()).not.toBeNull();
+      expect(prefs.getToken()).toBeNull();
+      expect(prefs.getUser()).toBeNull();
+    });
+
+    it('shows "Checking your sign-in…" (not the key box) for older installs without a saved user', async () => {
+      prefs.setToken('tok');
+      let answer;
+      const api = { validateKey: vi.fn(), me: vi.fn(() => new Promise((r) => { answer = r; })) };
+      mount(fakeStock(), { api });
+      await flush();
+      const account = [...lastShadow.querySelectorAll('details')].find((d) => d.textContent.includes('Account'));
+      account.open = true;
+      account.dispatchEvent(new Event('toggle'));
+      expect(text()).toContain('Checking your sign-in');
+      expect(keyInput()).toBeNull();
+      answer({ user: me });
+      await flush();
+      expect(text()).toContain('Signed in as 3954550');
+      expect(prefs.getUser()).toMatchObject({ tornUserId: 3954550 });
+    });
+  });
+
+  describe('staying signed in across pages', () => {
+    const me = { tornUserId: 3954550, subscriptionStatus: 'free', isTester: false, isAdmin: false };
+    const keyInput = () => lastShadow.querySelector('input[type=password]');
+
+    it('after signing in, a new page shows "Signed in" straight away (the bug report)', async () => {
+      const api = { validateKey: vi.fn(async () => ({ token: 'sess', user: me })), me: vi.fn(() => new Promise(() => {})) };
+      mount(fakeStock(), { api });
+      await flush();
+      keyInput().value = 'ABCDEFGH12345678';
+      button('Sign in').click();
+      await flush();
+      // "Go to another page": a brand-new panel with the same storage; the server check never answers.
+      document.body.innerHTML = '';
+      mount(fakeStock(), { api });
+      await flush();
+      expect(text()).toContain('Signed in as 3954550');
+      expect(keyInput()).toBeNull();
+      expect(api.me).toHaveBeenCalled(); // still re-checked in the background
+    });
+
+    it('stays signed in when the background check fails for a non-auth reason', async () => {
+      prefs.setToken('tok');
+      prefs.setUser(me);
+      const api = { validateKey: vi.fn(), me: vi.fn(async () => { throw Object.assign(new Error('Request timed out'), { status: 0 }); }) };
+      mount(fakeStock(), { api });
+      await flush();
+      expect(text()).toContain('Signed in as 3954550');
+      expect(prefs.getToken()).toBe('tok');
+    });
+
+    it('signs out only when the server says the session is gone (401)', async () => {
+      prefs.setToken('tok');
+      prefs.setUser(me);
+      const api = { validateKey: vi.fn(), me: vi.fn(async () => { throw Object.assign(new Error('Session expired'), { status: 401 }); }) };
+      mount(fakeStock(), { api });
+      await flush();
+      expect(text()).toContain('sign-in expired');
+      expect(keyInput()).not.toBeNull();
+      expect(prefs.getToken()).toBeNull();
+      expect(prefs.getUser()).toBeNull();
+    });
+
+    it('shows "Checking your sign-in…" (not the key box) for older installs without a saved user', async () => {
+      prefs.setToken('tok');
+      let answer;
+      const api = { validateKey: vi.fn(), me: vi.fn(() => new Promise((r) => { answer = r; })) };
+      mount(fakeStock(), { api });
+      await flush();
+      const account = [...lastShadow.querySelectorAll('details')].find((d) => d.textContent.includes('Account'));
+      account.open = true;
+      account.dispatchEvent(new Event('toggle'));
+      expect(text()).toContain('Checking your sign-in');
+      expect(keyInput()).toBeNull();
+      answer({ user: me });
+      await flush();
+      expect(text()).toContain('Signed in as 3954550');
+      expect(prefs.getUser()).toMatchObject({ tornUserId: 3954550 });
+    });
+  });
+
   it('never renders null / undefined / NaN', async () => {
     mount(fakeStock({ detail: xanaxDetail({ price: null, prediction: null, current: null, stats: null }) }));
     await flush();

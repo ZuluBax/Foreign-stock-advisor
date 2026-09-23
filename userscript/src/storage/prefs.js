@@ -4,6 +4,9 @@
 
 const PREFS_KEY = 'tfsfa.prefs.v1';
 const TOKEN_KEY = 'tfsfa.sessionToken.v1';
+// Last known signed-in user, so the panel can show "Signed in as …" instantly on every page
+// while the server re-checks the session in the background.
+const USER_KEY = 'tfsfa.user.v1';
 
 export const DEFAULT_PREFS = Object.freeze({
   destinationId: 'jap',
@@ -47,6 +50,14 @@ export function createPrefsStore(storage) {
     },
     getToken: () => storage.get(TOKEN_KEY, null),
     setToken: (t) => storage.set(TOKEN_KEY, t),
-    clearToken: () => storage.del(TOKEN_KEY),
+    clearToken: () => {
+      storage.del(TOKEN_KEY);
+      storage.del(USER_KEY);
+    },
+    getUser: () => {
+      const u = storage.get(USER_KEY, null);
+      return u && typeof u === 'object' && Number.isInteger(u.tornUserId) ? u : null;
+    },
+    setUser: (u) => storage.set(USER_KEY, u),
   };
 }
