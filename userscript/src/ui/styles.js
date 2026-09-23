@@ -93,6 +93,8 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .item-row:last-child { border-bottom: 0; }
 .item-row:hover { background: var(--bg-2); }
 .item-row.selected { background: rgba(91,157,255,.18); }
+/* 💰 the most profitable item in stock right now: a green edge that still shows when selected. */
+.item-row.best-now { box-shadow: inset 3px 0 0 var(--ok); }
 .item-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item-row .qty { text-align: right; min-width: 64px; }
 .item-row.empty .qty { color: var(--bad); font-size: 11px; }

@@ -495,6 +495,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
         onSelect: selectItem,
         onFilter: (f) => { state = prefs.update({ filter: f }); render(); },
         now: t,
+        capacity: state.capacity ?? null,
       }),
       // The list row already has stock + price, so show those instantly; the server fills in the rest.
       selectedRow

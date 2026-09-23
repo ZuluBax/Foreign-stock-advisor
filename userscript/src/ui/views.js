@@ -20,11 +20,31 @@ export const FILTERS = [
   ['out', 'Sold out'],
 ];
 
+/**
+ * The most profitable item you can buy here right now: in stock, with a positive profit. Uses profit
+ * per trip when the carry limit is known (so a shelf with 3 left can't beat a full one), else per item.
+ * Returns its id, or null when nothing in stock makes a profit.
+ */
+export function bestInStockId(items, capacity = null) {
+  let best = null;
+  for (const i of items ?? []) {
+    if (!(i.qty > 0)) continue;
+    const each = profitEach(i.marketPrice, i.price);
+    if (each === null || each <= 0) continue;
+    const trip = profitPerTrip({ each, capacity, qty: i.qty });
+    const score = trip ? trip.total : each;
+    if (!best || score > best.score) best = { id: i.id, score };
+  }
+  return best?.id ?? null;
+}
+
 /** Item list for one country. */
-export function itemList({ country, loading = false, filter, selectedId, onSelect, onFilter, now, watched = new Set(), sort = 'name', onSort = null }) {
+export function itemList({ country, loading = false, filter, selectedId, onSelect, onFilter, now, watched = new Set(), sort = 'name', onSort = null, capacity = null }) {
   if (!country) return h('div', { class: 'status unknown' }, loading ? 'Loading…' : 'No data for this country yet.');
   const items = country.items.filter((i) => filter === 'in' ? i.qty > 0 : filter === 'out' ? i.qty === 0 : true);
   const byProfit = sort === 'profit';
+  // Worked out from every item, not just the filtered ones, so the 💰 never moves when filtering.
+  const bestId = bestInStockId(country.items, capacity);
   if (byProfit) {
     // Best earners first; items without a market value go last.
     const p = (i) => profitEach(i.marketPrice, i.price) ?? -Infinity;
@@ -42,12 +62,15 @@ export function itemList({ country, loading = false, filter, selectedId, onSelec
     items.length === 0
       ? h('div', { class: 'small pad' }, 'Nothing matches this filter.')
       : items.map((i) => h('button', {
-          class: `item-row${i.id === selectedId ? ' selected' : ''}${i.qty === 0 ? ' empty' : ''}`,
+          class: `item-row${i.id === selectedId ? ' selected' : ''}${i.qty === 0 ? ' empty' : ''}${i.id === bestId ? ' best-now' : ''}`,
+          title: i.id === bestId ? 'Most profitable item you can buy here right now' : null,
           role: 'listitem',
           'aria-current': i.id === selectedId ? 'true' : null,
           onclick: () => onSelect(i.id),
         },
-        h('span', { class: 'name' }, watched.has(i.id) ? h('span', { class: 'star', 'aria-label': 'Watched' }, '★ ') : null, i.name),
+        h('span', { class: 'name' },
+          i.id === bestId ? h('span', { class: 'best-mark', 'aria-label': 'Most profitable right now' }, '💰 ') : null,
+          watched.has(i.id) ? h('span', { class: 'star', 'aria-label': 'Watched' }, '★ ') : null, i.name),
         h('span', { class: 'qty' }, i.qty === 0 ? 'SOLD OUT' : fmtQty(i.qty)),
         byProfit
           ? h('span', { class: `price ${(profitEach(i.marketPrice, i.price) ?? 0) >= 0 ? 'gain' : 'loss'}` }, profitEach(i.marketPrice, i.price) === null ? '–' : signedMoney(profitEach(i.marketPrice, i.price)))

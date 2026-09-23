@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mountPanel } from '../src/ui/panel.js';
 import { createPrefsStore } from '../src/storage/prefs.js';
+import { bestInStockId } from '../src/ui/views.js';
 
 // Shadow root is closed in production; open it here so tests can inspect it.
 const realAttach = Element.prototype.attachShadow;
@@ -647,6 +648,33 @@ describe('panel', () => {
       expect(text()).toContain('Mexico — Flower');
       expect(text()).toContain('⭐ Sold out now — restock ≈');
       expect(text()).not.toContain('⭐ Premium also shows');
+    });
+  });
+
+  describe('💰 most profitable in stock', () => {
+    const it_ = (id, name, qty, price, marketPrice) => ({ id, name, qty, price, marketPrice });
+
+    it('picks the highest profit that is in stock; sold-out and losing items never win', () => {
+      const items = [it_(1, 'Gone', 0, 100, 9000), it_(2, 'Loss', 50, 700, 600), it_(3, 'Good', 50, 100, 600), it_(4, 'Better', 50, 100, 900)];
+      expect(bestInStockId(items)).toBe(4);
+      expect(bestInStockId([it_(1, 'Gone', 0, 100, 9000), it_(2, 'Loss', 50, 700, 600), it_(5, 'NoValue', 50, 100, null)])).toBeNull();
+    });
+
+    it('with a carry limit, a nearly-empty shelf loses to a full one', () => {
+      const items = [it_(1, 'Three left', 3, 100, 1100), it_(2, 'Plenty', 500, 100, 600)];
+      expect(bestInStockId(items)).toBe(1); // per item: +1000 vs +500
+      expect(bestInStockId(items, 10)).toBe(2); // per trip: 3 x 1000 vs 10 x 500
+    });
+
+    it('marks that row in the list with 💰 and keeps it while filtering', async () => {
+      const country = { ...JAPAN, items: [it_(8, 'Axe', 5, 4200, 9000), it_(206, 'Xanax', 0, 830000, 900000), it_(9, 'Kama', 5, 100, 200)] };
+      mount(fakeStock({ country }));
+      await flush();
+      const best = lastShadow.querySelector('.item-row.best-now');
+      expect(best.textContent).toContain('💰 Axe');
+      expect(lastShadow.querySelectorAll('.best-now')).toHaveLength(1);
+      button('In stock').click();
+      expect(lastShadow.querySelector('.item-row.best-now').textContent).toContain('Axe');
     });
   });
 
