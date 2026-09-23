@@ -21,7 +21,7 @@ const banner = `// ==UserScript==
 // @version      ${pkg.version}
 // @description  Foreign-market stock, prices and restock timing for Torn City. Informational only — never travels, buys or sells for you.
 // @license      MIT
-// @antifeature  payment Restock predictions and flight planning are a Premium feature; stock and price info is free.
+// @antifeature  payment Optional Premium (not on sale yet): restock predictions and flight planning. Stock, prices and price estimates are free.
 // @match        https://www.torn.com/*
 // @run-at       document-idle
 // @grant        GM_getValue
