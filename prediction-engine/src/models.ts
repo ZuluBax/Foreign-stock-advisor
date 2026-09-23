@@ -68,14 +68,14 @@ function fromEmptyDurations(name: string, emptySince: number, asOf: number, cfg:
   const q = (p: number) => emptySince + weightedQuantile(usable, p);
   const floor = ceilTick(asOf + 1, cfg); // never predict the past
   const optimal = Math.max(ceilTick(q(0.5), cfg), floor);
-  return {
-    model: name,
-    asOf,
-    optimal,
-    earliest: Math.min(Math.max(ceilTick(q(lo), cfg), floor), optimal),
-    latest: Math.max(ceilTick(q(1 - lo), cfg), optimal),
-    sampleSize: usable.length,
-  };
+  let earliest = Math.min(Math.max(ceilTick(q(lo), cfg), floor), optimal);
+  let latest = Math.max(ceilTick(q(1 - lo), cfg), optimal);
+  // Enforce the minimum width around the optimal time; if "not in the past" clips the start,
+  // give the lost width to the end instead.
+  const half = (cfg.minWindowMs ?? 0) / 2;
+  earliest = Math.min(earliest, Math.max(optimal - half, floor));
+  latest = Math.max(latest, optimal + half, earliest + (cfg.minWindowMs ?? 0));
+  return { model: name, asOf, optimal, earliest, latest, sampleSize: usable.length };
 }
 
 /**
@@ -122,6 +122,29 @@ export function predictIntervalMedian(s: ShelfSummary, asOf: number): Prediction
   const gaps = times.slice(1).map((t, i) => t - times[i]!);
   return point('interval-median', asOf, times.at(-1)! + median(gaps), gaps.length);
 }
+
+/** Ours 3 on a summary: plain median of past empty spells (no weighting), still conditioned on "still empty". */
+export function predictEmptyMedianConditional(s: ShelfSummary, asOf: number, cfg: EngineConfig): Prediction | null {
+  if (s.emptySince === null) return null;
+  return fromEmptyDurations('empty-unweighted', s.emptySince, asOf, cfg, summaryDurations(s, asOf, null), true);
+}
+
+/** Ours 4 on a summary: leans hard on the last ~2 days, for shelves whose timing drifts. */
+export function predictEmptyRecent(s: ShelfSummary, asOf: number, cfg: EngineConfig): Prediction | null {
+  if (s.emptySince === null) return null;
+  return fromEmptyDurations('empty-recent', s.emptySince, asOf, cfg, summaryDurations(s, asOf, 2 * 86_400_000), true);
+}
+
+/**
+ * Every model the live system runs, logs and scores (Worker + API). Adding one here makes it
+ * compete automatically: it gets logged, scored, and chosen per shelf once it proves better.
+ */
+export const SUMMARY_MODELS: Record<string, (s: ShelfSummary, asOf: number, cfg: EngineConfig) => Prediction | null> = {
+  'empty-conditional': predictEmptyConditional,
+  'empty-unweighted': predictEmptyMedianConditional,
+  'empty-recent': predictEmptyRecent,
+  'interval-median': (s, asOf) => predictIntervalMedian(s, asOf),
+};
 
 /** Ours 1: sell-out + median empty duration. */
 export const emptyMedian: Model = (input) => {

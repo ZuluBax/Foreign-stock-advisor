@@ -53,6 +53,11 @@ export interface EngineConfig {
   windowCoverage: number;
   /** Half-life for recency weighting. */
   halfLifeMs: number;
+  /**
+   * Narrowest window we'll show. Restock times are only known to within the feed's 1–2 minute
+   * reporting gaps, so a zero-width window is false precision.
+   */
+  minWindowMs: number;
 }
 
 export const DEFAULT_CONFIG: EngineConfig = {
@@ -65,4 +70,8 @@ export const DEFAULT_CONFIG: EngineConfig = {
   maxGapMs: 30 * 60_000,
   windowCoverage: 0.8,
   halfLifeMs: 7 * 86_400_000,
+  // Measured 2026-09-23 on 52 scored live predictions: windows averaged 3.7 min (10 were zero-width),
+  // misses split evenly early (18) / late (14), and the window held the restock only 37% of the time
+  // despite a 1.4 min median miss. ±3 min is the smallest window consistent with that timing noise.
+  minWindowMs: 6 * 60_000,
 };

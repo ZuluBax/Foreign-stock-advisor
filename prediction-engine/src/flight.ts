@@ -37,11 +37,18 @@ export function confidenceFor(p: Prediction | null): { confidence: Confidence; r
   return { confidence: 'HIGH', reasons };
 }
 
-export function planFlight(opts: { prediction: Prediction | null; flightMinutes: number; now: number; inStock?: boolean }): FlightPlan {
+export function planFlight(opts: {
+  prediction: Prediction | null;
+  flightMinutes: number;
+  now: number;
+  inStock?: boolean;
+  /** Measured confidence from the server (see accuracy.ts); falls back to the rule of thumb. */
+  confidence?: { confidence: Confidence; reasons: string[] } | null;
+}): FlightPlan {
   const { prediction: p, flightMinutes, now } = opts;
   if (!Number.isFinite(flightMinutes) || flightMinutes <= 0) throw new RangeError('flightMinutes must be positive');
   const flightMs = flightMinutes * 60_000;
-  const { confidence, reasons } = confidenceFor(p);
+  const { confidence, reasons } = opts.confidence ?? confidenceFor(p);
   const base = { flightMinutes, arriveIfLeaveNow: now + flightMs, confidence, reasons };
 
   if (opts.inStock) {

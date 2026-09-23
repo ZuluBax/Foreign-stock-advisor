@@ -5,6 +5,7 @@ import { getConfig } from './routes/config';
 import { collectFeeds } from './collector/feeds';
 import { getItem, getStock } from './routes/stock';
 import { setTesterPlan } from './routes/tester';
+import { getAccuracy } from './routes/accuracy';
 import { getAdminSummary } from './routes/admin';
 
 type Handler = (req: Request, env: Env, ctx: ExecutionContext) => Promise<Response>;
@@ -22,6 +23,8 @@ const routes: Record<string, Handler> = {
   'GET /api/stock': async (req, env) => getStock(env, new URL(req.url)),
 
   'GET /api/item': async (req, env) => getItem(env, req, new URL(req.url)),
+
+  'GET /api/accuracy': async (_req, env) => getAccuracy(env),
 
   'POST /api/auth/validate': async (req, env) => {
     if (env.AUTH_LIMITER) {
@@ -73,8 +76,8 @@ export default {
   },
 
   // Every minute: record the public foreign-stock feeds for the prediction engine.
-  // Off unless COLLECTOR_ENABLED=true: ~290k D1 rows written/day (measured rate, all items), which on the
-  // Workers Free plan would hit the account-wide daily limit and break every D1 app on the account.
+  // Off unless COLLECTOR_ENABLED=true. Write volume depends on COLLECTOR_MODE (lean ≈ 35k D1 rows/day,
+  // full ≈ 290k) and is hard-capped by DAILY_WRITE_BUDGET — see collector/feeds.ts.
   async scheduled(_event, env, ctx): Promise<void> {
     if (env.COLLECTOR_ENABLED !== 'true') return;
     ctx.waitUntil(

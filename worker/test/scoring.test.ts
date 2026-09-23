@@ -32,14 +32,15 @@ describe('live prediction scoring', () => {
     await run(0, 0); // new 15-min slot: predictions logged
 
     const logged = await log();
-    expect(logged.map((r: any) => r.model).sort()).toEqual(['empty-conditional', 'interval-median']);
+    // Every live model is logged so each can prove itself.
+    expect(logged.map((r: any) => r.model).sort()).toEqual(['empty-conditional', 'empty-recent', 'empty-unweighted', 'interval-median']);
     const cond = logged.find((r: any) => r.model === 'empty-conditional');
     expect(cond.empty_since).toBe(at(-1));
     expect(cond.optimal_at).toBe(at(59)); // sold out at -1, empty ~60 min
     expect(cond.outcome).toBe('open');
 
     await run(5, 0); // same slot again: nothing new logged
-    expect(await log()).toHaveLength(2);
+    expect(await log()).toHaveLength(4);
 
     await run(60, 0);
     await run(61, 250); // restock between minute 60 and 61 -> at = 60.5

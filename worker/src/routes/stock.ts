@@ -9,7 +9,10 @@ import {
   DEFAULT_CONFIG,
   estimatePrice,
   median,
-  predictEmptyConditional,
+  SUMMARY_MODELS,
+  chooseModel,
+  measuredConfidence,
+  trackRecord,
   runsToSnapshots,
   type FeedRunRow,
 } from '../../../prediction-engine/src/index.ts';
@@ -18,7 +21,7 @@ const STOCK_SOURCE = 'yata';
 const STALE_AFTER_MS = 15 * 60_000;
 const PRICE_LOOKBACK_MS = 24 * 3_600_000;
 const MAX_PRICE_ROWS = 2_000;
-const ACCURACY_SAMPLE = 200;
+const ACCURACY_SAMPLE = 400; // newest scored predictions for this shelf, all models
 const COUNTRY_RE = /^[a-z]{3}$/;
 
 async function loadState(env: Env): Promise<CollectorState | null> {
@@ -85,8 +88,8 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
     // Restock history: the same compact summary the recorder scores predictions from.
     env.DB.prepare('SELECT restocks_json FROM shelf_stats WHERE country = ? AND torn_item_id = ?').bind(country, itemId),
     env.DB.prepare(
-      `SELECT error_s FROM prediction_log WHERE country = ? AND torn_item_id = ? AND outcome = 'scored' AND model = 'empty-conditional'
-       ORDER BY id DESC LIMIT ?`,
+      `SELECT model, error_s, earliest_at, latest_at, actual_at FROM prediction_log
+       WHERE country = ? AND torn_item_id = ? AND outcome = 'scored' ORDER BY id DESC LIMIT ?`,
     ).bind(country, itemId, ACCURACY_SAMPLE),
   ]);
 
@@ -98,9 +101,16 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
   const restocks = parseRestocks((statsRow!.results[0] as { restocks_json?: string } | undefined)?.restocks_json ?? '[]');
   const summary = { emptySince: shelf[0] === 0 ? state.spells[key] ?? null : null, restocks };
   const emptyMins = restocks.filter((r) => r.emptyMs !== null).map((r) => r.emptyMs! / 60_000);
-  const errs = (accRows!.results as { error_s: number }[]).map((r) => Math.abs(r.error_s));
-  const accuracy = errs.length
-    ? { scored: errs.length, within5m: errs.filter((e) => e <= 300).length / errs.length, medianErrorMinutes: Math.round((median(errs) / 60) * 10) / 10 }
+  // Every model's track record on THIS shelf; the one that has actually worked best here is used.
+  const tracks = trackRecord(
+    (accRows!.results as { model: string; error_s: number; earliest_at: number; latest_at: number; actual_at: number }[]).map((r) => ({
+      model: r.model, errorS: r.error_s, earliest: r.earliest_at, latest: r.latest_at, actual: r.actual_at,
+    })),
+  );
+  const choice = chooseModel(tracks, Object.keys(SUMMARY_MODELS));
+  const chosenTrack = tracks.find((t) => t.model === choice.model) ?? null;
+  const accuracy = chosenTrack
+    ? { scored: chosenTrack.scored, within5m: chosenTrack.within5m, windowHitRate: chosenTrack.windowHitRate, medianErrorMinutes: chosenTrack.medianAbsErrorMin }
     : null;
   const priceEst = estimatePrice(
     snapshots.filter((s) => s.price !== undefined && !('derived' in s && s.derived)).map((s) => ({ t: s.t, price: s.price! })),
@@ -114,7 +124,12 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
     const user = req.headers.has('Authorization') ? await authenticate(env, req, now).catch(() => null) : null;
     premiumRequired = user?.subscriptionStatus !== 'premium';
   }
-  if (!premiumRequired) prediction = predictEmptyConditional(summary, now, DEFAULT_CONFIG);
+  let confidence = null;
+  if (!premiumRequired) {
+    prediction = SUMMARY_MODELS[choice.model]!(summary, now, DEFAULT_CONFIG);
+    const c = measuredConfidence(chosenTrack, prediction);
+    confidence = { label: c.confidence, reasons: c.reasons, measured: c.measured };
+  }
 
   return json(
     {
@@ -123,6 +138,9 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
       current: seenAt ? { qty: shelf[0], price: shelf[1], seenAt, stale: now - seenAt > STALE_AFTER_MS } : null,
       price: priceEst,
       prediction,
+      // Which model made it and why, plus confidence measured from its record on this shelf.
+      model: premiumRequired ? null : { name: choice.model, reason: choice.reason },
+      confidence,
       premiumRequired,
       beta: true,
       stats: {

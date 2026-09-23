@@ -18,8 +18,7 @@ import type { Env } from '../env';
 import {
   DEFAULT_CONFIG,
   classifyRestockGap,
-  predictEmptyConditional,
-  predictIntervalMedian,
+  SUMMARY_MODELS,
   type Prediction,
   type ShelfSummary,
 } from '../../../prediction-engine/src/index.ts';
@@ -55,7 +54,6 @@ const MAX_RESTOCKS_KEPT = 50;
 const DEFAULT_DAILY_WRITE_BUDGET = 60_000;
 // D1 bills an indexed insert/update as two rows (table + index); the state row's TEXT key is indexed too.
 const ROWS_PER_WRITE = 2;
-export const SCORED_MODELS = ['empty-conditional', 'interval-median'] as const;
 
 // Drugs, flowers and plushies sold abroad (ids from the YATA feed, 2026-09-23).
 // Every item is recorded by default; RECORD_ALL_ITEMS=false limits recording to this list.
@@ -328,7 +326,8 @@ async function logPredictions(db: D1Database, state: CollectorState, now: number
     const restocks = history.get(key);
     if (!restocks?.length) continue;
     const summary: ShelfSummary = { emptySince, restocks };
-    const preds: (Prediction | null)[] = [predictEmptyConditional(summary, now, DEFAULT_CONFIG), predictIntervalMedian(summary, now)];
+    // Every live model is logged and scored, so each can prove itself per shelf (see chooseModel).
+    const preds: (Prediction | null)[] = Object.values(SUMMARY_MODELS).map((m) => m(summary, now, DEFAULT_CONFIG));
     const [country, item] = key.split(':');
     for (const p of preds) {
       if (!p) continue;
