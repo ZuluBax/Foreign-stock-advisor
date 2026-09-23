@@ -8,11 +8,16 @@ export const PANEL_CSS = `
   font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--text);
 }
+/* Resizable both ways (drag the bottom-right corner). A flex column so the body fills whatever
+   height the player picks; never taller than the screen. */
 .panel {
   position: fixed; z-index: 2147483000; min-width: 260px; max-width: 520px;
+  min-height: 90px; max-height: calc(100vh - 16px);
+  display: flex; flex-direction: column;
   background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
-  box-shadow: 0 10px 30px rgba(0,0,0,.45); overflow: hidden; resize: horizontal;
+  box-shadow: 0 10px 30px rgba(0,0,0,.45); overflow: hidden; resize: both;
 }
+.panel.min { resize: horizontal; min-height: 0; }
 .head {
   display: flex; align-items: center; gap: 6px; padding: 8px 10px;
   background: var(--bg-2); cursor: move; user-select: none; touch-action: none;
@@ -26,8 +31,14 @@ export const PANEL_CSS = `
 .icon-btn:hover, .icon-btn:focus-visible { background: var(--line); color: var(--text); outline: none; }
 .icon-btn.on { background: var(--line); color: var(--text); }
 .settings-head { align-items: center; justify-content: space-between; }
-/* Never taller than the screen: the panel scrolls inside instead of running off the bottom. */
-.body { padding: 10px 12px 12px; display: grid; gap: 10px; max-height: calc(100vh - 140px); overflow-y: auto; }
+/* Takes the panel's remaining height and scrolls inside, so nothing runs off the bottom. */
+/* scrollbar-gutter keeps room for the scrollbar so it never pushes numbers off the right edge
+   (seen in testing: a shortened panel clipped "$31,626" and grew a sideways scrollbar). */
+.body {
+  padding: 10px 12px 12px; display: grid; gap: 10px; align-content: start;
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable;
+}
+.head { flex: 0 0 auto; }
 .row { display: flex; gap: 6px; }
 select, input {
   flex: 1; min-width: 0; background: var(--bg-2); color: var(--text); border: 1px solid var(--line);
@@ -37,9 +48,11 @@ select:focus-visible, input:focus-visible, button:focus-visible { outline: 2px s
 .headline { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .headline .item { font-size: 16px; font-weight: 700; }
 .headline .dest { color: var(--muted); }
-dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
+/* minmax(0, 1fr) + wrapping: a long value ("Enter how many you carry") wraps instead of widening the
+   column past the panel edge (seen: right-hand numbers clipped once the scrollbar took its space). */
+dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; }
 dt { color: var(--muted); }
-dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
 .status { padding: 6px 8px; border-radius: 6px; background: var(--bg-2); font-weight: 600; }
 .status.out { color: var(--bad); } .status.in { color: var(--ok); } .status.unknown { color: var(--muted); }
 details { border-top: 1px solid var(--line); padding-top: 8px; }

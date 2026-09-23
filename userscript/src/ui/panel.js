@@ -113,7 +113,10 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     body.classList.toggle('hidden', p.minimised);
     minBtn.textContent = p.minimised ? '+' : '–';
     minBtn.setAttribute('aria-label', p.minimised ? 'Expand' : 'Minimise');
+    panel.classList.toggle('min', p.minimised);
     panel.style.width = `${p.width}px`;
+    // Height only when the player has chosen one, and never while minimised (just the header then).
+    panel.style.height = !p.minimised && p.height ? `${Math.min(p.height, window.innerHeight - 16)}px` : '';
     const { x, y } = clampToViewport(p.x, p.y);
     panel.style.left = `${x}px`;
     panel.style.top = `${y}px`;
@@ -150,10 +153,19 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     head.addEventListener('pointerup', up);
   });
 
-  // Persist width after a native CSS resize.
+  // Persist size after the player drags the resize corner. Width always; height only when an
+  // inline height exists — the browser sets one when the player drags vertically (or we restored a
+  // saved one). Content growing/shrinking changes offsetHeight too, and must NOT lock the height.
   new ResizeObserver(() => {
+    if (state.panel.closed) return;
+    const patch = {};
     const w = Math.round(panel.offsetWidth);
-    if (w > 0 && w !== state.panel.width && !state.panel.closed) state = prefs.update({ panel: { width: w } });
+    if (w > 0 && w !== state.panel.width) patch.width = w;
+    if (!state.panel.minimised && panel.style.height) {
+      const hgt = Math.round(panel.offsetHeight);
+      if (hgt > 0 && hgt !== state.panel.height) patch.height = hgt;
+    }
+    if (Object.keys(patch).length) state = prefs.update({ panel: patch });
   }).observe(panel);
 
   window.addEventListener('resize', applyPanelState);

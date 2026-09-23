@@ -19,7 +19,8 @@ export const DEFAULT_PREFS = Object.freeze({
   capacity: null,
   /** List order: 'name' or 'profit'. */
   sort: 'name',
-  panel: { x: null, y: null, width: 340, minimised: false, closed: false },
+  // height: null = fit the content (up to the screen); a number once the player drags it taller/shorter.
+  panel: { x: null, y: null, width: 340, height: null, minimised: false, closed: false },
 });
 
 export function gmStorage() {

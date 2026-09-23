@@ -540,6 +540,23 @@ describe('panel', () => {
     expect(lastShadow.querySelector('.list')).not.toBeNull();
   });
 
+  it('restores a height the player chose, and drops it while minimised', async () => {
+    const panelEl = () => lastShadow.querySelector('.panel');
+    mount(fakeStock());
+    await flush();
+    expect(panelEl().style.height).toBe(''); // never resized: fit the content
+    document.body.innerHTML = '';
+    prefs.update({ panel: { height: 500 } });
+    mount(fakeStock());
+    await flush();
+    expect(panelEl().style.height).toBe('500px');
+    lastShadow.querySelector('[aria-label="Minimise"]').click();
+    expect(panelEl().style.height).toBe('');
+    expect(panelEl().classList.contains('min')).toBe(true);
+    lastShadow.querySelector('[aria-label="Expand"]').click();
+    expect(panelEl().style.height).toBe('500px');
+  });
+
   it('never renders null / undefined / NaN', async () => {
     mount(fakeStock({ detail: xanaxDetail({ price: null, prediction: null, current: null, stats: null }) }));
     await flush();
