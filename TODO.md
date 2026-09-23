@@ -15,7 +15,9 @@
 - **Userscript v0.2.0 on live data** (2026-09-23): panel lists every item in the chosen country
   (stock, price, filter), item detail shows price now / est. on arrival / range, Beta restock
   prediction, and departure plan for the chosen travel method. API: `GET /api/stock`, `GET /api/item`.
-  Predictions open to all while `PREDICTION_ACCESS=all` — switch to `premium` before public release.
+  **v0.3.0:** `PREDICTION_ACCESS=premium` (predictions only for server-verified Premium). Tester switch in the
+  Account box for allow-listed players (`TESTER_TORN_IDS`, currently the owner 3954550) flips their own plan
+  Free/Premium via real subscription rows (provider `tester`). Remove the owner from the list before launch if unwanted.
   Install: `dist/torn-foreign-stock-advisor.user.js` (build: `API_BASE=https://tfsfa-api.old-account.workers.dev node scripts/build-userscript.mjs --release`).
 
 ## Early findings (first ~10 minutes of real data, 2026-09-23 — NOT conclusive)

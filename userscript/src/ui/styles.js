@@ -85,6 +85,9 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .badge.beta { background: var(--accent); color: #fff; }
 .status.wait { color: var(--warn); } .status.go { color: var(--ok); }
 .status.late { color: var(--bad); } .status.low { color: var(--muted); }
+.premium-list { margin: 2px 0 0; padding-left: 18px; }
+.tester { margin-top: 6px; align-items: center; }
+.chip[disabled] { opacity: .5; cursor: progress; }
 .credit { border-top: 1px solid var(--line); padding-top: 6px; }
 .hidden { display: none !important; }
 @media (prefers-reduced-motion: no-preference) { .panel { transition: box-shadow .15s; } }

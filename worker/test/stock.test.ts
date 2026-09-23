@@ -71,7 +71,10 @@ describe('GET /api/item', () => {
   it('returns current stock, a price estimate, stats, and a Beta prediction for an empty shelf', async () => {
     await seedState();
     const soldOut = await seedHistory();
-    const body = await (await SELF.fetch('https://api.test/api/item?country=jap&item=206')).json<any>();
+    // Open-beta mode explicitly: the deployed config may gate predictions behind Premium.
+    const { getItem } = await import('../src/routes/stock');
+    const req = new Request('https://api.test/api/item?country=jap&item=206');
+    const body = await (await getItem({ ...env, PREDICTION_ACCESS: 'all' } as any, req, new URL(req.url))).json<any>();
     expect(body.item).toEqual({ id: 206, name: 'Xanax' });
     expect(body.current).toMatchObject({ qty: 0, price: 830000, stale: false });
     expect(body.price.estimate).toBe(830000);

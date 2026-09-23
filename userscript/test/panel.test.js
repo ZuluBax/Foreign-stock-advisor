@@ -139,7 +139,46 @@ describe('panel', () => {
   it('shows the Premium note when the server withholds the prediction', async () => {
     mount(fakeStock({ detail: xanaxDetail({ prediction: null, premiumRequired: true }) }));
     await flush();
-    expect(text()).toContain('Premium feature');
+    expect(text()).toContain('PREMIUM FEATURE');
+    expect(text()).toContain('When to leave Torn');
+    // Free users must not see a misleading flight state or confidence line.
+    expect(text()).not.toContain('LOW CONFIDENCE');
+    expect(text()).not.toContain('Confidence:');
+  });
+
+  const signedInApi = (isTester) => ({
+    validateKey: vi.fn(),
+    me: vi.fn(async () => ({ user: { tornUserId: 3954550, subscriptionStatus: 'free', isTester } })),
+    setTesterPlan: vi.fn(async (plan) => ({ user: { tornUserId: 3954550, subscriptionStatus: plan, isTester: true } })),
+  });
+
+  it('shows the Free/Premium tester switch only to testers', async () => {
+    prefs.setToken('tok');
+    mount(fakeStock(), { api: signedInApi(false) });
+    await flush();
+    expect(text()).not.toContain('Tester');
+    document.body.innerHTML = '';
+    mount(fakeStock(), { api: signedInApi(true) });
+    await flush();
+    expect(text()).toContain('🧪 Tester: view as');
+  });
+
+  it('switching plan asks the server, then reloads the item with the new plan', async () => {
+    prefs.setToken('tok');
+    const api = signedInApi(true);
+    const stock = fakeStock({ detail: xanaxDetail({ prediction: null, premiumRequired: true }) });
+    mount(stock, { api });
+    await flush();
+    expect(text()).toContain('PREMIUM FEATURE');
+    stock.item.mockResolvedValue(xanaxDetail());
+    const before = stock.item.mock.calls.length;
+    [...lastShadow.querySelectorAll('[aria-label="Tester plan"] button')].find((b) => b.textContent === 'Premium').click();
+    await flush();
+    expect(api.setTesterPlan).toHaveBeenCalledWith('premium');
+    expect(stock.invalidate).toHaveBeenCalled();
+    expect(stock.item.mock.calls.length).toBeGreaterThan(before);
+    expect(text()).toContain('Plan: premium');
+    expect(text()).toContain('Predicted restock: approximately');
   });
 
   it('never renders null / undefined / NaN', async () => {

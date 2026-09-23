@@ -15,8 +15,10 @@
     "COLLECTOR_ENABLED": "true",
     "COLLECTOR_MODE": "lean",
     "DAILY_WRITE_BUDGET": "60000",
-    // Beta: predictions visible to everyone. Switch to "premium" before a public GreasyFork release.
-    "PREDICTION_ACCESS": "all"
+    // "premium": predictions only for server-verified Premium users; "all": everyone (open beta).
+    "PREDICTION_ACCESS": "premium",
+    // Torn player ids that may switch their own plan Free/Premium in the panel (testing only).
+    "TESTER_TORN_IDS": "3954550"
   },
   // Secrets (set with `wrangler secret put`, or .dev.vars locally — never committed):
   //   API_KEY_PEPPER  – random 32+ byte string used to HMAC Torn API keys

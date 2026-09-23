@@ -4,6 +4,7 @@ import { authenticate, exchangeApiKey } from './auth/sessions';
 import { getConfig } from './routes/config';
 import { collectFeeds } from './collector/feeds';
 import { getItem, getStock } from './routes/stock';
+import { setTesterPlan } from './routes/tester';
 
 type Handler = (req: Request, env: Env, ctx: ExecutionContext) => Promise<Response>;
 
@@ -30,8 +31,10 @@ const routes: Record<string, Handler> = {
 
   'GET /api/user': async (req, env) => {
     const u = await authenticate(env, req);
-    return json({ user: { tornUserId: u.tornUserId, subscriptionStatus: u.subscriptionStatus, subscriptionExpiresAt: u.subscriptionExpiresAt } });
+    return json({ user: { tornUserId: u.tornUserId, subscriptionStatus: u.subscriptionStatus, subscriptionExpiresAt: u.subscriptionExpiresAt, isTester: u.isTester } });
   },
+
+  'POST /api/tester/plan': async (req, env) => setTesterPlan(env, await authenticate(env, req), await readJsonObject(req)),
 };
 
 export default {

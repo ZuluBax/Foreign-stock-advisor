@@ -14,4 +14,6 @@ export interface Env {
   DAILY_WRITE_BUDGET?: string;
   /** "all" (Beta: everyone sees predictions) or "premium" (server-checked Premium only). */
   PREDICTION_ACCESS?: string;
+  /** Comma-separated Torn player ids allowed to switch their own plan for testing. */
+  TESTER_TORN_IDS?: string;
 }

@@ -131,6 +131,19 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
       wrap.append(h('div', { class: 'row' },
         h('span', { class: 'small', style: 'flex:1' }, `Plan: ${auth.user.subscriptionStatus}`),
         h('button', { class: 'btn secondary', onclick: signOut }, 'Sign out')));
+      if (auth.user.isTester) {
+        // The server decides; this only asks it to switch the tester's own subscription.
+        wrap.append(h('div', { class: 'row tester' },
+          h('span', { class: 'small', style: 'flex:1' }, '🧪 Tester: view as'),
+          h('div', { class: 'chips', role: 'group', 'aria-label': 'Tester plan' },
+            ['free', 'premium'].map((p) => h('button', {
+              class: `chip${auth.user.subscriptionStatus === p ? ' on' : ''}`,
+              'aria-pressed': String(auth.user.subscriptionStatus === p),
+              disabled: switchingPlan,
+              onclick: () => switchPlan(p),
+            }, p === 'free' ? 'Free' : 'Premium')))));
+      }
+      if (auth.error) wrap.append(h('div', { class: 'small error', role: 'alert' }, auth.error));
       return wrap;
     }
     const input = h('input', { type: 'password', autocomplete: 'off', placeholder: 'Torn API key (Public Only)', 'aria-label': 'Torn API key' });
@@ -155,14 +168,38 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
       auth = { status: 'signed_in', user: res.user, error: null };
     } catch (err) {
       auth = { status: 'signed_out', user: null, error: err.message };
+      return render();
     }
-    render();
+    reloadDetail();
   }
 
   function signOut() {
     prefs.clearToken();
     auth = { status: 'signed_out', user: null, error: null };
+    reloadDetail();
+  }
+
+  let switchingPlan = false;
+  async function switchPlan(plan) {
+    if (switchingPlan || auth.user?.subscriptionStatus === plan) return;
+    switchingPlan = true;
     render();
+    try {
+      const res = await api.setTesterPlan(plan);
+      auth = { status: 'signed_in', user: res.user, error: null };
+    } catch (err) {
+      auth = { ...auth, error: `Couldn't switch plan: ${err.message}` };
+    }
+    switchingPlan = false;
+    reloadDetail();
+  }
+
+  /** Plan changed (sign in/out, tester switch): what the server returns for items may differ now. */
+  function reloadDetail() {
+    stock.invalidate();
+    detail = null;
+    render();
+    loadDetail();
   }
 
   function selectItem(id) {

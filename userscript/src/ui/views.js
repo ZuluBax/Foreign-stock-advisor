@@ -47,6 +47,7 @@ export function itemDetail({ detail, destination, flightMinutes, now }) {
   if (!detail) return h('div', { class: 'status unknown' }, 'Pick an item above.');
   const { current, price, prediction, stats } = detail;
   const inStock = (current?.qty ?? 0) > 0;
+  const locked = Boolean(detail.premiumRequired) && !inStock;
   const plan = planFlight({ prediction, flightMinutes, now, inStock });
   const [stateLabel, stateClass] = STATE_TEXT[plan.state];
 
@@ -60,8 +61,13 @@ export function itemDetail({ detail, destination, flightMinutes, now }) {
   ];
 
   const restock = [];
-  if (detail.premiumRequired) {
-    restock.push(h('div', { class: 'small' }, '⭐ Restock prediction is a Premium feature.'));
+  if (detail.premiumRequired && !inStock) {
+    // Spec §20: say what Premium adds, once, without nagging.
+    restock.push(
+      h('div', {}, '⭐ PREMIUM FEATURE'),
+      h('ul', { class: 'small premium-list' },
+        ['Restock prediction', 'When to leave Torn', 'Prediction window', 'Confidence', 'Historical accuracy'].map((t) => h('li', {}, t))),
+    );
   } else if (inStock) {
     restock.push(h('div', { class: 'small' }, `In stock now. If you leave now you land at ${formatTctShort(plan.arriveIfLeaveNow)} TCT — it may sell out before then.`));
   } else if (prediction) {
@@ -89,10 +95,11 @@ export function itemDetail({ detail, destination, flightMinutes, now }) {
       h('span', { class: 'dest' }, `${destination?.flag ?? ''} ${destination?.name ?? detail.country}`)),
     h('dl', {}, rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
     h('div', { class: 'restock' }, h('div', { class: 'section-title' }, 'Restock', h('span', { class: 'badge beta', title: 'Predictions are still being tested against real restocks' }, 'BETA')), ...restock),
-    h('div', { class: `status ${stateClass}` }, stateLabel),
-    ...leave,
+    // Free users on an empty shelf: no flight state at all — "LOW CONFIDENCE" would be misleading.
+    locked ? null : h('div', { class: `status ${stateClass}` }, stateLabel),
+    ...(locked ? [] : leave),
     // Confidence is about the restock prediction, which doesn't apply while the shelf is stocked.
-    inStock ? null : h('div', { class: 'small' }, `Confidence: ${plan.confidence}. ${plan.reasons.join(' ')}`),
+    inStock || locked ? null : h('div', { class: 'small' }, `Confidence: ${plan.confidence}. ${plan.reasons.join(' ')}`),
     price?.stale ? h('div', { class: 'small warn' }, 'Price data is more than 2 hours old.') : null,
   );
 }

@@ -11,6 +11,15 @@ export interface AuthedUser {
   tornUserId: number;
   subscriptionStatus: 'free' | 'premium';
   subscriptionExpiresAt: number | null;
+  isTester: boolean;
+}
+
+/** Testers (TESTER_TORN_IDS, comma-separated) may flip their own plan via /api/tester/plan. */
+export function isTester(env: Env, tornUserId: number): boolean {
+  return (env.TESTER_TORN_IDS ?? '')
+    .split(',')
+    .map((x) => Number(x.trim()))
+    .includes(tornUserId);
 }
 
 function requirePepper(env: Env): string {
@@ -69,7 +78,7 @@ export async function exchangeApiKey(env: Env, apiKey: unknown, now = Date.now()
   ]);
 
   const sub = await loadSubscription(env.DB, user.id, now);
-  return { token, user: { tornUserId: identity.tornUserId, ...sub } };
+  return { token, user: { tornUserId: identity.tornUserId, ...sub, isTester: isTester(env, identity.tornUserId) } };
 }
 
 /** Resolves `Authorization: Bearer <token>` to a user, or throws 401. */
@@ -93,5 +102,5 @@ export async function authenticate(env: Env, req: Request, now = Date.now()): Pr
     ]);
   }
   const sub = await loadSubscription(env.DB, row.user_id, now);
-  return { userId: row.user_id, tornUserId: row.torn_user_id, ...sub };
+  return { userId: row.user_id, tornUserId: row.torn_user_id, ...sub, isTester: isTester(env, row.torn_user_id) };
 }
