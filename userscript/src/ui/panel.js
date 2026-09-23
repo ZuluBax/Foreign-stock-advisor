@@ -81,9 +81,22 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
   const body = h('div', { class: 'body' });
   const minBtn = h('button', { class: 'icon-btn', 'aria-label': 'Minimise', onclick: () => setPanel({ minimised: !state.panel.minimised }) }, '–');
   const closeBtn = h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: () => setPanel({ closed: true }) }, '×');
+  // ⚙ swaps the panel body to a settings view (trips, account, admin) so the main view stays short.
+  let showSettings = false;
+  const settingsBtn = h('button', {
+    class: 'icon-btn',
+    'aria-label': 'Settings',
+    'aria-pressed': 'false',
+    title: 'Your trips, account and admin',
+    onclick: () => {
+      showSettings = !showSettings;
+      if (state.panel.minimised) setPanel({ minimised: false });
+      render();
+    },
+  }, '⚙');
   const head = h('div', { class: 'head' },
     h('span', { class: 'title' }, '🌎 FOREIGN STOCK ADVISOR'),
-    minBtn, closeBtn);
+    settingsBtn, minBtn, closeBtn);
   const panel = h('section', { class: 'panel', role: 'dialog', 'aria-label': 'Foreign Stock Advisor' }, head, body);
   root.append(panel, launcher);
 
@@ -306,6 +319,19 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     const t = now();
     const dest = getDestination(state.destinationId);
     const flightMinutes = flightMinutesFor(state.destinationId, state.travelMethod);
+    settingsBtn.setAttribute('aria-pressed', String(showSettings));
+    settingsBtn.classList.toggle('on', showSettings);
+    if (showSettings) {
+      body.replaceChildren(...[
+        h('div', { class: 'row settings-head' },
+          h('button', { class: 'btn secondary', onclick: () => { showSettings = false; render(); } }, '← Back'),
+          h('span', { class: 'section-title' }, 'Settings')),
+        tripsSection(),
+        accountSection(),
+        adminSection(),
+      ].filter(Boolean));
+      return;
+    }
     const selectedRow = country?.items.find((i) => i.id === state.itemId) ?? null;
     // Every render rebuilds the item list, and a new list starts scrolled to the top. Carry the
     // player's scroll position over, unless they switched country (a different list entirely).
@@ -342,9 +368,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       accuracyLine(siteAccuracy),
       // Both feed owners approved our use (2026-09-23); Prometheus asked to be credited.
       h('div', { class: 'small credit' }, 'Stock data: YATA (yata.yt) and Prometheus (prombot.co.uk). Predictions are estimates, never guarantees.'),
-      tripsSection(),
-      accountSection(),
-      adminSection(),
+      // Trips, account and admin live behind the ⚙ button (settings view) to keep this view short.
     ].filter(Boolean));
     const newList = body.querySelector('.list');
     if (newList && keepScroll) newList.scrollTop = keepScroll;

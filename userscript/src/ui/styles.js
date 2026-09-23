@@ -24,7 +24,10 @@ export const PANEL_CSS = `
   border-radius: 6px; color: var(--muted);
 }
 .icon-btn:hover, .icon-btn:focus-visible { background: var(--line); color: var(--text); outline: none; }
-.body { padding: 10px 12px 12px; display: grid; gap: 10px; }
+.icon-btn.on { background: var(--line); color: var(--text); }
+.settings-head { align-items: center; justify-content: space-between; }
+/* Never taller than the screen: the panel scrolls inside instead of running off the bottom. */
+.body { padding: 10px 12px 12px; display: grid; gap: 10px; max-height: calc(100vh - 140px); overflow-y: auto; }
 .row { display: flex; gap: 6px; }
 select, input {
   flex: 1; min-width: 0; background: var(--bg-2); color: var(--text); border: 1px solid var(--line);
@@ -90,7 +93,7 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .chip[disabled] { opacity: .5; cursor: progress; }
 .flag { display: inline-block; vertical-align: -3px; }
 .flag-slot { display: grid; place-items: center; width: 22px; }
-.admin { display: grid; gap: 4px; margin: 6px 0; }
+.admin { display: grid; gap: 4px; margin: 6px 0; overflow-x: auto; }
 .admin table.tos td { white-space: nowrap; }
 .watch {
   all: unset; cursor: pointer; margin-left: auto; font-size: 11px; padding: 2px 8px; border-radius: 999px;

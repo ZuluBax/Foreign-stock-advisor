@@ -57,6 +57,9 @@ function fakeStock({ country = JAPAN, detail = xanaxDetail(), countryError = nul
 
 const text = () => lastShadow.textContent;
 const button = (label) => [...lastShadow.querySelectorAll('button')].find((b) => b.textContent.includes(label));
+// Trips, account and admin live behind the ⚙ settings button.
+const openSettings = () => lastShadow.querySelector('[aria-label="Settings"]').click();
+const backToMain = () => button('← Back').click();
 
 describe('panel', () => {
   let prefs;
@@ -178,10 +181,12 @@ describe('panel', () => {
     prefs.setToken('tok');
     mount(fakeStock(), { api: signedInApi(false) });
     await flush();
+    openSettings();
     expect(text()).not.toContain('Tester');
     document.body.innerHTML = '';
     mount(fakeStock(), { api: signedInApi(true) });
     await flush();
+    openSettings();
     expect(text()).toContain('🧪 Tester: view as');
   });
 
@@ -194,12 +199,14 @@ describe('panel', () => {
     expect(text()).toContain('PREMIUM FEATURE');
     stock.item.mockResolvedValue(xanaxDetail());
     const before = stock.item.mock.calls.length;
+    openSettings();
     [...lastShadow.querySelectorAll('[aria-label="Tester plan"] button')].find((b) => b.textContent === 'Premium').click();
     await flush();
     expect(api.setTesterPlan).toHaveBeenCalledWith('premium');
     expect(stock.invalidate).toHaveBeenCalled();
     expect(stock.item.mock.calls.length).toBeGreaterThan(before);
     expect(text()).toContain('Plan: premium');
+    backToMain();
     expect(text()).toContain('Predicted restock: approximately');
   });
 
@@ -246,6 +253,7 @@ describe('panel', () => {
     };
     mount(fakeStock(), { api });
     await flush();
+    openSettings();
     const admin = [...lastShadow.querySelectorAll('details')].find((d) => d.textContent.includes('📊 Admin'));
     expect(admin).toBeTruthy();
     admin.open = true;
@@ -260,6 +268,7 @@ describe('panel', () => {
     const notAdmin = { ...api, me: vi.fn(async () => ({ user: { tornUserId: 1, subscriptionStatus: 'free', isTester: false, isAdmin: false } })) };
     mount(fakeStock(), { api: notAdmin });
     await flush();
+    openSettings();
     expect(text()).not.toContain('📊 Admin');
   });
 
@@ -272,6 +281,7 @@ describe('panel', () => {
     };
     mount(fakeStock(), { api });
     await flush();
+    openSettings();
     const adminDetails = () => [...lastShadow.querySelectorAll('details')].find((d) => d.textContent.includes('📊 Admin'));
     const a = adminDetails();
     a.open = true;
@@ -318,6 +328,7 @@ describe('panel', () => {
       const api = { validateKey: vi.fn(async () => ({ token: 'sess', user: me })), me: vi.fn(() => new Promise(() => {})) };
       mount(fakeStock(), { api });
       await flush();
+      openSettings();
       keyInput().value = 'ABCDEFGH12345678';
       button('Sign in').click();
       await flush();
@@ -325,6 +336,7 @@ describe('panel', () => {
       document.body.innerHTML = '';
       mount(fakeStock(), { api });
       await flush();
+      openSettings();
       expect(text()).toContain('Signed in as 3954550');
       expect(keyInput()).toBeNull();
       expect(api.me).toHaveBeenCalled(); // still re-checked in the background
@@ -336,6 +348,7 @@ describe('panel', () => {
       const api = { validateKey: vi.fn(), me: vi.fn(async () => { throw Object.assign(new Error('Request timed out'), { status: 0 }); }) };
       mount(fakeStock(), { api });
       await flush();
+      openSettings();
       expect(text()).toContain('Signed in as 3954550');
       expect(prefs.getToken()).toBe('tok');
     });
@@ -346,6 +359,7 @@ describe('panel', () => {
       const api = { validateKey: vi.fn(), me: vi.fn(async () => { throw Object.assign(new Error('Session expired'), { status: 401 }); }) };
       mount(fakeStock(), { api });
       await flush();
+      openSettings();
       expect(text()).toContain('sign-in expired');
       expect(keyInput()).not.toBeNull();
       expect(prefs.getToken()).toBeNull();
@@ -358,6 +372,7 @@ describe('panel', () => {
       const api = { validateKey: vi.fn(), me: vi.fn(() => new Promise((r) => { answer = r; })) };
       mount(fakeStock(), { api });
       await flush();
+      openSettings();
       const account = [...lastShadow.querySelectorAll('details')].find((d) => d.textContent.includes('Account'));
       account.open = true;
       account.dispatchEvent(new Event('toggle'));
@@ -479,6 +494,7 @@ describe('panel', () => {
       ]);
       mount(fakeStock(), { trips });
       await flush();
+      openSettings();
       expect(text()).toContain('✈ Your trips (2)');
       const items = [...lastShadow.querySelectorAll('.trips li')].map((li) => li.textContent);
       expect(items[0]).toBe('17:28:00 TCT — Zurich → Torn, landing about 19:28 TCT');
@@ -497,6 +513,31 @@ describe('panel', () => {
       expect(lastShadow.querySelector('[aria-label="Destination"]').value).toBe('swi');
       expect(stock.country).toHaveBeenLastCalledWith('swi');
     });
+  });
+
+  it('⚙ swaps to a settings view with trips, account and admin; Back returns to the list', async () => {
+    prefs.setToken('tok');
+    prefs.setUser({ tornUserId: 3954550, subscriptionStatus: 'premium', isTester: true, isAdmin: true });
+    const api = { validateKey: vi.fn(), me: vi.fn(() => new Promise(() => {})), adminSummary: vi.fn() };
+    mount(fakeStock(), { api, trips: { entries: () => [], clear: vi.fn() } });
+    await flush();
+    // Main view: the list, no account/admin/trips.
+    expect(lastShadow.querySelector('.list')).not.toBeNull();
+    expect(text()).not.toContain('Signed in as');
+    expect(text()).not.toContain('📊 Admin');
+    expect(text()).not.toContain('Your trips');
+    openSettings();
+    expect(lastShadow.querySelector('[aria-label="Settings"]').getAttribute('aria-pressed')).toBe('true');
+    expect(lastShadow.querySelector('.list')).toBeNull();
+    expect(text()).toContain('✈ Your trips');
+    expect(text()).toContain('Signed in as 3954550');
+    expect(text()).toContain('📊 Admin');
+    backToMain();
+    expect(lastShadow.querySelector('.list')).not.toBeNull();
+    // The cog also works as a toggle.
+    openSettings();
+    openSettings();
+    expect(lastShadow.querySelector('.list')).not.toBeNull();
   });
 
   it('never renders null / undefined / NaN', async () => {
@@ -534,6 +575,7 @@ describe('panel', () => {
     const api = { validateKey: vi.fn(), me: vi.fn() };
     mount(fakeStock(), { api });
     await flush();
+    openSettings();
     lastShadow.querySelector('input[type=password]').value = 'short';
     button('Sign in').click();
     await flush();
@@ -548,6 +590,7 @@ describe('panel', () => {
     };
     mount(fakeStock(), { api });
     await flush();
+    openSettings();
     lastShadow.querySelector('input[type=password]').value = 'ABCDEFGH12345678';
     button('Sign in').click();
     await flush();
