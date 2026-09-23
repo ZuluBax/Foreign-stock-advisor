@@ -1,6 +1,9 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "tfsfa-api",
+  // Own Cloudflare account ("flightadvisor", created 2026-09-23) so the public server address has no
+  // personal info in it and this project has its own D1 daily limits, apart from the Shaka Workers.
+  "account_id": "c10ef50af497dced2090645cca6455da",
   "main": "src/index.ts",
   "compatibility_date": "2025-09-01",
   "observability": { "enabled": true },
@@ -37,7 +40,7 @@
     {
       "binding": "DB",
       "database_name": "tfsfa",
-      "database_id": "96a85e00-561a-4182-9bf1-d7252d7361c2",
+      "database_id": "dbd89771-277e-41f8-9a04-3a6343dc18f0",
       "migrations_dir": "../database/migrations"
     }
   ],

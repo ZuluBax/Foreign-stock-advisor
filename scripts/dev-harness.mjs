@@ -12,7 +12,7 @@ import { readFile } from 'node:fs/promises';
 
 const PORT = 5173;
 // WORKER / SCRIPT env vars let the same harness preview the release build against the live API:
-//   WORKER=https://tfsfa-api.old-account.workers.dev SCRIPT=dist/torn-foreign-stock-advisor.user.js node scripts/dev-harness.mjs
+//   WORKER=https://tfsfa-api.flightadvisor.workers.dev SCRIPT=dist/torn-foreign-stock-advisor.user.js node scripts/dev-harness.mjs
 const WORKER = process.env.WORKER ?? 'http://127.0.0.1:8787';
 const SCRIPT = process.env.SCRIPT ?? 'dist/torn-foreign-stock-advisor.dev.user.js';
 const STUB_KEY = 'DEVdevDEVdev0001';

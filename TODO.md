@@ -18,7 +18,7 @@
   **v0.3.0:** `PREDICTION_ACCESS=premium` (predictions only for server-verified Premium). Tester switch in the
   Account box for allow-listed players (`TESTER_TORN_IDS`, currently the owner 3954550) flips their own plan
   Free/Premium via real subscription rows (provider `tester`). Remove the owner from the list before launch if unwanted.
-  Install: `dist/torn-foreign-stock-advisor.user.js` (build: `API_BASE=https://tfsfa-api.old-account.workers.dev node scripts/build-userscript.mjs --release`).
+  Install: `dist/torn-foreign-stock-advisor.user.js` (build: `API_BASE=https://tfsfa-api.flightadvisor.workers.dev node scripts/build-userscript.mjs --release`).
 
 - **v0.4.0** (2026-09-23): live prediction scoring (prediction_log, every 15 min, scored at restock),
   📊 Admin section in the panel (ADMIN_TORN_IDS), recorder health checks + optional Discord alerts,
@@ -39,7 +39,7 @@
 
 ## Decisions needed (owner)
 1. ~~Turn on 24/7 recording~~ **LIVE since 2026-09-23 11:16 UTC** on the Cloudflare Free plan:
-   Worker `tfsfa-api` (https://tfsfa-api.old-account.workers.dev), D1 `tfsfa` (96a85e00-…), lean mode,
+   Worker `tfsfa-api` (https://tfsfa-api.flightadvisor.workers.dev), D1 `tfsfa` (dbd89771-…, account "flightadvisor"), lean mode,
    cap 60k rows/day. Steady state measured ~7 rows/min + 30-min snapshots ≈ 35k/day.
    Cron CPU 4–6 ms per run since v0.4.0 (Free guideline 10 ms). Missed runs now raise a health alert.
    Check in ~1–2 weeks: `node scripts/export-d1.mjs && npm run benchmark -- --data data/d1`.

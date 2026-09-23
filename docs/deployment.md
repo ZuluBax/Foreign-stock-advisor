@@ -16,9 +16,11 @@ Restock timing is **not** affected.
 
 **Hard safety cap:** `DAILY_WRITE_BUDGET` (default 60,000 rows/day across both feeds). When
 reached, history writes stop until 00:00 UTC. This matters because since 2026-09-01 the Free plan
-blocks **all D1 queries on the account** once 100k rows/day is passed, and this account also runs
-`shaka-control-centre` and `live-solar-system` on D1. 60k leaves them ~40k/day of headroom. Check
-their usage in the dashboard (D1 → Metrics) before deploying, and lower the cap if they use more.
+blocks **all D1 queries on the account** once 100k rows/day is passed. Since 2026-09-23 this project
+has its **own** Cloudflare account ("flightadvisor", id c10ef50a…, set as `account_id` in
+`worker/wrangler.jsonc`), so it no longer shares that allowance with the Shaka apps. The cap stays as a
+safety net. The same Cloudflare login owns both accounts, so Wrangler needs `account_id` (or
+`CLOUDFLARE_ACCOUNT_ID`) to know which one to use.
 
 Free plan CPU limit is 10 ms per cron run. Parsing a feed measured 0.06 ms, so there's room, but
 watch `npx wrangler tail` for "exceeded CPU" after the first deploy.
