@@ -28,10 +28,13 @@ export function createStockService({ api, now = () => Date.now(), ttlMs = 60_000
   }
 
   return {
-    /** { id, updatedAt, stale, items: [{ id, name, qty, price }] } */
+    /**
+     * { id, updatedAt, stale, items: [{ id, name, qty, price }] }
+     * One request fetches every country (small), so switching country is instant afterwards.
+     */
     async country(countryId) {
-      const res = await cached(`stock:${countryId}`, () => api.stock(countryId));
-      return res.countries?.[0] ?? null;
+      const res = await cached('stock:all', () => api.stock());
+      return res.countries?.find((c) => c.id === countryId) ?? null;
     },
     /** Full /api/item payload. */
     item(countryId, itemId) {

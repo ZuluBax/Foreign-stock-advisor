@@ -40,6 +40,7 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
   let accountOpen = false;
   let country = null;
   let listShownFor = null; // destination whose list is currently on screen (for scroll keeping)
+  let loadingCountry = false;
   let detail = null;
   let error = null;
 
@@ -129,7 +130,8 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
   function accountSection() {
     if (!api) return null;
     // Re-renders rebuild this node, so carry the open/closed state across them.
-    const wrap = h('details', { open: accountOpen, ontoggle: (e) => { accountOpen = e.target.open; } }, h('summary', {}, auth.status === 'signed_in' ? `👤 Signed in as ${auth.user.tornUserId}` : '👤 Account'));
+    // A re-rendered <details open> fires "toggle" by itself, so only react to real changes.
+    const wrap = h('details', { open: accountOpen, ontoggle: (e) => { if (e.target.open !== accountOpen) accountOpen = e.target.open; } }, h('summary', {}, auth.status === 'signed_in' ? `👤 Signed in as ${auth.user.tornUserId}` : '👤 Account'));
     if (auth.status === 'signed_in') {
       wrap.append(h('div', { class: 'row' },
         h('span', { class: 'small', style: 'flex:1' }, `Plan: ${auth.user.subscriptionStatus}`),
@@ -185,27 +187,40 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
   let adminOpen = false;
   let adminSummary = null;
   let adminError = null;
+  let adminLoading = false;
+  let adminLoadedAt = 0;
+  const ADMIN_MIN_INTERVAL_MS = 30_000; // the server serves a cached copy inside this window anyway
+
   function adminSection() {
     if (!api || auth.status !== 'signed_in' || !auth.user?.isAdmin) return null;
     return h('details', {
       open: adminOpen,
       ontoggle: (e) => {
+        // v0.4.1 bug: each render re-created this <details open>, which fired "toggle" again, which
+        // loaded, which rendered... ~10 requests/second. Only act when the open state really changes.
+        if (e.target.open === adminOpen) return;
         adminOpen = e.target.open;
         if (adminOpen) loadAdmin();
       },
     },
     h('summary', {}, '📊 Admin'),
     adminError ? h('div', { class: 'small error', role: 'alert' }, adminError) : adminView(adminSummary, now()),
-    h('button', { class: 'btn secondary', onclick: loadAdmin }, 'Refresh'));
+    h('button', { class: 'btn secondary', disabled: adminLoading, onclick: () => loadAdmin(true) }, adminLoading ? 'Loading…' : 'Refresh'));
   }
 
-  async function loadAdmin() {
+  async function loadAdmin(manual = false) {
+    if (adminLoading) return;
+    if (!manual && adminSummary && now() - adminLoadedAt < ADMIN_MIN_INTERVAL_MS) return;
+    adminLoading = true;
+    render();
     try {
       adminSummary = await api.adminSummary();
+      adminLoadedAt = now();
       adminError = null;
     } catch (err) {
       adminError = `Couldn't load admin data: ${err.message}`;
     }
+    adminLoading = false;
     render();
   }
 
@@ -243,7 +258,7 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
     const t = now();
     const dest = getDestination(state.destinationId);
     const flightMinutes = flightMinutesFor(state.destinationId, state.travelMethod);
-    const selectedHere = country?.items.some((i) => i.id === state.itemId);
+    const selectedRow = country?.items.find((i) => i.id === state.itemId) ?? null;
     // Every render rebuilds the item list, and a new list starts scrolled to the top. Carry the
     // player's scroll position over, unless they switched country (a different list entirely).
     const oldList = body.querySelector('.list');
@@ -255,13 +270,17 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
       error ? h('div', { class: 'status unknown', role: 'alert' }, error) : null,
       itemList({
         country,
+        loading: country === null && loadingCountry,
         filter: state.filter ?? 'all',
         selectedId: state.itemId,
         onSelect: selectItem,
         onFilter: (f) => { state = prefs.update({ filter: f }); render(); },
         now: t,
       }),
-      selectedHere ? itemDetail({ detail, destination: dest, flightMinutes, now: t }) : h('div', { class: 'small pad' }, 'Pick an item for price and restock details.'),
+      // The list row already has stock + price, so show those instantly; the server fills in the rest.
+      selectedRow
+        ? itemDetail({ detail, row: selectedRow, countryUpdatedAt: country.updatedAt, countryId: state.destinationId, destination: dest, flightMinutes, now: t })
+        : h('div', { class: 'small pad' }, 'Pick an item for price and restock details.'),
       // Both feed owners approved our use (2026-09-23); Prometheus asked to be credited.
       h('div', { class: 'small credit' }, 'Stock data: YATA (yata.yt) and Prometheus (prombot.co.uk). Predictions are estimates, never guarantees.'),
       accountSection(),
@@ -285,12 +304,15 @@ export function mountPanel({ prefs, stock, api, now = () => Date.now(), host = d
   }
 
   async function refresh() {
+    loadingCountry = true;
+    if (country === null) render(); // show "Loading…" straight away
     try {
       country = await stock.country(state.destinationId);
       error = null;
     } catch (err) {
       error = err.status === 503 ? 'Collecting data — check back in a minute.' : `Couldn't load stock: ${err.message}`;
     }
+    loadingCountry = false;
     render();
     await loadDetail();
   }

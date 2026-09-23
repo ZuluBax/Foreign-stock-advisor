@@ -111,10 +111,20 @@ describe('stockService', () => {
     return {
       calls,
       setFail: (v) => { fail = v; },
-      stock: async (c) => { calls.stock++; if (fail) throw new Error('down'); return { countries: [{ id: c, items: [] }] }; },
+      // Like the real API without ?country: every country in one answer.
+      stock: async () => { calls.stock++; if (fail) throw new Error('down'); return { countries: [{ id: 'jap', items: [] }, { id: 'can', items: [] }] }; },
       item: async (c, i) => { calls.item++; return { country: c, item: { id: i } }; },
     };
   }
+
+  it('fetches all countries once, so switching country needs no new request', async () => {
+    const api = fakeApi();
+    const s = createStockService({ api, now: () => 0, ttlMs: 1000 });
+    expect((await s.country('jap')).id).toBe('jap');
+    expect((await s.country('can')).id).toBe('can');
+    expect(await s.country('zzz')).toBeNull();
+    expect(api.calls.stock).toBe(1);
+  });
 
   it('caches for the TTL and shares in-flight requests', async () => {
     let t = 0;
@@ -130,14 +140,16 @@ describe('stockService', () => {
     expect(api.calls.stock).toBe(2);
   });
 
-  it('keeps showing the last good data if a refresh fails, but errors when there is none', async () => {
+  it('errors when there is no data yet, then keeps the last good data if a refresh fails', async () => {
     let t = 0;
     const api = fakeApi();
     const s = createStockService({ api, now: () => t, ttlMs: 10 });
+    api.setFail(true);
+    await expect(s.country('jap')).rejects.toThrow('down');
+    api.setFail(false);
     expect((await s.country('jap')).id).toBe('jap');
     api.setFail(true);
     t = 100;
     expect((await s.country('jap')).id).toBe('jap');
-    await expect(s.country('can')).rejects.toThrow('down');
   });
 });

@@ -66,7 +66,8 @@ export function createApiClient({ baseUrl, transport, getToken, timeoutMs = 10_0
     adminSummary: () => request('GET', '/api/admin/summary', undefined, { auth: true }),
     /** Testers only (server-checked): switch own plan between 'free' and 'premium'. */
     setTesterPlan: (plan) => request('POST', '/api/tester/plan', { plan }, { auth: true }),
-    stock: (country) => request('GET', `/api/stock?country=${encodeURIComponent(country)}`),
+    /** Every country's shelves in one call, or one country when given. */
+    stock: (country) => request('GET', country ? `/api/stock?country=${encodeURIComponent(country)}` : '/api/stock'),
     item: (country, itemId) =>
       request('GET', `/api/item?country=${encodeURIComponent(country)}&item=${encodeURIComponent(itemId)}`, undefined, { auth: 'optional' }),
   };

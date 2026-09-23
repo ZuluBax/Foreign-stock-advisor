@@ -9,6 +9,9 @@ import { getAdminSummary } from './routes/admin';
 
 type Handler = (req: Request, env: Env, ctx: ExecutionContext) => Promise<Response>;
 
+const ADMIN_MIN_INTERVAL_MS = 30_000;
+const adminCache = new Map<string, { at: number; body: string }>();
+
 const routes: Record<string, Handler> = {
   'GET /api/health': async () => json({ ok: true, service: 'tfsfa-api', time: Date.now() }),
 
@@ -35,7 +38,21 @@ const routes: Record<string, Handler> = {
     return json({ user: { tornUserId: u.tornUserId, subscriptionStatus: u.subscriptionStatus, subscriptionExpiresAt: u.subscriptionExpiresAt, isTester: u.isTester, isAdmin: u.isAdmin } });
   },
 
-  'GET /api/admin/summary': async (req, env) => getAdminSummary(env, await authenticate(env, req)),
+  // A client bug (userscript v0.4.1) re-requested this ~10x/second in a loop. Each call reads a lot
+  // of D1, and the Free plan blocks ALL D1 on the account past 5M reads/day. So a caller gets a
+  // saved copy for 30 s without touching D1 at all — even before authenticating.
+  'GET /api/admin/summary': async (req, env) => {
+    const key = req.headers.get('Authorization') ?? '';
+    const hit = adminCache.get(key);
+    if (hit && Date.now() - hit.at < ADMIN_MIN_INTERVAL_MS) {
+      return new Response(hit.body, { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store' } });
+    }
+    const res = await getAdminSummary(env, await authenticate(env, req));
+    const body = await res.text();
+    if (adminCache.size > 50) adminCache.clear(); // tiny, per-isolate, best effort
+    adminCache.set(key, { at: Date.now(), body });
+    return new Response(body, res);
+  },
 
   'POST /api/tester/plan': async (req, env) => setTesterPlan(env, await authenticate(env, req), await readJsonObject(req)),
 };

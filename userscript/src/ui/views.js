@@ -16,8 +16,8 @@ export const FILTERS = [
 ];
 
 /** Item list for one country. */
-export function itemList({ country, filter, selectedId, onSelect, onFilter, now }) {
-  if (!country) return h('div', { class: 'status unknown' }, 'No data for this country yet.');
+export function itemList({ country, loading = false, filter, selectedId, onSelect, onFilter, now }) {
+  if (!country) return h('div', { class: 'status unknown' }, loading ? 'Loading…' : 'No data for this country yet.');
   const items = country.items.filter((i) => filter === 'in' ? i.qty > 0 : filter === 'out' ? i.qty === 0 : true);
   const meta = h('div', { class: 'meta' },
     country.updatedAt ? `Updated ${formatAge(country.updatedAt, now)} · ${formatTct(country.updatedAt)} TCT` : 'No update time',
@@ -48,11 +48,22 @@ const STATE_TEXT = {
 };
 
 /** Detail card for one item: stock, price, restock prediction, and when to leave. */
-export function itemDetail({ detail, destination, flightMinutes, now }) {
+export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, countryId = null, destination, flightMinutes, now }) {
+  // Until the server's full answer arrives, show what the list already knows (stock + price).
+  const detail = full ?? (row && {
+    country: countryId,
+    item: { id: row.id, name: row.name },
+    current: { qty: row.qty, price: row.price, seenAt: countryUpdatedAt ?? now, stale: false },
+    price: { current: row.price },
+    prediction: null,
+    stats: null,
+    loadingMore: true,
+  });
   if (!detail) return h('div', { class: 'status unknown' }, 'Pick an item above.');
   const { current, price, prediction, stats } = detail;
   const inStock = (current?.qty ?? 0) > 0;
   const locked = Boolean(detail.premiumRequired) && !inStock;
+  const partial = Boolean(detail.loadingMore);
   const plan = planFlight({ prediction, flightMinutes, now, inStock });
   const [stateLabel, stateClass] = STATE_TEXT[plan.state];
 
@@ -60,13 +71,15 @@ export function itemDetail({ detail, destination, flightMinutes, now }) {
     ['Stock now', current ? (inStock ? fmtQty(current.qty) : 'Sold out') : '–'],
     ['Last seen', current ? `${formatTct(current.seenAt)} TCT (${formatAge(current.seenAt, now)})` : '–'],
     ['Price now', fmtMoney(price?.current)],
-    ['Est. price on arrival', price ? `${fmtMoney(price.estimate)}` : '–'],
-    ['Likely price range', price ? `${fmtMoney(price.low)} – ${fmtMoney(price.high)}` : '–'],
+    ['Est. price on arrival', price?.estimate != null ? fmtMoney(price.estimate) : partial ? '…' : '–'],
+    ['Likely price range', price?.low != null ? `${fmtMoney(price.low)} – ${fmtMoney(price.high)}` : partial ? '…' : '–'],
     ['Your flight', formatDuration(flightMinutes)],
   ];
 
   const restock = [];
-  if (detail.premiumRequired && !inStock) {
+  if (partial) {
+    restock.push(h('div', { class: 'small' }, 'Loading price estimate and restock details…'));
+  } else if (detail.premiumRequired && !inStock) {
     // Spec §20: say what Premium adds, once, without nagging.
     restock.push(
       h('div', {}, '⭐ PREMIUM FEATURE'),
@@ -108,10 +121,10 @@ export function itemDetail({ detail, destination, flightMinutes, now }) {
     h('dl', {}, rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
     h('div', { class: 'restock' }, h('div', { class: 'section-title' }, 'Restock', h('span', { class: 'badge beta', title: 'Predictions are still being tested against real restocks' }, 'BETA')), ...restock),
     // Free users on an empty shelf: no flight state at all — "LOW CONFIDENCE" would be misleading.
-    locked ? null : h('div', { class: `status ${stateClass}` }, stateLabel),
-    ...(locked ? [] : leave),
+    locked || partial ? null : h('div', { class: `status ${stateClass}` }, stateLabel),
+    ...(locked || partial ? [] : leave),
     // Confidence is about the restock prediction, which doesn't apply while the shelf is stocked.
-    inStock || locked ? null : h('div', { class: 'small' }, `Confidence: ${plan.confidence}. ${plan.reasons.join(' ')}`),
+    inStock || locked || partial ? null : h('div', { class: 'small' }, `Confidence: ${plan.confidence}. ${plan.reasons.join(' ')}`),
     price?.stale ? h('div', { class: 'small warn' }, 'Price data is more than 2 hours old.') : null,
   );
 }

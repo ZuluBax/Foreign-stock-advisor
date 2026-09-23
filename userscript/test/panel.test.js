@@ -263,6 +263,100 @@ describe('panel', () => {
     expect(text()).not.toContain('📊 Admin');
   });
 
+  it('does not re-load the admin dashboard in a loop (v0.4.1 bug)', async () => {
+    prefs.setToken('tok');
+    const api = {
+      validateKey: vi.fn(),
+      me: vi.fn(async () => ({ user: { tornUserId: 3954550, subscriptionStatus: 'premium', isTester: true, isAdmin: true } })),
+      adminSummary: vi.fn(async () => ({ users: { total: 1, free: 0, premium: 1, expiringIn7Days: 0 }, recorder: [], data: { restocksToday: 0, feedRowsRecorded: 0, shelvesWithHistory: { atLeast1: 0, atLeast5: 0, atLeast20: 0 } }, predictions: {}, accuracy: [], xanaxAccuracy: [], health: { open: {}, events: [] } })),
+    };
+    mount(fakeStock(), { api });
+    await flush();
+    const adminDetails = () => [...lastShadow.querySelectorAll('details')].find((d) => d.textContent.includes('📊 Admin'));
+    const a = adminDetails();
+    a.open = true;
+    a.dispatchEvent(new Event('toggle'));
+    await flush();
+    // Browsers fire "toggle" on a freshly rendered <details open>; simulate that a few times.
+    for (let i = 0; i < 5; i++) {
+      adminDetails().dispatchEvent(new Event('toggle'));
+      await flush();
+    }
+    expect(api.adminSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows stock and price instantly while the item details are still loading', async () => {
+    const stock = fakeStock();
+    let release;
+    stock.item.mockImplementation(() => new Promise((r) => { release = () => r(xanaxDetail()); }));
+    mount(stock);
+    await flush();
+    expect(text()).toContain('Stock nowSold out');
+    expect(text()).toContain('Price now$830,000');
+    expect(text()).toContain('Loading price estimate and restock details');
+    expect(text()).not.toContain('Pick an item above');
+    release();
+    await flush();
+    expect(text()).toContain('Est. price on arrival$831,000');
+    expect(text()).not.toContain('Loading price estimate');
+  });
+
+  it('says Loading… (not "no data") while the list is on its way', async () => {
+    const stock = fakeStock();
+    stock.country.mockImplementation(() => new Promise(() => {})); // never answers
+    mount(stock);
+    await flush();
+    expect(text()).toContain('Loading…');
+    expect(text()).not.toContain('No data for this country yet');
+  });
+
+  it('does not re-load the admin dashboard in a loop (v0.4.1 bug)', async () => {
+    prefs.setToken('tok');
+    const api = {
+      validateKey: vi.fn(),
+      me: vi.fn(async () => ({ user: { tornUserId: 3954550, subscriptionStatus: 'premium', isTester: true, isAdmin: true } })),
+      adminSummary: vi.fn(async () => ({ users: { total: 1, free: 0, premium: 1, expiringIn7Days: 0 }, recorder: [], data: { restocksToday: 0, feedRowsRecorded: 0, shelvesWithHistory: { atLeast1: 0, atLeast5: 0, atLeast20: 0 } }, predictions: {}, accuracy: [], xanaxAccuracy: [], health: { open: {}, events: [] } })),
+    };
+    mount(fakeStock(), { api });
+    await flush();
+    const adminDetails = () => [...lastShadow.querySelectorAll('details')].find((d) => d.textContent.includes('📊 Admin'));
+    const a = adminDetails();
+    a.open = true;
+    a.dispatchEvent(new Event('toggle'));
+    await flush();
+    // Browsers fire "toggle" on a freshly rendered <details open>; simulate that a few times.
+    for (let i = 0; i < 5; i++) {
+      adminDetails().dispatchEvent(new Event('toggle'));
+      await flush();
+    }
+    expect(api.adminSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows stock and price instantly while the item details are still loading', async () => {
+    const stock = fakeStock();
+    let release;
+    stock.item.mockImplementation(() => new Promise((r) => { release = () => r(xanaxDetail()); }));
+    mount(stock);
+    await flush();
+    expect(text()).toContain('Stock nowSold out');
+    expect(text()).toContain('Price now$830,000');
+    expect(text()).toContain('Loading price estimate and restock details');
+    expect(text()).not.toContain('Pick an item above');
+    release();
+    await flush();
+    expect(text()).toContain('Est. price on arrival$831,000');
+    expect(text()).not.toContain('Loading price estimate');
+  });
+
+  it('says Loading… (not "no data") while the list is on its way', async () => {
+    const stock = fakeStock();
+    stock.country.mockImplementation(() => new Promise(() => {})); // never answers
+    mount(stock);
+    await flush();
+    expect(text()).toContain('Loading…');
+    expect(text()).not.toContain('No data for this country yet');
+  });
+
   it('never renders null / undefined / NaN', async () => {
     mount(fakeStock({ detail: xanaxDetail({ price: null, prediction: null, current: null, stats: null }) }));
     await flush();
