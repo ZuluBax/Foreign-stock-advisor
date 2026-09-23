@@ -44,7 +44,11 @@ Refresh wrangler's login (the current token lacks `d1:write`): `npx wrangler log
 cd worker
 npx wrangler d1 create tfsfa                  # copy the database_id into wrangler.jsonc
 npx wrangler d1 migrations apply tfsfa --remote
-npx wrangler secret put API_KEY_PEPPER        # paste a long random string
+# Set the pepper from a temp JSON file, then delete the file. Do NOT pipe the value into
+# `wrangler secret put` on Windows: on 2026-09-23 that silently stored an empty value and
+# sign-in failed with "Server is not configured".
+node -e 'require("fs").writeFileSync("pepper.json", JSON.stringify({API_KEY_PEPPER: require("crypto").randomBytes(48).toString("base64url")}))'
+npx wrangler secret bulk pepper.json && rm pepper.json
 # set "COLLECTOR_ENABLED": "true" in wrangler.jsonc
 npx wrangler deploy
 ```
