@@ -27,10 +27,10 @@ const ACCURACY_SAMPLE = 400; // newest scored predictions for this shelf, all mo
 const COUNTRY_RE = /^[a-z]{3}$/;
 
 /** The recorder's current view of every shelf, plus hourly Torn market prices (profit). One query. */
-export async function loadState(env: Env): Promise<(CollectorState & { market: MarketState | null }) | null> {
-  const { results } = await env.DB.prepare('SELECT provider, state_json FROM collector_state WHERE provider IN (?, ?)')
+export async function loadState(env: Env): Promise<(CollectorState & { market: MarketState | null; recorderLastRunAt: number }) | null> {
+  const { results } = await env.DB.prepare('SELECT provider, state_json, updated_at FROM collector_state WHERE provider IN (?, ?)')
     .bind(STOCK_SOURCE, MARKET_ROW)
-    .all<{ provider: string; state_json: string }>();
+    .all<{ provider: string; state_json: string; updated_at: number }>();
   const parse = (p: string) => {
     const r = results.find((x) => x.provider === p);
     if (!r) return null;
@@ -42,7 +42,10 @@ export async function loadState(env: Env): Promise<(CollectorState & { market: M
   };
   const stock = parse(STOCK_SOURCE);
   if (!stock) return null;
-  return { ...emptyState(), ...stock, market: parse(MARKET_ROW) };
+  // When the recorder last saved: lets the admin's userscript notice a stopped cron (2026-09-24: it
+  // stopped for 55 min with no alert, because the health check itself runs inside the cron).
+  const recorderLastRunAt = results.find((x) => x.provider === STOCK_SOURCE)!.updated_at;
+  return { ...emptyState(), ...stock, market: parse(MARKET_ROW), recorderLastRunAt };
 }
 
 /** Torn market value for an item, or null when we have none (no key yet, or not traded). */
@@ -77,7 +80,7 @@ export async function getStock(env: Env, url: URL, now = Date.now()): Promise<Re
   });
   if (only && countries.length === 0) throw new HttpError(404, 'unknown_country', 'No data for that country.');
   return json(
-    { source: STOCK_SOURCE, generatedAt: now, countries, marketPricesAt: state.market?.fetchedAt || null },
+    { source: STOCK_SOURCE, generatedAt: now, countries, marketPricesAt: state.market?.fetchedAt || null, recorderLastRunAt: state.recorderLastRunAt },
     200,
     { 'Cache-Control': 'public, max-age=60' },
   );

@@ -48,6 +48,7 @@ describe('GET /api/stock', () => {
     expect(jap.items.map((i: any) => i.name)).toEqual(['Axe', 'Xanax']);
     expect(jap.stale).toBe(false);
     expect(body.countries.find((c: any) => c.id === 'can').stale).toBe(true);
+    expect(body.recorderLastRunAt).toBe(NOW); // the admin's "recorder stopped" check reads this
   });
 
   it('filters by country and validates input', async () => {

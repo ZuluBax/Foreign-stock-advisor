@@ -6,6 +6,7 @@ import { h } from './dom.js';
 import { itemList, itemDetail, adminView, accuracyLine, tripsView, bestTripsView } from './views.js';
 import { bestTrips } from '../util/bestTrips.js';
 import { MAX_WATCHES } from '../services/alerts.js';
+import { recorderLateMinutes } from '../services/recorderWatch.js';
 import { flagEl } from './flags.js';
 import { tctDateWithLocal } from '../util/time.js';
 import { DESTINATIONS, TRAVEL_METHODS, getDestination, flightMinutesFor } from '../config/destinations.js';
@@ -94,6 +95,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
   // "Best trips right now" view: every country ranked by profit per hour (Premium adds predicted restocks).
   let showBest = false;
   let allCountries = null;
+  let recorderLastRunAt = null; // admins: banner when the server's recorder has stopped
   let bestPredictions = null; // Map "country:itemId" -> { prediction, confidence }
   let bestPredictionsError = null;
   const settingsBtn = h('button', {
@@ -486,8 +488,12 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     const oldList = body.querySelector('.list');
     const keepScroll = oldList && listShownFor === state.destinationId ? oldList.scrollTop : 0;
     listShownFor = state.destinationId;
+    const recorderLate = auth.user?.isAdmin ? recorderLateMinutes(recorderLastRunAt, t) : null;
     // replaceChildren() renders null as the text "null", so drop empty slots first.
     body.replaceChildren(...[
+      recorderLate !== null
+        ? h('div', { class: 'recorder-down', role: 'alert' }, `⚠️ Recorder stopped — last recorded ${recorderLate} min ago. Fix: in worker/ run "npx wrangler triggers deploy".`)
+        : null,
       controls(),
       h('button', { class: 'btn secondary best-btn', onclick: openBest }, '✈ Best trips right now'),
       error ? h('div', { class: 'status unknown', role: 'alert' }, error) : null,
@@ -565,6 +571,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     if (country === null) render(); // show "Loading…" straight away
     try {
       country = await stock.country(state.destinationId);
+      recorderLastRunAt = await stock.recorderLastRunAt?.().catch(() => null) ?? null;
       error = null;
     } catch (err) {
       error = err.status === 503 ? 'Collecting data — check back in a minute.' : `Couldn't load stock: ${err.message}`;

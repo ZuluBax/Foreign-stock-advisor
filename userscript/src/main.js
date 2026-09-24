@@ -6,6 +6,7 @@ import { createApiClient, gmTransport } from './services/apiClient.js';
 import { createStockService } from './services/stockService.js';
 import { mountPanel } from './ui/panel.js';
 import { createAlerter, CHECK_EVERY_MS } from './services/alerts.js';
+import { createRecorderWatch, WATCH_EVERY_MS } from './services/recorderWatch.js';
 import { flightMinutesFor, getDestination, DESTINATIONS, setLearnedFlightTimes } from './config/destinations.js';
 import { parseAbroadShop, parseFlight, parseTravelAgency } from './torn/pages.js';
 import { createTripLog } from './services/tripLog.js';
@@ -34,6 +35,9 @@ function start() {
   };
   const alerter = createAlerter({ stock, prefs, storage: gmStorage(), notify, flightMinutesFor, getDestination });
   setInterval(() => alerter.check().catch(() => {}), CHECK_EVERY_MS);
+  // Admins only (checked inside): warns once if the server's stock recorder stops.
+  const recorderWatch = createRecorderWatch({ stock, prefs, storage: gmStorage(), notify });
+  setInterval(() => recorderWatch.check().catch(() => {}), WATCH_EVERY_MS);
 }
 
 /**

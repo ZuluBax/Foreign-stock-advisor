@@ -136,7 +136,7 @@
   (GraphQL `workersInvocationsScheduled`) showed no runs at all, no errors, no status-page incident. Came back
   ~5 min after `npx wrangler triggers deploy` (run from `worker/`). First run back: 49.5 ms CPU (Free limit 10 ms).
   **Gap in monitoring:** the health check runs inside the cron, so a stopped cron raises no alert. Next: an
-  outside check (e.g. admin panel shows "last recorded N min ago" in red). Also watch how often runs are
+  outside check — BUILT in v0.14.0 (admin banner + one desktop notification per outage). Also watch how often runs are
   `raced` (the 17:21 run didn't save state) and why cron CPU rose to 14–26 ms before any of that day's deploys.
 
 ## Known small issues

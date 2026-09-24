@@ -130,6 +130,7 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .pay a { color: var(--accent); }
 .pay-price { font-weight: 700; color: var(--warn); }
 .pay-deal { font-weight: 700; color: var(--accent); }
+.recorder-down { font-size: 12px; font-weight: 700; color: var(--bad); border: 1px solid var(--bad); border-radius: 6px; padding: 6px 8px; }
 .best { display: grid; gap: 6px; }
 .best-row {
   all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 2px; padding: 6px 8px;

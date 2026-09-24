@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mountPanel } from '../src/ui/panel.js';
 import { createPrefsStore } from '../src/storage/prefs.js';
-import { bestInStockId } from '../src/ui/views.js';
+import { bestInStockId, adminView } from '../src/ui/views.js';
 
 // Shadow root is closed in production; open it here so tests can inspect it.
 const realAttach = Element.prototype.attachShadow;
@@ -235,6 +235,36 @@ describe('panel', () => {
     mount(fakeStock({ detail: xanaxDetail({ prediction: null, stats: { restocksSeen: 3, sellOutSeen: false } }) }));
     await flush();
     expect(text()).toContain('already empty when we started watching');
+  });
+
+  it('warns admins (only) at the top when the stock recorder has stopped', async () => {
+    const stock = { ...fakeStock(), recorderLastRunAt: vi.fn(async () => NOW - 12 * MIN) };
+    const as = (isAdmin) => ({ validateKey: vi.fn(), me: vi.fn(async () => ({ user: { tornUserId: 1, subscriptionStatus: 'free', isTester: false, isAdmin } })) });
+    prefs.setToken('tok');
+    mount(stock, { api: as(true) });
+    await flush();
+    expect(lastShadow.querySelector('.recorder-down')?.textContent).toBe('⚠️ Recorder stopped — last recorded 12 min ago. Fix: in worker/ run "npx wrangler triggers deploy".');
+
+    document.body.innerHTML = '';
+    mount(stock, { api: as(false) });
+    await flush();
+    expect(lastShadow.querySelector('.recorder-down')).toBeNull();
+
+    document.body.innerHTML = '';
+    stock.recorderLastRunAt.mockResolvedValue(NOW - MIN); // running fine
+    mount(stock, { api: as(true) });
+    await flush();
+    expect(lastShadow.querySelector('.recorder-down')).toBeNull();
+  });
+
+  it('marks a stopped recorder in red in the admin dashboard', () => {
+    const base = { users: { total: 1, free: 1, premium: 0, expiringIn7Days: 0 }, data: { restocksToday: 0, feedRowsRecorded: 0, shelvesWithHistory: { atLeast1: 0, atLeast5: 0, atLeast20: 0 } }, predictions: {}, accuracy: [], xanaxAccuracy: [], health: { open: {}, events: [] } };
+    const row = (provider, agoMin) => ({ provider, lastRunAt: NOW - agoMin * MIN, writesToday: 0, capped: false, shelves: 1, emptyNow: 0 });
+    const el = adminView({ ...base, recorder: [row('yata', 8), row('prometheus', 8)] }, NOW);
+    const lines = [...el.querySelectorAll('.small')].filter((d) => /last run/.test(d.textContent));
+    expect(lines[0].className).toContain('error'); // YATA: every minute, 8 min is a stop
+    expect(lines[0].textContent.startsWith('⚠️ STOPPED? yata:')).toBe(true);
+    expect(lines[1].className).not.toContain('error'); // Prometheus: every 5 min, 8 min is normal
   });
 
   it('shows the admin dashboard only to admins, loaded from the server', async () => {

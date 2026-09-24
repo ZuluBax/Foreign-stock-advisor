@@ -36,6 +36,11 @@ export function createStockService({ api, now = () => Date.now(), ttlMs = 60_000
       const res = await cached('stock:all', () => api.stock());
       return res.countries?.find((c) => c.id === countryId) ?? null;
     },
+    /** When the server's recorder last saved (same single request as country()); null if unknown. */
+    async recorderLastRunAt() {
+      const res = await cached('stock:all', () => api.stock());
+      return Number.isFinite(res.recorderLastRunAt) ? res.recorderLastRunAt : null;
+    },
     /** Every country (same single request as country()). */
     async all() {
       const res = await cached('stock:all', () => api.stock());
