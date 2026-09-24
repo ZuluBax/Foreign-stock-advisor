@@ -2,8 +2,10 @@
 
 import { h, fmtMoney, fmtQty } from './dom.js';
 import { formatTct, formatAge, formatDuration, tctWithLocal, tctRangeWithLocal } from '../util/time.js';
-import { planFlight, nextReachableRestock } from '../../../prediction-engine/src/flight.ts';
+import { planFlight, nextReachableRestock, LANDING_WINDOW } from '../../../prediction-engine/src/flight.ts';
 import { flagEl } from './flags.js';
+
+const LANDING_TEXT = `${LANDING_WINDOW.afterMin}–${LANDING_WINDOW.byMin} min after the restock`;
 import { profitEach, profitPerTrip, parseCapacity, profitAfterFee, FEE_OPTIONS, feeFor, tripAfterFee } from '../util/profit.js';
 
 const perHourText = (r) => `${signedMoney(r.perHour)}/hour${r.perHourIsPerItem ? ' per item' : ''}`;
@@ -94,7 +96,7 @@ export function bestTripsView({ rows, premium, predictionsError = null, hasCapac
           h('strong', { class: 'gain' }, r.trip !== null ? `${signedMoney(r.trip)} per trip (${r.units})` : `${signedMoney(r.each)} each`),
           h('span', { class: 'small' }, ` · ${perHourText(r)} · fly ${formatDuration(r.flightMinutes)}`)),
         r.kind === 'restock'
-          ? h('div', { class: 'small warn' }, `⭐ Sold out now — restock ≈ ${tctWithLocal(r.restockAt)}${r.waitMin ? ` (wait ~${r.waitMin}m after landing)` : ''} · ${r.confidence.toLowerCase()} confidence`)
+          ? h('div', { class: 'small warn' }, `⭐ Sold out now — restock ≈ ${tctWithLocal(r.restockAt)} · ${r.confidence.toLowerCase()} confidence`)
           : h('div', { class: `small${r.lowStock ? ' warn' : ''}` }, r.lowStock ? `Only ${fmtQty(r.qty)} left — may sell out before you land` : `${fmtQty(r.qty)} in stock now`))));
   return h('div', { class: 'detail' },
     h('div', { class: 'small' }, `If you leave now, flying ${methodLabel}${feeLabel ? `, selling with ${feeLabel}` : ''}. Ranked by profit per hour there and back.`),
@@ -188,7 +190,8 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
     // Product rule: never "WILL restock at" — always approximate, always with a window.
     restock.push(
       h('div', {}, 'Predicted restock: approximately ', h('strong', {}, tctWithLocal(prediction.optimal))),
-      h('div', {}, `Likely window: ${tctRangeWithLocal(prediction.earliest, prediction.latest)}`),
+      // "Restock", not just "window": players read a bare window as a time to leave (2026-09-24).
+      h('div', {}, `Restock likely between: ${tctRangeWithLocal(prediction.earliest, prediction.latest)}`),
     );
   } else if (stats?.sellOutSeen === false) {
     // We started watching after it sold out, so we don't know how long it has been empty.
@@ -205,16 +208,16 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
   if (plan.departOptimal !== null && !inStock) {
     if (plan.state === 'WAIT') leave.push(h('div', {}, 'Leave at ', h('strong', {}, tctWithLocal(plan.departOptimal)), ` (in ${formatDuration(plan.minutesUntilDeparture)})`));
     if (plan.state === 'FLIGHT_WINDOW_OPEN') leave.push(h('div', {}, h('strong', {}, 'Fly now'), ` — you'd land ${tctWithLocal(plan.arriveIfLeaveNow)}`));
-    if (plan.lateRisk && plan.state !== 'LATE') leave.push(h('div', { class: 'small warn' }, 'Leaving now lands after the most likely restock time.'));
-    if (plan.state === 'LATE') leave.push(h('div', { class: 'small' }, 'You would probably land after the restock.'));
-    leave.push(h('div', { class: 'small' }, `Departure window: ${tctRangeWithLocal(plan.departEarliest, plan.departLatest)}`));
+    if (plan.state === 'LATE') leave.push(h('div', { class: 'small' }, 'You would probably land too long after the restock.'));
+    // Once LATE the leave window is in the past: showing it only confuses (seen 2026-09-24).
+    if (plan.state !== 'LATE') leave.push(h('div', { class: 'small' }, `Leave between ${tctRangeWithLocal(plan.departEarliest, plan.departLatest)} to land ${LANDING_TEXT}.`));
   }
   if (later) {
     const ahead = later.restocksAhead + 1;
     leave.push(h('div', { class: 'later' },
       h('div', {}, 'Too late for that one. Next chance: restock ≈ ', h('strong', {}, tctWithLocal(later.optimal))),
       h('div', {}, 'Leave at ', h('strong', {}, tctWithLocal(later.departOptimal)), ` (in ${formatDuration((later.departOptimal - now) / 60_000)})`),
-      h('div', { class: 'small' }, `Departure window: ${tctRangeWithLocal(later.departEarliest, later.departLatest)}`),
+      h('div', { class: 'small' }, `Leave between ${tctRangeWithLocal(later.departEarliest, later.departLatest)} to land ${LANDING_TEXT}.`),
       h('div', { class: 'small warn' }, `Less certain: ${ahead} restocks ahead, using the usual ${formatDuration(stats.cycle.medianMinutes)} gap between restocks here.`)));
   }
 

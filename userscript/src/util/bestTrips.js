@@ -3,15 +3,15 @@
 //
 //   profit per item = Torn market value × (1 − chosen selling fee) − price abroad (what you keep)
 //   profit per trip = profit per item × units (what's on the shelf, up to the carry limit)
-//   hours           = there-and-back flight time (+ any wait abroad for a predicted restock)
+//   hours           = there-and-back flight time
 //
 // In stock now → always considered (it may sell out while flying; low stock is flagged).
-// Sold out now → only with a Premium restock prediction whose window we'd land inside of (or at most
-// MAX_WAIT_MIN before the likely time). LOW-confidence predictions are left out, like planFlight does.
+// Sold out now → only with a Premium restock prediction where leaving NOW lands 1–4 min after the
+// predicted restock (LANDING_WINDOW: never wait abroad with cash, never land to an empty shelf).
+// LOW-confidence predictions are left out, like planFlight does.
 
 import { profitAfterFee } from './profit.js';
-
-export const MAX_WAIT_MIN = 30;
+import { LANDING_WINDOW } from '../../../prediction-engine/src/flight.ts';
 
 /**
  * @param {object} o
@@ -37,7 +37,6 @@ export function bestTrips({ countries, predictions = null, method, capacity = nu
       if (each === null || each <= 0) continue;
       let kind;
       let units;
-      let waitMin = 0;
       let restockAt = null;
       let confidence = null;
       if (it.qty > 0) {
@@ -46,15 +45,14 @@ export function bestTrips({ countries, predictions = null, method, capacity = nu
       } else {
         const p = predictions?.get(`${c.id}:${it.id}`);
         if (!p?.prediction || p.confidence === 'LOW') continue;
-        if (arrive > p.prediction.latest) continue; // we'd land after the likely restock window
-        waitMin = Math.max(0, Math.round((p.prediction.optimal - arrive) / 60_000));
-        if (waitMin > MAX_WAIT_MIN) continue; // too early: better to leave later (see the item's own timing)
+        const landMin = (arrive - p.prediction.optimal) / 60_000; // minutes after the predicted restock
+        if (landMin < LANDING_WINDOW.afterMin || landMin > LANDING_WINDOW.byMin) continue; // not a "leave now" trip
         kind = 'restock';
         units = cap; // flying for the restock: plan for a full load
         restockAt = p.prediction.optimal;
         confidence = p.confidence;
       }
-      const hours = (2 * flight + waitMin) / 60;
+      const hours = (2 * flight) / 60;
       const trip = units ? each * units : null;
       rows.push({
         country: c.id,
@@ -69,7 +67,6 @@ export function bestTrips({ countries, predictions = null, method, capacity = nu
         qty: it.qty,
         lowStock: kind === 'in-stock' && cap !== null && it.qty < cap,
         kind,
-        waitMin,
         restockAt,
         confidence,
       });

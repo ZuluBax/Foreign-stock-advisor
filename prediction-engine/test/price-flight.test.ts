@@ -59,23 +59,27 @@ const pred = (optimalOffsetMin: number, width = 20, n = 30): Prediction => ({
 });
 
 describe('planFlight', () => {
-  // Restock predicted 12:43 (window 12:33–12:53), flight 7h 18m -> leave 05:25.
+  // Restock predicted 12:43 (window 12:33–12:53), flight 7h 18m -> leave 05:26–05:29 to land 12:44–12:47.
   const restock = Date.UTC(2026, 8, 23, 12, 43);
   const p: Prediction = { model: 't', asOf: T0, optimal: restock, earliest: restock - 10 * MIN, latest: restock + 10 * MIN, sampleSize: 40 };
 
   it('works out the spec example', () => {
     const plan = planFlight({ prediction: p, flightMinutes: 438, now: Date.UTC(2026, 8, 23, 3, 0) });
-    expect(new Date(plan.departOptimal!).toISOString()).toBe('2026-09-23T05:25:00.000Z');
+    expect(new Date(plan.departOptimal!).toISOString()).toBe('2026-09-23T05:26:00.000Z');
+    expect(new Date(plan.departLatest!).toISOString()).toBe('2026-09-23T05:29:00.000Z');
     expect(plan.state).toBe('WAIT');
-    expect(plan.minutesUntilDeparture).toBe(145);
-    expect(plan.expectedArrival).toBe(restock);
+    expect(plan.minutesUntilDeparture).toBe(146);
+    expect(plan.expectedArrival).toBe(restock + MIN);
   });
 
-  it('opens the window, flags late risk after optimal, then goes LATE', () => {
+  it('only says go when you would land 1–4 min after the restock (owner rule, 2026-09-24)', () => {
     const at = (h: number, m: number) => planFlight({ prediction: p, flightMinutes: 438, now: Date.UTC(2026, 8, 23, h, m) });
-    expect(at(5, 20)).toMatchObject({ state: 'FLIGHT_WINDOW_OPEN', lateRisk: false });
-    expect(at(5, 30)).toMatchObject({ state: 'FLIGHT_WINDOW_OPEN', lateRisk: true });
-    expect(at(5, 40).state).toBe('LATE');
+    // 05:25 would land 12:43, right on the restock: still WAIT (never early, even inside the restock window).
+    expect(at(5, 25).state).toBe('WAIT');
+    expect(at(5, 26)).toMatchObject({ state: 'FLIGHT_WINDOW_OPEN', lateRisk: false });
+    expect(at(5, 29)).toMatchObject({ state: 'FLIGHT_WINDOW_OPEN', lateRisk: true });
+    // 05:30 lands 12:48: 5 min after, the stock may be going. LATE, even though the restock window runs to 12:53.
+    expect(at(5, 30).state).toBe('LATE');
   });
 
   it('is LOW_CONFIDENCE with no prediction or thin history, and says why', () => {
@@ -119,9 +123,22 @@ describe('restockCycle / nextReachableRestock', () => {
     const later = nextReachableRestock({ prediction: p, cycle: { medianMinutes: 136, spreadMinutes: 11 }, flightMinutes: 158, now: at(21, 50) })!;
     expect(later.restocksAhead).toBe(1);
     expect(later.optimal).toBe(at(23, 46) + 136 * MIN); // ~02:02
-    expect(later.departOptimal).toBe(later.optimal - 158 * MIN); // ~23:24
+    expect(later.departOptimal).toBe(later.optimal + MIN - 158 * MIN); // land 1 min after, ~23:25
+    expect(later.departLatest).toBe(later.optimal + 4 * MIN - 158 * MIN);
     expect(later.earliest).toBe(at(23, 38) + (136 - 11) * MIN); // one step ahead = one wobble wider
     expect(later.latest).toBe(at(23, 57) + (136 + 11) * MIN);
+  });
+
+  it('this morning (2026-09-24, Japan Xanax, Airstrip 149 min): leave window is 3 min, not 40', async () => {
+    const { nextReachableRestock } = await import('../src/index.ts');
+    const d = (h: number, m: number, s = 0) => Date.UTC(2026, 8, 24, h, m, s);
+    // Real prediction made 07:00 TCT; the old rule said "leave 08:23–09:03", and 09:03 would have landed
+    // 11:32 — after the real 10:52 restock had sold out (11:11).
+    const p: Prediction = { model: 'empty-conditional', asOf: d(7, 0), earliest: d(8, 48, 29), optimal: d(8, 54, 13), latest: d(9, 6, 40), sampleSize: 8 };
+    const later = nextReachableRestock({ prediction: p, cycle: { medianMinutes: 135, spreadMinutes: 11 }, flightMinutes: 149, now: d(8, 28) })!;
+    expect(later.optimal).toBe(d(11, 9, 13));
+    expect(later.departEarliest).toBe(d(8, 41, 13));
+    expect(later.departLatest).toBe(d(8, 44, 13));
   });
 
   it('stays out of the way when you can still make the predicted restock, or there is no pattern', async () => {

@@ -32,6 +32,16 @@
   with restocked (free) and time-to-leave (Premium) alerts via GM_notification.
   Live scoreboard at release: our main model 80% within ±5 min (60 checked) vs simple timer 43% (56).
 
+- **v0.13.0** (2026-09-24) — **owner rule: land 1–4 min AFTER the predicted restock** (`LANDING_WINDOW` in
+  `prediction-engine/src/flight.ts`). Early = standing abroad with cash (mugged); late = empty shelf.
+  Applies to the planner, later-restock projection, alerts and best trips (no more "land early and wait").
+  Leave window is now 3 min wide; alerts re-check the prediction every 5 min in the last 20 min, one per spell.
+  Trigger (real data, Japan Xanax, Airstrip): alert at 08:28 TCT said leave 08:23–09:03 aiming at ≈11:09;
+  real restock 10:52:37, sold out 11:11. Owner landed ~10:59 and got 839. Leaving at 09:03 would have missed.
+  **Open risk:** the new rule leans hard on the prediction. That morning the projected later restock was 17 min
+  late, so the new leave time (08:41) would have landed 11:10 — 1 min before sell-out. Improving the
+  "later restock" guess (projections 2+ restocks ahead) is now the most valuable prediction work.
+
 ## Early findings (first ~10 minutes of real data, 2026-09-23 — NOT conclusive)
 - Restocks did not land on :00/:15/:30/:45 (0 of 7), even though Prometheus publishes them that way.
 - 39 of 63 Prometheus predictions were already in the past when fetched.

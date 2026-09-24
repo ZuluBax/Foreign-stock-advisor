@@ -32,7 +32,7 @@ const JAPAN = {
   ],
 };
 
-// Restock ~12:43 TCT; Japan standard flight 3h33m (Torn, 2026-09-23) -> leave ~09:10.
+// Restock ~12:43 TCT; Japan standard flight 3h33m (Torn, 2026-09-23) -> leave 09:11 to land 12:44.
 function xanaxDetail(overrides = {}) {
   const optimal = Date.UTC(2026, 8, 23, 12, 43);
   return {
@@ -85,9 +85,10 @@ describe('panel', () => {
     await flush();
     expect(text()).toContain('Est. price on arrival$831,000');
     expect(text()).toContain('Predicted restock: approximately 12:43 TCT');
-    expect(text()).toContain('Likely window: 12:33 – 12:53 TCT');
+    expect(text()).toContain('Restock likely between: 12:33 – 12:53 TCT');
     expect(text()).toContain('WAIT');
-    expect(text()).toContain('Leave at 09:10 TCT');
+    expect(text()).toContain('Leave at 09:11 TCT');
+    expect(text()).toContain('Leave between 09:11 – 09:14 TCT to land 1–4 min after the restock.');
     expect(text()).toContain('BETA');
     // Product rule: never promise.
     expect(text()).not.toMatch(/WILL (spawn|restock)/i);
@@ -99,7 +100,7 @@ describe('panel', () => {
     const sel = lastShadow.querySelector('[aria-label="Travel method"]');
     sel.value = 'business'; // 213 * 0.3 = 64 min
     sel.dispatchEvent(new Event('change'));
-    expect(text()).toContain('Leave at 11:39 TCT');
+    expect(text()).toContain('Leave at 11:40 TCT');
   });
 
   it('says "not enough history" instead of guessing', async () => {
@@ -646,13 +647,13 @@ describe('panel', () => {
       expect(lastShadow.querySelector('.best-row')).toBeNull(); // back on the main view
     });
 
-    it('Premium adds a sold-out item predicted to restock when you land', async () => {
+    it('Premium adds a sold-out item predicted to restock just before you land', async () => {
       prefs.setToken('tok');
       const user = { tornUserId: 1, subscriptionStatus: 'premium', subscriptionExpiresAt: NOW + 86_400_000, isTester: false };
       prefs.setUser(user);
-      const land = NOW + 26 * MIN;
+      const land = NOW + 24 * MIN; // Mexico, Standard
       const stock = withAll({
-        predictions: vi.fn(async () => ({ shelves: [{ country: 'mex', itemId: 2, confidence: 'HIGH', prediction: { earliest: land - 5 * MIN, optimal: land + 3 * MIN, latest: land + 10 * MIN } }] })),
+        predictions: vi.fn(async () => ({ shelves: [{ country: 'mex', itemId: 2, confidence: 'HIGH', prediction: { earliest: land - 10 * MIN, optimal: land - 2 * MIN, latest: land + 5 * MIN } }] })),
       });
       mount(stock, { api: { validateKey: vi.fn(), me: vi.fn(async () => ({ user, payment: null })) } });
       await flush();
@@ -694,7 +695,7 @@ describe('panel', () => {
 
   it('offers a later restock when the predicted one is out of reach on a long flight', async () => {
     // Japan standard flight 3h45m, restock predicted at 04:00 (in 1h): out of reach. Restocks come every
-    // ~2h10m, so the next reachable one is two gaps later (08:20), leaving at 04:47 (3h33m flight).
+    // ~2h10m, so the next reachable one is two gaps later (08:20), leaving at 04:48 to land 1 min after it (3h33m flight).
     const optimal = NOW + 60 * MIN;
     const detail = xanaxDetail({
       prediction: { model: 'empty-conditional', asOf: NOW, optimal, earliest: optimal - 10 * MIN, latest: optimal + 10 * MIN, sampleSize: 30 },
@@ -704,7 +705,7 @@ describe('panel', () => {
     await flush();
     expect(text()).toContain('⏳ WAIT — for a later restock');
     expect(text()).toContain('Too late for that one. Next chance: restock ≈ 08:20 TCT');
-    expect(text()).toContain('Leave at 04:47 TCT (in 1h 47m)');
+    expect(text()).toContain('Leave at 04:48 TCT (in 1h 48m)');
     expect(text()).toContain('Less certain: 3 restocks ahead, using the usual 2h 10m gap between restocks here.');
     expect(text()).not.toContain('🔴 LATE');
   });
@@ -726,7 +727,7 @@ describe('panel', () => {
     await flush();
     expect(text()).toContain('LOW CONFIDENCE'); // stays honest about the confidence
     expect(text()).toContain('Too late for that one. Next chance: restock ≈ 08:20 TCT');
-    expect(text()).toContain('Leave at 04:47 TCT');
+    expect(text()).toContain('Leave at 04:48 TCT');
   });
 
   it('never renders null / undefined / NaN', async () => {

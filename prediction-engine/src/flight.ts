@@ -2,23 +2,35 @@
 
 import type { Prediction } from './types.ts';
 
-export type FlightState = 'WAIT' | 'FLIGHT_WINDOW_OPEN' | 'LATE' | 'LOW_CONFIDENCE' | 'IN_STOCK';
+/**
+ * Owner's rule (2026-09-24): land 1–4 min AFTER the predicted restock. Landing early means standing
+ * around abroad with cash (hospitalised and mugged); landing late risks an empty shelf (Japan Xanax
+ * sold out 11–19 min after restocking). So the "leave" window is this short landing window minus the
+ * flight, not the (much wider) restock window.
+ */
+export const LANDING_WINDOW = { afterMin: 1, byMin: 4 } as const;
+const LAND_AFTER_MS = LANDING_WINDOW.afterMin * 60_000;
+const LAND_BY_MS = LANDING_WINDOW.byMin * 60_000;
+
+export type FlightState ='WAIT' | 'FLIGHT_WINDOW_OPEN' | 'LATE' | 'LOW_CONFIDENCE' | 'IN_STOCK';
 export type Confidence = 'HIGH' | 'MEDIUM' | 'LOW';
 
 export interface FlightPlan {
   state: FlightState;
   confidence: Confidence;
   flightMinutes: number;
+  /** Leave between these to land 1–4 min after the predicted restock (LANDING_WINDOW). */
   departEarliest: number | null;
+  /** = departEarliest: land 1 min after the predicted restock, while the shelf is fullest. */
   departOptimal: number | null;
   departLatest: number | null;
   /** Arrival if you leave now. */
   arriveIfLeaveNow: number;
-  /** Arrival if you leave at departOptimal. */
+  /** Arrival if you leave at departOptimal (1 min after the predicted restock). */
   expectedArrival: number | null;
   /** Minutes until departOptimal (0 once it has passed). */
   minutesUntilDeparture: number | null;
-  /** Leaving now lands after the predicted optimal time: someone may beat you to the stock. */
+  /** Leaving now lands later than the best time (still fine while the window is open). */
   lateRisk: boolean;
   /** Plain-English reasons for the confidence label, shown to the player. */
   reasons: string[];
@@ -31,7 +43,7 @@ export interface FlightPlan {
 export function confidenceFor(p: Prediction | null): { confidence: Confidence; reasons: string[] } {
   if (!p) return { confidence: 'LOW', reasons: ['No restock history for this item here yet.'] };
   const widthMin = (p.latest - p.earliest) / 60_000;
-  const reasons = [`Based on ${p.sampleSize} past restock${p.sampleSize === 1 ? '' : 's'}.`, `Likely window is ${Math.round(widthMin)} min wide.`];
+  const reasons = [`Based on ${p.sampleSize} past restock${p.sampleSize === 1 ? '' : 's'}.`, `Restock window is ${Math.round(widthMin)} min wide.`];
   if (p.sampleSize < 5) return { confidence: 'LOW', reasons: [...reasons, 'Fewer than 5 past restocks.'] };
   if (p.sampleSize < 20 || widthMin > 60) return { confidence: 'MEDIUM', reasons };
   return { confidence: 'HIGH', reasons };
@@ -58,17 +70,17 @@ export function planFlight(opts: {
     return {
       ...base,
       state: 'LOW_CONFIDENCE',
-      departEarliest: p ? p.earliest - flightMs : null,
-      departOptimal: p ? p.optimal - flightMs : null,
-      departLatest: p ? p.latest - flightMs : null,
-      expectedArrival: p?.optimal ?? null,
-      minutesUntilDeparture: p ? Math.max(0, Math.round((p.optimal - flightMs - now) / 60_000)) : null,
+      departEarliest: p ? p.optimal + LAND_AFTER_MS - flightMs : null,
+      departOptimal: p ? p.optimal + LAND_AFTER_MS - flightMs : null,
+      departLatest: p ? p.optimal + LAND_BY_MS - flightMs : null,
+      expectedArrival: p ? p.optimal + LAND_AFTER_MS : null,
+      minutesUntilDeparture: p ? Math.max(0, Math.round((p.optimal + LAND_AFTER_MS - flightMs - now) / 60_000)) : null,
       lateRisk: false,
     };
   }
-  const departEarliest = p.earliest - flightMs;
-  const departOptimal = p.optimal - flightMs;
-  const departLatest = p.latest - flightMs;
+  const departEarliest = p.optimal + LAND_AFTER_MS - flightMs;
+  const departOptimal = departEarliest;
+  const departLatest = p.optimal + LAND_BY_MS - flightMs;
   const state: FlightState = now < departEarliest ? 'WAIT' : now <= departLatest ? 'FLIGHT_WINDOW_OPEN' : 'LATE';
   return {
     ...base,
@@ -76,7 +88,7 @@ export function planFlight(opts: {
     departEarliest,
     departOptimal,
     departLatest,
-    expectedArrival: p.optimal,
+    expectedArrival: p.optimal + LAND_AFTER_MS,
     minutesUntilDeparture: Math.max(0, Math.round((departOptimal - now) / 60_000)),
     lateRisk: now > departOptimal,
   };
@@ -112,6 +124,7 @@ export interface LaterChance {
   optimal: number;
   earliest: number;
   latest: number;
+  /** Leave between departEarliest and departLatest to land 1–4 min after `optimal` (LANDING_WINDOW). */
   departOptimal: number;
   departEarliest: number;
   departLatest: number;
@@ -121,7 +134,8 @@ export interface LaterChance {
  * When the flight is longer than the gap between restocks, the leave time for the NEXT restock can
  * already be over by the time the shelf sells out (seen live 2026-09-23: Japan Xanax, ~2h10m gaps,
  * 2h38m Airstrip flight). This projects forward whole restock gaps to the first restock you can
- * still reach by leaving at its best time, widening the window by the gap's wobble for every step.
+ * still land 1–4 min after (LANDING_WINDOW). The restock window widens by the gap's wobble for every
+ * step ahead, which is why these are shown as "less certain"; the landing target stays the same.
  * Null when the predicted restock is still reachable, or there is no regular cycle to go on.
  * Looks at most MAX_AHEAD restocks ahead: further than that isn't worth showing.
  */
@@ -129,23 +143,21 @@ export function nextReachableRestock(opts: { prediction: Prediction | null; cycl
   const { prediction: p, cycle, flightMinutes, now } = opts;
   if (!p || !cycle) return null;
   const flightMs = flightMinutes * 60_000;
-  if (p.optimal - flightMs >= now) return null; // leaving at the best time is still possible
+  if (p.optimal + LAND_BY_MS - flightMs >= now) return null; // can still land in the predicted restock's landing window
   const MAX_AHEAD = 3;
   for (let k = 1; k <= MAX_AHEAD; k++) {
     const shift = k * cycle.medianMinutes * 60_000;
     const widen = k * cycle.spreadMinutes * 60_000;
     const optimal = p.optimal + shift;
-    if (optimal - flightMs < now) continue;
-    const earliest = p.earliest + shift - widen;
-    const latest = p.latest + shift + widen;
+    if (optimal + LAND_BY_MS - flightMs < now) continue;
     return {
       restocksAhead: k,
       optimal,
-      earliest,
-      latest,
-      departOptimal: optimal - flightMs,
-      departEarliest: earliest - flightMs,
-      departLatest: latest - flightMs,
+      earliest: p.earliest + shift - widen,
+      latest: p.latest + shift + widen,
+      departOptimal: optimal + LAND_AFTER_MS - flightMs,
+      departEarliest: optimal + LAND_AFTER_MS - flightMs,
+      departLatest: optimal + LAND_BY_MS - flightMs,
     };
   }
   return null;

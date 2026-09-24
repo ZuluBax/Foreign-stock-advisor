@@ -59,17 +59,41 @@ describe('alerts', () => {
   it('sends "time to leave" once when the flight window opens (Premium prediction)', async () => {
     const w = world();
     const t0 = 1_000 * MIN;
-    // Japan standard flight = 213 min. Restock predicted at t0 + 218 min -> leave around t0 + 5 min.
+    // Japan standard flight = 213 min. Restock predicted at t0 + 218 min -> leave t0 + 6..9 min to land
+    // 1–4 min after it. Leaving at +5 would land right on the restock: too early (waiting abroad).
     w.setPrediction({ model: 'empty-conditional', asOf: t0, optimal: t0 + 218 * MIN, earliest: t0 + 215 * MIN, latest: t0 + 221 * MIN, sampleSize: 20 });
     const { alerter, notify, clock } = setup({ t: t0, w });
-    await alerter.check(); // departure window not open yet (opens at +2 min)
-    expect(notify).not.toHaveBeenCalled();
-    clock.t = t0 + 3 * MIN;
     await alerter.check();
-    clock.t = t0 + 4 * MIN;
+    clock.t = t0 + 5 * MIN;
+    await alerter.check();
+    expect(notify).not.toHaveBeenCalled();
+    clock.t = t0 + 6 * MIN;
+    await alerter.check();
+    clock.t = t0 + 7 * MIN;
     await alerter.check();
     expect(notify).toHaveBeenCalledTimes(1);
     expect(notify.mock.calls[0][0]).toBe('🚨 Time to leave for Japan — Xanax');
+    expect(notify.mock.calls[0][1]).toContain('just after the predicted restock');
+  });
+
+  it('re-checks the prediction every 5 min close to leave time, and still alerts only once', async () => {
+    const w = world();
+    const t0 = 1_000 * MIN;
+    // Leave time t0 + 16 min (restock t0 + 228, flight 213): inside the last 20 min from the start.
+    let optimal = t0 + 228 * MIN;
+    w.stock.item.mockImplementation(async () => ({ prediction: { model: 'm', asOf: t0, optimal, earliest: optimal - 5 * MIN, latest: optimal + 5 * MIN, sampleSize: 20 } }));
+    const { alerter, notify, clock } = setup({ t: t0, w });
+    for (let i = 0; i <= 6; i++) {
+      clock.t = t0 + i * MIN;
+      await alerter.check();
+    }
+    expect(w.stock.item).toHaveBeenCalledTimes(2); // t0 and once 5 min have passed (not every minute)
+    optimal -= 2 * MIN; // the server's answer moves: leave at t0 + 14 now
+    for (let i = 6; i <= 20; i++) {
+      clock.t = t0 + i * MIN;
+      await alerter.check();
+    }
+    expect(notify).toHaveBeenCalledTimes(1);
   });
 
   it('re-asks for the prediction at most every 30 minutes (keeps server reads low)', async () => {
@@ -118,7 +142,7 @@ describe('alerts on long flights', () => {
   it('when the predicted restock is out of reach, alerts for a later one using the usual restock gap', async () => {
     const t0 = 1_000 * MIN;
     // Japan standard flight 213 min, but the restock is predicted in only 100 min: can't make it.
-    // Restocks here come every ~118 min, so the one after is ~218 min out: leave now.
+    // Restocks here come every ~118 min, so the one after is ~218 min out: leave at +6 to land 1 min after.
     const prediction = { model: 'empty-conditional', asOf: t0, optimal: t0 + 100 * MIN, earliest: t0 + 95 * MIN, latest: t0 + 105 * MIN, sampleSize: 20 };
     const w = {
       stock: {
@@ -130,9 +154,12 @@ describe('alerts on long flights', () => {
     await alerter.check();
     clock.t = t0 + 2 * MIN;
     await alerter.check();
+    expect(notify).not.toHaveBeenCalled(); // the old rule said go here: we'd land 16 min early
+    clock.t = t0 + 6 * MIN;
+    await alerter.check();
     expect(notify).toHaveBeenCalledTimes(1);
     expect(notify.mock.calls[0][0]).toBe('🚨 Time to leave for Japan — Xanax');
-    expect(notify.mock.calls[0][1]).toContain('Aiming for a later restock');
-    expect(notify.mock.calls[0][1]).toContain('(less certain)');
+    expect(notify.mock.calls[0][1]).toContain('just after a later restock');
+    expect(notify.mock.calls[0][1]).toContain('less certain');
   });
 });

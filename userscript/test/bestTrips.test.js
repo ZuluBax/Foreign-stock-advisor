@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestTrips, MAX_WAIT_MIN } from '../src/util/bestTrips.js';
+import { bestTrips } from '../src/util/bestTrips.js';
 
 const NOW = Date.UTC(2026, 8, 24, 12, 0);
 const MIN = 60_000;
@@ -44,27 +44,26 @@ describe('bestTrips', () => {
     expect(run([{ id: 'mex', items: [item(1, 'Gone', 0, 100, 600)] }])).toEqual([]);
   });
 
-  it('Premium: adds a sold-out item when we would land inside its likely restock window', () => {
+  it('Premium: adds a sold-out item when leaving now lands 1–4 min after its predicted restock', () => {
     const arrive = NOW + 26 * MIN;
     const predictions = new Map([
-      ['mex:1', { prediction: { earliest: arrive - 5 * MIN, optimal: arrive + 4 * MIN, latest: arrive + 15 * MIN }, confidence: 'MEDIUM' }],
+      ['mex:1', { prediction: { earliest: arrive - 15 * MIN, optimal: arrive - 2 * MIN, latest: arrive + 5 * MIN }, confidence: 'MEDIUM' }],
     ]);
     const [r] = run([{ id: 'mex', items: [item(1, 'Soon', 0, 100, 600)] }], { predictions, capacity: 10 });
-    expect(r).toMatchObject({ kind: 'restock', waitMin: 4, units: 10, trip: 5000, restockAt: arrive + 4 * MIN, confidence: 'MEDIUM' });
-    // The wait abroad counts as time spent.
-    expect(r.perHour).toBe(Math.round(5000 / ((52 + 4) / 60)));
+    expect(r).toMatchObject({ kind: 'restock', units: 10, trip: 5000, restockAt: arrive - 2 * MIN, confidence: 'MEDIUM' });
+    expect(r.perHour).toBe(Math.round(5000 / (52 / 60)));
   });
 
-  it('Premium: leaves out restocks we would miss, ones too far away, and LOW-confidence guesses', () => {
+  it('Premium: leaves out landing too late, too early, and LOW-confidence guesses', () => {
     const arrive = NOW + 26 * MIN;
     const at = (offsetMin, confidence = 'HIGH') => ({
       prediction: { earliest: arrive + (offsetMin - 10) * MIN, optimal: arrive + offsetMin * MIN, latest: arrive + (offsetMin + 10) * MIN },
       confidence,
     });
     const predictions = new Map([
-      ['mex:1', at(-30)], // window closes before we land
-      ['mex:2', at(MAX_WAIT_MIN + 5)], // we'd wait too long: leave later instead
-      ['mex:3', at(2, 'LOW')],
+      ['mex:1', at(-5)], // we'd land 5 min after: the stock may be going
+      ['mex:2', at(0)], // we'd land right on it: never wait abroad with cash
+      ['mex:3', at(-2, 'LOW')],
     ]);
     const rows = run([{ id: 'mex', items: [item(1, 'Missed', 0, 1, 900), item(2, 'Later', 0, 1, 900), item(3, 'Shaky', 0, 1, 900)] }], { predictions });
     expect(rows).toEqual([]);
