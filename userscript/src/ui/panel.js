@@ -250,8 +250,13 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     return h('div', { class: 'pay' },
       h('div', {}, premium ? '⭐ Add more Premium time' : '⭐ Get Premium'),
       h('div', { class: 'pay-price' }, `1 Xanax = ${payment.daysPerXanax} days Premium`),
-      h('div', { class: 'small' },
-        `Every Xanax adds another ${payment.daysPerXanax} days — e.g. 24 Xanax = ${24 * payment.daysPerXanax} days.`),
+      h('div', { class: 'small' }, `Every Xanax adds another ${payment.daysPerXanax} days — e.g. 6 Xanax = ${6 * payment.daysPerXanax} days.`),
+      // Older servers don't send xanaxPerYear: then there is no yearly deal to show.
+      payment.xanaxPerYear > 0
+        ? h('div', { class: 'pay-deal' },
+            `💰 Best value: ${payment.xanaxPerYear} Xanax in one send = 1 year (365 days)`,
+            h('div', { class: 'small' }, `Saves about ${Math.round(365 / payment.daysPerXanax - payment.xanaxPerYear)} Xanax. Must be one send — separate sends aren't added together.`))
+        : null,
       h('div', { class: 'small' },
         'Send it to ',
         h('a', { href: `https://www.torn.com/profiles.php?XID=${payment.recipientId}`, target: '_blank', rel: 'noopener' }, who),

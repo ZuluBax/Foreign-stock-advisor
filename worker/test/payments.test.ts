@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it, vi } from 'vitest';
-import { checkPaymentsIfDue, loadPayments, parseXanaxPayment } from '../src/collector/payments';
+import { checkPaymentsIfDue, loadPayments, parseXanaxPayment, premiumDays, paymentInfo } from '../src/collector/payments';
 import { loadSubscription } from '../src/auth/sessions';
 
 const DAY = 86_400_000;
@@ -69,11 +69,23 @@ describe('checkPaymentsIfDue', () => {
     expect(await premiumUntil(222, later)).toBe(later + 3 * 15 * DAY);
   });
 
-  it('24 Xanax in one gift = 360 days', async () => {
+  it('yearly deal: 20 Xanax in ONE send = 365 days; separate sends are not added together', async () => {
     await checkPaymentsIfDue(on, T0, eventsFetcher([]));
     const later = T0 + 5 * MIN;
-    await checkPaymentsIfDue(on, later, eventsFetcher([{ id: 'x24', timestamp: s(T0) + 60, event: many('24', 333) }]));
-    expect(await premiumUntil(333, later)).toBe(later + 360 * DAY);
+    await checkPaymentsIfDue(on, later, eventsFetcher([
+      { id: 'x20', timestamp: s(T0) + 60, event: many('20', 333) },
+      { id: 'a10', timestamp: s(T0) + 60, event: many('10', 444) },
+      { id: 'b10', timestamp: s(T0) + 120, event: many('10', 444) },
+    ]));
+    expect(await premiumUntil(333, later)).toBe(later + 365 * DAY);
+    expect(await premiumUntil(444, later)).toBe(later + 300 * DAY); // 2 x (10 x 15)
+  });
+
+  it('premiumDays: full years first, the rest at 15 days each; XANAX_PER_YEAR=0 turns the deal off', () => {
+    expect([1, 19, 20, 25, 40, 41].map((q) => premiumDays(on, q))).toEqual([15, 285, 365, 440, 730, 745]);
+    expect(premiumDays({ ...on, XANAX_PER_YEAR: '0' }, 20)).toBe(300);
+    expect(premiumDays({ ...on, XANAX_PER_YEAR: 'nonsense' }, 20)).toBe(365); // bad config falls back to 20
+    expect(paymentInfo({ ...on, PAYMENT_RECIPIENT_ID: '3954550' })).toMatchObject({ daysPerXanax: 15, xanaxPerYear: 20 });
   });
 
   it('keeps anonymous Xanax for the admin page, and keeps the cursor when Torn errors', async () => {

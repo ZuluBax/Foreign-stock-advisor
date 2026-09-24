@@ -587,7 +587,7 @@ describe('panel', () => {
 
   it('shows how to pay with Xanax only while the server has payments on', async () => {
     prefs.setToken('tok');
-    const payment = { recipientId: 3954550, recipientName: 'LordZulu', daysPerXanax: 15 };
+    const payment = { recipientId: 3954550, recipientName: 'LordZulu', daysPerXanax: 15, xanaxPerYear: 20 };
     const free = { tornUserId: 1, subscriptionStatus: 'free', subscriptionExpiresAt: null, isTester: false };
     const paid = { ...free, subscriptionStatus: 'premium', subscriptionExpiresAt: Date.UTC(2026, 9, 8, 18, 30) };
     const me = vi.fn(async () => ({ user: free, payment: null }));
@@ -604,7 +604,9 @@ describe('panel', () => {
     openSettings();
     expect(text()).toContain('⭐ Get Premium');
     expect(text()).toContain('1 Xanax = 15 days Premium');
-    expect(text()).toContain('24 Xanax = 360 days');
+    expect(text()).toContain('6 Xanax = 90 days');
+    expect(text()).toContain('💰 Best value: 20 Xanax in one send = 1 year (365 days)');
+    expect(text()).toContain('Saves about 4 Xanax.');
     expect(text()).toContain('No refunds: Xanax sent is not given back, even if you stop using the script.');
     expect(text()).toContain('Send it to LordZulu [3954550] in Torn.');
     expect(lastShadow.querySelector('.pay a').getAttribute('href')).toBe('https://www.torn.com/profiles.php?XID=3954550');

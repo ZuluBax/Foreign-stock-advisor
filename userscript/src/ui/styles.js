@@ -129,6 +129,7 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .pay { display: grid; gap: 4px; margin-top: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
 .pay a { color: var(--accent); }
 .pay-price { font-weight: 700; color: var(--warn); }
+.pay-deal { font-weight: 700; color: var(--accent); }
 .best { display: grid; gap: 6px; }
 .best-row {
   all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 2px; padding: 6px 8px;

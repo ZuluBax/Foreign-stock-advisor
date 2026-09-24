@@ -78,7 +78,7 @@
    (c) set `PAYMENTS_ENABLED` to "true" in `worker/wrangler.jsonc` and deploy.
    - **GreasyFork `@antifeature payment`: MODERATOR ANSWERED 2026-09-23 — it is REQUIRED** (JasonBarnabe:
      "Yes."; other scripts without it are just unreported). No special wording required. When payments go on,
-     change it in `scripts/build-userscript.mjs` to: "Optional Premium, paid with in-game Xanax (1 Xanax = 15 days):
+     change it in `scripts/build-userscript.mjs` to: "Optional Premium, paid with in-game Xanax (1 Xanax = 15 days, 20 in one send = 1 year):
      restock predictions and flight planning. Stock, prices and profit are free."
      Thread: https://greasyfork.org/en/discussions/greasyfork/340329-antifeature-payment
    - (Old note) (owner asked in their

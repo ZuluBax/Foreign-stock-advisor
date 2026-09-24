@@ -29,7 +29,9 @@
     "PAYMENTS_ENABLED": "false",
     "PAYMENT_RECIPIENT_ID": "3954550",
     "PAYMENT_RECIPIENT_NAME": "LordZulu",
-    "DAYS_PER_XANAX": "15"
+    "DAYS_PER_XANAX": "15",
+    // Yearly deal: 20 Xanax in ONE send = 365 days (15-day rate would be ~24.3). "0" turns it off.
+    "XANAX_PER_YEAR": "20"
   },
   // Secrets (set with `wrangler secret put`, or .dev.vars locally — never committed):
   //   API_KEY_PEPPER    – random 32+ byte string used to HMAC Torn API keys

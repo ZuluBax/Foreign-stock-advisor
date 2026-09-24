@@ -69,15 +69,33 @@ export const daysPerXanax = (env: Env) => {
   const d = Number(env.DAYS_PER_XANAX);
   return Number.isInteger(d) && d > 0 ? d : 15;
 };
+/** Yearly deal (owner, 2026-09-24): this many Xanax in ONE send = 365 days. 0 turns the deal off. */
+export const xanaxPerYear = (env: Env) => {
+  if (env.XANAX_PER_YEAR === undefined) return 20;
+  const n = Number(env.XANAX_PER_YEAR);
+  return Number.isInteger(n) && n >= 0 ? n : 20;
+};
+const DAYS_PER_YEAR = 365;
+
+/**
+ * Premium days for one send: every full XANAX_PER_YEAR = 365 days, the rest DAYS_PER_XANAX each
+ * (20 = 365, 25 = 365 + 75, 40 = 730). Per send only: separate sends are not added together,
+ * because each Torn event is credited on its own (and can't be re-credited later).
+ */
+export function premiumDays(env: Env, qty: number): number {
+  const perYear = xanaxPerYear(env);
+  if (!perYear) return qty * daysPerXanax(env);
+  return Math.floor(qty / perYear) * DAYS_PER_YEAR + (qty % perYear) * daysPerXanax(env);
+}
 
 /** How to pay, for the panel — null while payments are off, so it never offers a dead option. */
 export const paymentInfo = (env: Env) =>
   paymentsEnabled(env)
-    ? { recipientId: Number(env.PAYMENT_RECIPIENT_ID), recipientName: env.PAYMENT_RECIPIENT_NAME ?? '', daysPerXanax: daysPerXanax(env) }
+    ? { recipientId: Number(env.PAYMENT_RECIPIENT_ID), recipientName: env.PAYMENT_RECIPIENT_NAME ?? '', daysPerXanax: daysPerXanax(env), xanaxPerYear: xanaxPerYear(env) }
     : null;
 
 /**
- * Adds qty × DAYS_PER_XANAX days for one Torn event. Days stack after any Premium the player already
+ * Adds premiumDays(qty) for one Torn event. Days stack after any Premium the player already
  * has. The payer may never have signed in yet, so their user row is created here if needed.
  * Returns false when this event was already credited.
  */
@@ -95,7 +113,7 @@ export async function creditPayment(env: Env, eventId: string, pay: XanaxPayment
      SELECT ?1, ?2, 'premium', 'active', s.start, s.start + ?3, ?4, ?5, ?6
      FROM (SELECT MAX(?6, COALESCE((SELECT MAX(expires_at) FROM subscriptions WHERE user_id = ?1 AND status = 'active'), 0)) AS start) s`,
   )
-    .bind(user.id, pay.senderId, pay.qty * daysPerXanax(env) * DAY_MS, PAYMENT_PROVIDER, `event:${eventId}`, now)
+    .bind(user.id, pay.senderId, premiumDays(env, pay.qty) * DAY_MS, PAYMENT_PROVIDER, `event:${eventId}`, now)
     .run();
   return (res.meta.changes ?? 0) > 0;
 }

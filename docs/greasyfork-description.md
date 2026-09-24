@@ -29,7 +29,10 @@ A small floating panel on Torn. **Informational only:** it never flies, buys, se
 ### How to get Premium
 
 **1 Xanax = 15 days Premium.**
-Every Xanax adds another 15 days — e.g. **24 Xanax = 360 days**.
+Every Xanax adds another 15 days — e.g. **6 Xanax = 90 days**.
+
+💰 **Best value: 20 Xanax in one send = 1 full year (365 days)** — about 4 Xanax cheaper than paying
+15 days at a time. It must be **one send**: separate sends are not added together.
 
 1. Install the script and sign in (⚙ → Account) with a **Public Only** API key.
 2. Send Xanax in Torn to **LordZulu [3954550]**.

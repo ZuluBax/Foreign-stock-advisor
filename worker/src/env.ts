@@ -31,4 +31,6 @@ export interface Env {
   PAYMENT_RECIPIENT_NAME?: string;
   /** Premium days per Xanax. Default 15. */
   DAYS_PER_XANAX?: string;
+  /** Xanax in one send that buys a full year (365 days). Default 20; "0" = no yearly deal. */
+  XANAX_PER_YEAR?: string;
 }
