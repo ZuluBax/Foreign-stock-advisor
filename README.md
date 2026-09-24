@@ -1,32 +1,72 @@
 # Torn Foreign Stock Flight Advisor (TFSFA)
 
-Userscript + Cloudflare Worker that shows Torn foreign-market stock and, later, predicts
-restocks and tells a player when to **start** their flight. Informational only: it never
+Userscript + Cloudflare Worker for Torn City travel traders. It shows foreign-market stock, prices
+and profit, predicts restocks (Premium, Beta), and tells a player **when to start their flight** so
+they land **1–4 minutes after** the predicted restock (aiming for +3). Informational only: it never
 travels, buys, sells or loads Torn pages by itself.
 
-Full product spec: `docs/spec.md` (the original brief). Where things stand: `TODO.md`.
+Full product spec: `docs/spec.md` (the original brief). **Where things stand and what's next: `TODO.md`.**
+
+## What it does (v0.15)
+
+| Feature | Plan |
+|---|---|
+| Stock, prices, profit per item / per trip, "best trips right now" | Free |
+| Restock prediction + "leave at" time, confidence, measured accuracy | Premium (Beta) |
+| ⭐ Watch list: "restocked" alerts (free) and "time to leave" alerts (Premium) | Free / Premium |
+| Learns the player's real flight times from Torn's Travel Agency page | Free |
+| Admin section; desktop alert if the server's stock recorder stops | Admins only |
+
+- **Landing rule (owner, 2026-09-24):** land 1–4 min after the restock. Early = standing abroad with
+  cash (mugged); late = empty shelf. `LANDING_WINDOW` in `prediction-engine/src/flight.ts`.
+- **Long flights** (flight longer than the gap between restocks, e.g. Japan by Airstrip) need a
+  "two restocks ahead" guess. These are the least reliable; the panel labels them "less certain".
+- **Xanax guesses are shifted** by each shelf's usual miss (`BIAS_SHIFT_ITEMS`), shown in the panel
+  as "Moved N min earlier". Thin evidence so far — re-check planned (see `TODO.md`).
+- **Payments:** 1 Xanax = 15 days, 20 Xanax in one send = 1 year. Built but **switched off**
+  (`PAYMENTS_ENABLED`). Switch-on steps are in `TODO.md`.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `userscript/src` | Panel UI, config (destinations/items), storage, API client, stock providers |
-| `userscript/test` | Vitest tests (config, time, provider, prefs, API client, panel DOM) |
-| `worker/src` | Cloudflare Worker: `/api/health`, `/api/config`, `/api/auth/validate`, `/api/user` |
+| `userscript/src` | Panel UI, watch alerts, recorder watch (admins), Torn page readers, API client |
+| `userscript/test` | Vitest tests (panel DOM, alerts, pages, profit, best trips, recorder watch) |
+| `worker/src` | Cloudflare Worker: API routes, the per-minute feed recorder (cron), payments, health |
 | `worker/test` | Worker tests against a real local D1 (vitest-pool-workers) |
-| `prediction-engine/src` | Restock detection, prediction models, walk-forward backtest (see `docs/prediction-model.md`) |
+| `prediction-engine/src` | Restock detection, models, flight planner, accuracy/model choice, bias shift |
 | `database/migrations` | D1 schema (source of truth) + seed config |
-| `scripts/collect.mjs` | Records YATA + Prometheus feeds to `data/` once a minute |
-| `scripts/benchmark.ts` | Scores our models vs simple timers vs Prometheus on recorded history |
+| `docs/` | `deployment.md` (ops), `prediction-model.md`, `torn-pages.md` (observed Torn layouts), `greasyfork-description.md` |
+
+API routes: `GET /api/health`, `/api/config`, `/api/stock`, `/api/item`, `/api/accuracy`,
+`/api/predictions`, `/api/user`, `/api/admin/summary`; `POST /api/auth/validate`, `/api/tester/plan`.
+
+Scripts:
+
+| Script | What |
+|---|---|
 | `scripts/build-userscript.mjs` | Bundles the userscript into one readable `.user.js` for GreasyFork |
+| `scripts/landing-backtest.mjs` | "If players land N min after our guess, how often do they get stock?" on real logged predictions |
+| `scripts/export-d1.mjs` + `scripts/benchmark.ts` | Pull recorded history and score models vs timers vs Prometheus |
+| `scripts/d1-run-sql.mjs` | Run a `.sql` file against the live D1 (works around a wrangler login limit) |
+| `scripts/collect.mjs` | Local feed recorder to `data/` (the Worker cron does this in production) |
 | `scripts/dev-harness.mjs` | Fake Torn page + Torn API stub for local end-to-end testing |
 
 ## Commands
 
 ```bash
 npm install
-npm test                       # userscript + worker tests
-npm run build                  # dist/torn-foreign-stock-advisor.dev.user.js (talks to 127.0.0.1:8787)
+npm test                       # userscript + prediction engine + worker tests
+
+# Release build of the userscript (what players install)
+API_BASE=https://tfsfa-api.flightadvisor.workers.dev node scripts/build-userscript.mjs --release
+# -> dist/torn-foreign-stock-advisor.user.js   (bump "version" in package.json first)
+
+# Deploy the Worker (run inside worker/)
+cd worker && npx wrangler deploy
+
+# How good are the predictions? (206 = Xanax; leave it off for all items)
+node scripts/landing-backtest.mjs 206
 
 # Local end-to-end
 cp worker/.dev.vars.example worker/.dev.vars   # then set a long random API_KEY_PEPPER
@@ -34,6 +74,29 @@ cp worker/.dev.vars.example worker/.dev.vars   # then set a long random API_KEY_
 npm run dev:worker             # Worker on :8787
 node scripts/dev-harness.mjs   # open http://127.0.0.1:5173, sign in with DEVdevDEVdev0001
 ```
+
+## Live setup
+
+- Worker `tfsfa-api` → https://tfsfa-api.flightadvisor.workers.dev, D1 `tfsfa`, Cloudflare account
+  "flightadvisor" (Workers **Free** plan). Settings live in `worker/wrangler.jsonc`.
+- A cron runs every minute and records the YATA feed. Heavy jobs have their own minutes:
+  Prometheus :00/:15/:30/:45, full snapshots :04/:34, prediction logging :08/:23/:38/:53.
+- **Free plan limit: 10 ms CPU per cron run.** Normal runs use ~7 ms; the heavy jobs above still go
+  over (11–24 ms) a few times an hour. Workers Paid ($5/month) would remove the limit — owner decision.
+- More in `docs/deployment.md` (secrets, backups, alerts, rollback).
+
+## When something goes wrong
+
+| Symptom | What to do |
+|---|---|
+| Admin alert "⚠️ Stock recorder stopped" / red banner in the panel | In `worker/` run `npx wrangler triggers deploy`. Took ~5 min to recover on 2026-09-24. Cloudflare's cron history (GraphQL `workersInvocationsScheduled`) shows whether the cron ran at all. |
+| Health note "saved nothing between…" | Either the cron stopped, or it ran but YATA was down (runs of 1–2 ms CPU). The cron history tells which. |
+| Bad deploy | `npx wrangler rollback` in `worker/`, or redeploy an earlier git commit. |
+| Bad data change | D1 Time Travel keeps 7 days: `npx wrangler d1 time-travel restore tfsfa --timestamp=…` |
+| Prediction tweak not helping | Turn it off in `wrangler.jsonc` (e.g. `BIAS_SHIFT_ITEMS: ""`) and deploy. |
+
+Windows note: some shell commands in this environment have run twice on their own. Keep edit scripts
+idempotent, check files really contain a change before committing, and commit by explicit path.
 
 ## Security model (short)
 
