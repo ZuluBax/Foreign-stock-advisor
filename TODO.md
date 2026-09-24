@@ -134,6 +134,17 @@
   still uses the ~132-min median gap while recent Japan gaps were 116–128 — the shift only fixes part of it.
 - Also cleaned 195 more near-duplicate prediction_log rows (saved seconds apart; backups in data/dedupe-2026-09-24/).
 
+## Cron CPU (Free limit 10 ms) — measured 2026-09-24
+- Before: median 5 ms (evening of 09-23) rising to 8 ms; predictions+Prometheus(+snapshot) minutes 21 ms.
+- Heavy jobs split onto their own minutes (commit 90a8c26). After (26 runs): YATA-only 6.9 ms ✅,
+  Prometheus (every 5 min) 11 ms ❌, prediction logging (every 15 min) 14–16 ms ❌, hourly market prices 24 ms ❌.
+  About 1 run in 3 still goes over. No run has been killed yet (all "success").
+- Local profile: warm runs ~2 ms, first run in a fresh process ~20 ms → cold starts are a big part.
+- Duplicate guard: 0 skipped saves in 10 live runs. Earlier gaps 03:06–03:16 and 13:57–14:08 were YATA
+  failing (cron ran, saved nothing), not cron stops; health message reworded to say so.
+- Options: poll Prometheus every 15 min (it only feeds research data), trim prediction logging, or
+  Workers Paid ($5/month) which lifts the cron CPU limit to 30 s.
+
 ## Duplicate-rows incident (2026-09-24)
 - Two recorder runs sometimes processed the same YATA report → doubled rows. Fixed with a save-if-unchanged
   guard (commit 8523df8, live in version 5f6bb3c5 — checked in the downloaded live code).

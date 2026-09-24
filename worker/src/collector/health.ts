@@ -55,7 +55,9 @@ export function evaluate(summary: Record<string, FeedResult>, prev: HealthState,
   // The recorder can't report runs that never happened (e.g. killed for CPU); it notices afterwards.
   const prevRun = yata?.prevRunAt;
   if (prevRun && now - prevRun > MISSED_RUNS_AFTER_MS) {
-    events.push({ at: now, message: `Recorder did not run between ${fmt(prevRun)} and ${fmt(now)} — history has a gap.` });
+    // "Nothing saved" has two causes: the cron stopped (16:24–17:19 on 2026-09-24), or it ran but YATA
+    // failed every time (03:06–03:16 and 13:57–14:08 that day). Cloudflare's cron history tells them apart.
+    events.push({ at: now, message: `Recorder saved nothing between ${fmt(prevRun)} and ${fmt(now)} (cron stopped, or YATA failing) — history has a gap.` });
   }
   return { failingSince, problems, events };
 }

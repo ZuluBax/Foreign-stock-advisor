@@ -95,7 +95,7 @@ describe('health', () => {
   it('flags stale data, the write cap, and missed runs', () => {
     const r = evaluate({ yata: { ...ok, capped: true, newestReportAt: at(-40), prevRunAt: at(-20) } }, emptyHealth(), at(0));
     expect(Object.keys(r.problems).sort()).toEqual(['capped', 'stale']);
-    expect(r.events[0]!.message).toMatch(/did not run/);
+    expect(r.events[0]!.message).toContain('(cron stopped, or YATA failing) — history has a gap.');
   });
 
   it('pings the webhook once per problem, and again when it is resolved', async () => {
