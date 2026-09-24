@@ -124,6 +124,21 @@
 - **Reads watch:** alerts use lite item calls ≤ every 30 min per watched empty shelf. If players grow, move
   the Worker to a custom domain so the Cache API works (it's a no-op on workers.dev) before reads climb.
 
+## Duplicate-rows incident (2026-09-24)
+- Two recorder runs sometimes processed the same YATA report → doubled rows. Fixed with a save-if-unchanged
+  guard (commit 8523df8, live in version 5f6bb3c5 — checked in the downloaded live code).
+- Cleaned up the same day: 295 feed_runs, 72 prediction_log, 20 published_predictions, 42 doubled restocks
+  on 18 shelves (shelf_stats). Deleted rows + old shelf_stats saved in `data/dedupe-2026-09-24/` (git-ignored).
+  D1 restore point before the cleanup: bookmark in `data/dedupe-2026-09-24/RESTORE_POINT.txt` (Time Travel keeps 7 days).
+- Accuracy numbers and the landing backtest from earlier that day included the duplicates; re-run
+  `node scripts/landing-backtest.mjs` for clean figures.
+- **Cron stopped 16:24:20 → 17:19:03 UTC (~55 min, cause unknown).** Cloudflare's cron history
+  (GraphQL `workersInvocationsScheduled`) showed no runs at all, no errors, no status-page incident. Came back
+  ~5 min after `npx wrangler triggers deploy` (run from `worker/`). First run back: 49.5 ms CPU (Free limit 10 ms).
+  **Gap in monitoring:** the health check runs inside the cron, so a stopped cron raises no alert. Next: an
+  outside check (e.g. admin panel shows "last recorded N min ago" in red). Also watch how often runs are
+  `raced` (the 17:21 run didn't save state) and why cron CPU rose to 14–26 ms before any of that day's deploys.
+
 ## Known small issues
 - API-key box is `type=password`; password managers may pop up over it.
 - `@cloudflare/vitest-pool-workers` bundles an older wrangler that warns about `ratelimits` (harmless).
