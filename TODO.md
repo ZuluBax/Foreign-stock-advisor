@@ -41,6 +41,13 @@
   **Open risk:** the new rule leans hard on the prediction. That morning the projected later restock was 17 min
   late, so the new leave time (08:41) would have landed 11:10 — 1 min before sell-out. Improving the
   "later restock" guess (projections 2+ restocks ahead) is now the most valuable prediction work.
+- **v0.13.1** (2026-09-24) — "Leave at" and alerts now aim to land **+3 min** (window still +1..+4).
+  Tested on real data (`node scripts/landing-backtest.mjs [itemId]`): got stock +1: 46%, +3: 55%, +4: 58%;
+  sold out barely moves (15→16→17%). Also tested and **rejected** (no clear gain, ~1.5 days of data):
+  other restock-gap guesses for the later-restock projection (median 5/3, last gap, mean, blends: all
+  ~9 min typical miss; 2-ahead projections get stock only ~1 in 3), and shifting each shelf's prediction
+  by its past median miss (46%→48% = noise; Xanax looked better but only 8 cases). **Re-test both after
+  1–2 weeks of data** — Xanax misses were mostly early (−5…−15 min), which a per-shelf shift would fix if it holds.
 
 ## Early findings (first ~10 minutes of real data, 2026-09-23 — NOT conclusive)
 - Restocks did not land on :00/:15/:30/:45 (0 of 7), even though Prometheus publishes them that way.

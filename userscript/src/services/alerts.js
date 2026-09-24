@@ -4,8 +4,8 @@
 //   🟢 restocked       — free: from the all-countries stock list the panel already uses (cheap).
 //   🚨 time to leave   — Premium: needs a prediction, fetched at most every 30 min per watched empty
 //                        shelf (lite item call; every 5 min in the last 20 min before leaving), never
-//                        every minute, to keep D1 reads low. One per empty spell. Timed to land 1–4
-//                        min after the predicted restock (LANDING_WINDOW in flight.ts).
+//                        every minute, to keep D1 reads low. One per empty spell. Sent at the time
+//                        that lands 3 min after the predicted restock (LANDING_WINDOW in flight.ts).
 
 import { planFlight, nextReachableRestock } from '../../../prediction-engine/src/flight.ts';
 import { tctWithLocal } from '../util/time.js';
@@ -54,7 +54,7 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
     if (!p?.prediction) return PREDICTION_REFRESH_MS;
     const t = now();
     const later = nextReachableRestock({ prediction: p.prediction, cycle: p.cycle ?? null, flightMinutes, now: t });
-    const leaveAt = later ? later.departEarliest : planFlight({ prediction: p.prediction, flightMinutes, now: t }).departEarliest;
+    const leaveAt = later ? later.departOptimal : planFlight({ prediction: p.prediction, flightMinutes, now: t }).departOptimal;
     return leaveAt !== null && leaveAt > t && leaveAt - t < NEAR_DEPARTURE_MS ? NEAR_DEPARTURE_REFRESH_MS : PREDICTION_REFRESH_MS;
   }
 
@@ -106,14 +106,14 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
       }
       if (!p.prediction || p.leaveSent) continue; // Free users (or no history yet): restock alerts only
       const plan = planFlight({ prediction: p.prediction, flightMinutes, now: now() });
-      if (plan.state === 'FLIGHT_WINDOW_OPEN') {
+      if (plan.state === 'FLIGHT_WINDOW_OPEN' && now() >= plan.departOptimal) {
         p.leaveSent = true;
         notify(`🚨 Time to leave for ${place} — ${row.name}`, `Fly now to land ${tctWithLocal(plan.arriveIfLeaveNow)}, just after the predicted restock (≈ ${tctWithLocal(p.prediction.optimal)}).`);
       }
       // Long flight, next restock already out of reach: alert for the first later one we can still make.
       if (plan.state === 'LATE') {
         const later = nextReachableRestock({ prediction: p.prediction, cycle: p.cycle ?? null, flightMinutes, now: now() });
-        if (later && now() >= later.departEarliest && now() <= later.departLatest) {
+        if (later && now() >= later.departOptimal && now() <= later.departLatest) {
           p.leaveSent = true;
           notify(`🚨 Time to leave for ${place} — ${row.name}`, `Fly now to land ${tctWithLocal(now() + flightMinutes * 60_000)}, just after a later restock (≈ ${tctWithLocal(later.optimal)}, less certain).`);
         }

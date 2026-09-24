@@ -59,17 +59,18 @@ const pred = (optimalOffsetMin: number, width = 20, n = 30): Prediction => ({
 });
 
 describe('planFlight', () => {
-  // Restock predicted 12:43 (window 12:33–12:53), flight 7h 18m -> leave 05:26–05:29 to land 12:44–12:47.
+  // Restock predicted 12:43 (window 12:33–12:53), flight 7h 18m -> leave 05:26–05:29 to land 12:44–12:47, best 05:28.
   const restock = Date.UTC(2026, 8, 23, 12, 43);
   const p: Prediction = { model: 't', asOf: T0, optimal: restock, earliest: restock - 10 * MIN, latest: restock + 10 * MIN, sampleSize: 40 };
 
   it('works out the spec example', () => {
     const plan = planFlight({ prediction: p, flightMinutes: 438, now: Date.UTC(2026, 8, 23, 3, 0) });
-    expect(new Date(plan.departOptimal!).toISOString()).toBe('2026-09-23T05:26:00.000Z');
+    expect(new Date(plan.departEarliest!).toISOString()).toBe('2026-09-23T05:26:00.000Z');
+    expect(new Date(plan.departOptimal!).toISOString()).toBe('2026-09-23T05:28:00.000Z');
     expect(new Date(plan.departLatest!).toISOString()).toBe('2026-09-23T05:29:00.000Z');
     expect(plan.state).toBe('WAIT');
-    expect(plan.minutesUntilDeparture).toBe(146);
-    expect(plan.expectedArrival).toBe(restock + MIN);
+    expect(plan.minutesUntilDeparture).toBe(148);
+    expect(plan.expectedArrival).toBe(restock + 3 * MIN);
   });
 
   it('only says go when you would land 1–4 min after the restock (owner rule, 2026-09-24)', () => {
@@ -123,7 +124,8 @@ describe('restockCycle / nextReachableRestock', () => {
     const later = nextReachableRestock({ prediction: p, cycle: { medianMinutes: 136, spreadMinutes: 11 }, flightMinutes: 158, now: at(21, 50) })!;
     expect(later.restocksAhead).toBe(1);
     expect(later.optimal).toBe(at(23, 46) + 136 * MIN); // ~02:02
-    expect(later.departOptimal).toBe(later.optimal + MIN - 158 * MIN); // land 1 min after, ~23:25
+    expect(later.departEarliest).toBe(later.optimal + MIN - 158 * MIN); // land 1 min after, ~23:25
+    expect(later.departOptimal).toBe(later.optimal + 3 * MIN - 158 * MIN); // best: land 3 min after
     expect(later.departLatest).toBe(later.optimal + 4 * MIN - 158 * MIN);
     expect(later.earliest).toBe(at(23, 38) + (136 - 11) * MIN); // one step ahead = one wobble wider
     expect(later.latest).toBe(at(23, 57) + (136 + 11) * MIN);
@@ -138,6 +140,7 @@ describe('restockCycle / nextReachableRestock', () => {
     const later = nextReachableRestock({ prediction: p, cycle: { medianMinutes: 135, spreadMinutes: 11 }, flightMinutes: 149, now: d(8, 28) })!;
     expect(later.optimal).toBe(d(11, 9, 13));
     expect(later.departEarliest).toBe(d(8, 41, 13));
+    expect(later.departOptimal).toBe(d(8, 43, 13));
     expect(later.departLatest).toBe(d(8, 44, 13));
   });
 
