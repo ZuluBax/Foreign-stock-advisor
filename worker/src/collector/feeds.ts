@@ -129,6 +129,8 @@ export interface FeedResult {
   newestReportAt?: number | null;
   /** Torn item ids seen abroad (for the hourly market-price refresh). */
   itemIds?: number[];
+  /** Another run saved this feed's state first; this run's writes were rolled back (not an error). */
+  raced?: boolean;
 }
 
 export async function collectFeeds(env: Env, now = Date.now(), fetcher: typeof fetch = fetch) {
@@ -269,13 +271,26 @@ async function store(env: Env, provider: string, stockHistory: 'always' | 'full-
   }
   const dataRows = writes.length;
   state.writes += (dataRows + 1) * ROWS_PER_WRITE;
+  // Two runs sometimes process the same report (seen 2026-09-24: whole YATA batches written twice,
+  // plus doubled prediction_log rows). Each run reads the state, then saves it LAST in one batch; the
+  // save only succeeds if nobody saved since we read it (else updated_at -> NULL breaks NOT NULL, or
+  // the plain INSERT hits the primary key). D1 rolls back the whole batch on any failure, so the
+  // slower run's rows disappear with it.
   writes.push(
-    db.prepare(
-      `INSERT INTO collector_state (provider, state_json, updated_at) VALUES (?1, ?2, ?3)
-       ON CONFLICT (provider) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at`,
-    ).bind(provider, JSON.stringify(state), now),
+    prevRunAt === null
+      ? db.prepare(`INSERT INTO collector_state (provider, state_json, updated_at) VALUES (?1, ?2, ?3)`).bind(provider, JSON.stringify(state), now)
+      : db.prepare(
+          `UPDATE collector_state SET state_json = ?2, updated_at = CASE WHEN updated_at = ?4 THEN ?3 ELSE NULL END WHERE provider = ?1`,
+        ).bind(provider, JSON.stringify(state), now, prevRunAt),
   );
-  await db.batch(writes);
+  try {
+    await db.batch(writes);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!/NOT NULL constraint failed: collector_state|UNIQUE constraint failed: collector_state/i.test(msg)) throw err;
+    console.warn(`collector ${provider}: another run saved first; this run's writes were discarded`);
+    return { countries: 0, rows: 0, raced: true, prevRunAt };
+  }
   const reports = Object.values(state.countries);
   return {
     countries: seen,
