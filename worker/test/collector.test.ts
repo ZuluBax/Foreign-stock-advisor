@@ -147,6 +147,22 @@ describe('collectFeeds — resilience', () => {
     expect(summary.prometheus!.error).toBeUndefined();
   });
 
+  it('two runs at once write each report only once (duplicates seen live 2026-09-24)', async () => {
+    await collectFeeds(env, at(0), fetcherFor(feed(sec(0), 0)));
+    // Both runs read the same saved state, then both try to record the same restock.
+    const [a, b] = await Promise.all([
+      collectFeeds(env, at(1), fetcherFor(feed(sec(1), 250))),
+      collectFeeds(env, at(1) + 500, fetcherFor(feed(sec(1), 250))),
+    ]);
+    const r = await rows();
+    expect(r.map((x: any) => x.qty)).toEqual([0, 250]);
+    expect([a.yata!.raced, b.yata!.raced].filter(Boolean)).toHaveLength(1);
+    expect(a.yata!.error ?? b.yata!.error).toBeUndefined(); // losing a race is not a feed failure
+    // The next run carries on normally from the winner's state.
+    await collectFeeds(env, at(2), fetcherFor(feed(sec(2), 0)));
+    expect((await rows()).map((x: any) => x.qty)).toEqual([0, 250, 0]);
+  });
+
   it('recovers from corrupt saved state instead of failing every minute', async () => {
     await env.DB.prepare(`INSERT INTO collector_state (provider, state_json, updated_at) VALUES ('yata', '{not json', 0)`).run();
     const s = await collectFeeds(env, at(0), fetcherFor(feed(sec(0), 3)));
