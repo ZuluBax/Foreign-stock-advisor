@@ -16,7 +16,7 @@
   (stock, price, filter), item detail shows price now / est. on arrival / range, Beta restock
   prediction, and departure plan for the chosen travel method. API: `GET /api/stock`, `GET /api/item`.
   **v0.3.0:** `PREDICTION_ACCESS=premium` (predictions only for server-verified Premium). Tester switch in the
-  Account box for allow-listed players (`TESTER_TORN_IDS`, currently the owner 3954550) flips their own plan
+  Account box for allow-listed players (`TESTER_TORN_IDS`, currently the owner 3954550 and Shyden 4052910) flips their own plan
   Free/Premium via real subscription rows (provider `tester`). Remove the owner from the list before launch if unwanted.
   Install: `dist/torn-foreign-stock-advisor.user.js` (build: `API_BASE=https://tfsfa-api.flightadvisor.workers.dev node scripts/build-userscript.mjs --release`).
 
