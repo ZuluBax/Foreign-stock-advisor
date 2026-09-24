@@ -20,6 +20,9 @@
     "DAILY_WRITE_BUDGET": "60000",
     // "premium": predictions only for server-verified Premium users; "all": everyone (open beta).
     "PREDICTION_ACCESS": "premium",
+    // Move these items' restock guesses by their shelf's usual miss (Xanax restocks came early,
+    // 2026-09-24; see BIAS_SHIFT in prediction-engine/src/accuracy.ts). "" turns it off.
+    "BIAS_SHIFT_ITEMS": "206",
     // Torn player ids that may switch their own plan Free/Premium in the panel (testing only).
     // 4052910 = Shyden, invited as a tester by the owner 2026-09-24.
     "TESTER_TORN_IDS": "3954550,4052910",

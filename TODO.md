@@ -124,6 +124,16 @@
 - **Reads watch:** alerts use lite item calls ≤ every 30 min per watched empty shelf. If players grow, move
   the Worker to a custom domain so the Cache API works (it's a no-op on workers.dev) before reads climb.
 
+## Xanax bias shift (v0.15.0, 2026-09-24)
+- Owner chose it after two Japan Xanax long-flight misses that day (both guesses ~15–20 min too late;
+  the afternoon restock fell in the recorder outage, so its exact time is unknown).
+- Xanax predictions are moved by the shelf's median past miss (≥3 restocks, cap ±15 min), setting
+  `BIAS_SHIFT_ITEMS` ("206"; "" = off). Clean-data backtest: Xanax got stock 30%→40%, sold out 40%→20%,
+  but only 10 cases; ALL shelves got worse (57%→53%), so it's Xanax only. The panel says "Moved N min earlier".
+- **Re-check after 1–2 weeks** with the backtest; turn off if it doesn't hold up. The two-ahead projection
+  still uses the ~132-min median gap while recent Japan gaps were 116–128 — the shift only fixes part of it.
+- Also cleaned 195 more near-duplicate prediction_log rows (saved seconds apart; backups in data/dedupe-2026-09-24/).
+
 ## Duplicate-rows incident (2026-09-24)
 - Two recorder runs sometimes processed the same YATA report → doubled rows. Fixed with a save-if-unchanged
   guard (commit 8523df8, live in version 5f6bb3c5 — checked in the downloaded live code).

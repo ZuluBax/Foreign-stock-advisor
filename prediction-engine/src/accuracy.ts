@@ -83,3 +83,38 @@ export function measuredConfidence(track: ModelTrack | null, prediction: Predict
   if (track.windowHitRate >= 0.6) return { confidence: 'MEDIUM', reasons, measured: true };
   return { confidence: 'LOW', reasons, measured: true };
 }
+
+// ---- Per-shelf bias shift (owner decision 2026-09-24, Xanax only) --------------------------------
+// Japan Xanax restocks kept coming EARLY (−5…−15 min), and two long-flight trips that day missed by
+// landing after the sell-out. Backtest on clean data (made 20+ min ahead, landing +3): Xanax got stock
+// 30% → 40%, sold out 40% → 20% (only 10 cases); across ALL shelves it made things worse (57% → 53%),
+// so it is applied only to the items listed in BIAS_SHIFT_ITEMS. The recorder keeps logging and
+// scoring the UNSHIFTED model, so the shift is always measured from raw misses (no feedback loop).
+export const BIAS_SHIFT = { minRestocks: 3, capMinutes: 15 } as const;
+
+/**
+ * How far to move this shelf's prediction: the median miss of `model` here, one miss per restock
+ * (the newest prediction made before each). rows must be newest first. 0 until minRestocks restocks
+ * are known; capped at ±capMinutes. Negative = move earlier.
+ */
+export function biasShiftMs(rows: ScoredRow[], model: string): number {
+  const perRestock = new Map<number, number>();
+  for (const r of rows) if (r.model === model && !perRestock.has(r.actual)) perRestock.set(r.actual, r.errorS);
+  if (perRestock.size < BIAS_SHIFT.minRestocks) return 0;
+  const cap = BIAS_SHIFT.capMinutes * 60;
+  return Math.round(Math.max(-cap, Math.min(cap, median([...perRestock.values()]))) * 1000);
+}
+
+/** The prediction moved by shiftMs, never into the past (the shelf is still empty now). */
+export function applyBiasShift(p: Prediction, shiftMs: number, now: number): Prediction & { biasShiftMs: number } {
+  if (!shiftMs) return { ...p, biasShiftMs: 0 };
+  const floor = now + 60_000;
+  const optimal = Math.max(p.optimal + shiftMs, floor);
+  const earliest = Math.min(Math.max(p.earliest + shiftMs, now), optimal);
+  const latest = Math.max(p.latest + shiftMs, optimal);
+  return { ...p, optimal, earliest, latest, biasShiftMs: optimal - p.optimal };
+}
+
+/** "206,207" -> Set {206, 207}; empty or missing = no shelves shifted. */
+export const biasShiftItems = (setting: string | undefined) =>
+  new Set((setting ?? '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0));

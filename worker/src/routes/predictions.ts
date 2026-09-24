@@ -17,6 +17,9 @@ import {
   SUMMARY_MODELS,
   chooseModel,
   measuredConfidence,
+  applyBiasShift,
+  biasShiftItems,
+  biasShiftMs,
   trackRecord,
 } from '../../../prediction-engine/src/index.ts';
 
@@ -61,14 +64,17 @@ export async function getAllPredictions(env: Env, req: Request, now = Date.now()
     scoredByKey.set(key, list);
   }
 
+  const shiftItems = biasShiftItems(env.BIAS_SHIFT_ITEMS);
   const shelves = [];
   for (const key of emptyKeys) {
     const [country, idStr] = key.split(':');
     const restocks = parseRestocks(restocksByKey.get(key) ?? '[]');
     const tracks = trackRecord(scoredByKey.get(key) ?? []);
     const choice = chooseModel(tracks, Object.keys(SUMMARY_MODELS));
-    const prediction = SUMMARY_MODELS[choice.model]!({ emptySince: state.spells[key] ?? null, restocks }, now, DEFAULT_CONFIG);
+    let prediction = SUMMARY_MODELS[choice.model]!({ emptySince: state.spells[key] ?? null, restocks }, now, DEFAULT_CONFIG);
     if (!prediction) continue;
+    // Same per-shelf shift as /api/item (rows are newest first here too).
+    if (shiftItems.has(Number(idStr))) prediction = applyBiasShift(prediction, biasShiftMs(scoredByKey.get(key) ?? [], choice.model), now);
     const c = measuredConfidence(tracks.find((t) => t.model === choice.model) ?? null, prediction);
     shelves.push({ country, itemId: Number(idStr), prediction, confidence: c.confidence });
   }

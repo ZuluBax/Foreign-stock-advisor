@@ -94,6 +94,17 @@ describe('panel', () => {
     expect(text()).not.toMatch(/WILL (spawn|restock)/i);
   });
 
+  it('says when the server moved the guess by the shelf usual miss', async () => {
+    const base = xanaxDetail();
+    mount(fakeStock({ detail: { ...base, prediction: { ...base.prediction, biasShiftMs: -6 * MIN } } }));
+    await flush();
+    expect(text()).toContain('Moved 6 min earlier: restocks here have been coming early.');
+    document.body.innerHTML = '';
+    mount(fakeStock());
+    await flush();
+    expect(text()).not.toContain('Moved ');
+  });
+
   it('recomputes the departure time when the travel method changes', async () => {
     mount(fakeStock());
     await flush();

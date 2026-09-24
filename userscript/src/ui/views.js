@@ -193,6 +193,10 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
       h('div', {}, 'Predicted restock: approximately ', h('strong', {}, tctWithLocal(prediction.optimal))),
       // "Restock", not just "window": players read a bare window as a time to leave (2026-09-24).
       h('div', {}, `Restock likely between: ${tctRangeWithLocal(prediction.earliest, prediction.latest)}`),
+      // Server moved this guess by the shelf's usual miss (Xanax, 2026-09-24): say so, never hide it.
+      Math.abs(prediction.biasShiftMs ?? 0) >= 60_000
+        ? h('div', { class: 'small' }, `Moved ${Math.round(Math.abs(prediction.biasShiftMs) / 60_000)} min ${prediction.biasShiftMs < 0 ? 'earlier: restocks here have been coming early' : 'later: restocks here have been coming late'}.`)
+        : null,
     );
   } else if (stats?.sellOutSeen === false) {
     // We started watching after it sold out, so we don't know how long it has been empty.

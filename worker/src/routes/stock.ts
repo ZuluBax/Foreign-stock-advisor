@@ -13,6 +13,9 @@ import {
   SUMMARY_MODELS,
   chooseModel,
   measuredConfidence,
+  applyBiasShift,
+  biasShiftItems,
+  biasShiftMs,
   trackRecord,
   runsToSnapshots,
   restockCycle,
@@ -127,11 +130,10 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
   const summary = { emptySince: shelf[0] === 0 ? state.spells[key] ?? null : null, restocks };
   const emptyMins = restocks.filter((r) => r.emptyMs !== null).map((r) => r.emptyMs! / 60_000);
   // Every model's track record on THIS shelf; the one that has actually worked best here is used.
-  const tracks = trackRecord(
-    (accRows!.results as { model: string; error_s: number; earliest_at: number; latest_at: number; actual_at: number }[]).map((r) => ({
-      model: r.model, errorS: r.error_s, earliest: r.earliest_at, latest: r.latest_at, actual: r.actual_at,
-    })),
-  );
+  const scored = (accRows!.results as { model: string; error_s: number; earliest_at: number; latest_at: number; actual_at: number }[]).map((r) => ({
+    model: r.model, errorS: r.error_s, earliest: r.earliest_at, latest: r.latest_at, actual: r.actual_at,
+  }));
+  const tracks = trackRecord(scored);
   const choice = chooseModel(tracks, Object.keys(SUMMARY_MODELS));
   const chosenTrack = tracks.find((t) => t.model === choice.model) ?? null;
   const accuracy = chosenTrack
@@ -152,6 +154,8 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
   let confidence = null;
   if (!premiumRequired) {
     prediction = SUMMARY_MODELS[choice.model]!(summary, now, DEFAULT_CONFIG);
+    // Xanax (by default): move the guess by this shelf's usual miss. See BIAS_SHIFT in accuracy.ts.
+    if (prediction && biasShiftItems(env.BIAS_SHIFT_ITEMS).has(itemId)) prediction = applyBiasShift(prediction, biasShiftMs(scored, choice.model), now);
     const c = measuredConfidence(chosenTrack, prediction);
     confidence = { label: c.confidence, reasons: c.reasons, measured: c.measured };
   }

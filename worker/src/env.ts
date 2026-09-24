@@ -14,6 +14,8 @@ export interface Env {
   DAILY_WRITE_BUDGET?: string;
   /** "all" (Beta: everyone sees predictions) or "premium" (server-checked Premium only). */
   PREDICTION_ACCESS?: string;
+  /** Torn item ids whose predictions are moved by their shelf's usual miss (e.g. "206"). Empty = off. */
+  BIAS_SHIFT_ITEMS?: string;
   /** Comma-separated Torn player ids allowed to switch their own plan for testing. */
   TESTER_TORN_IDS?: string;
   /** Secret: owner's Public-only Torn API key, used hourly for item market values (profit). */

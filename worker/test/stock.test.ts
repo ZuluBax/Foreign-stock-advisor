@@ -85,6 +85,30 @@ describe('GET /api/item', () => {
     expect(body.prediction.optimal).toBeGreaterThan(NOW);
   });
 
+  it('moves Xanax guesses by the shelf usual miss, only for items in BIAS_SHIFT_ITEMS', async () => {
+    const soldOut = await seedHistory();
+    await seedState(NOW - 2 * MIN, { 'jap:206': soldOut });
+    // Three past restocks here came 6 minutes before the default model's guess.
+    for (const h of [3, 2, 1]) {
+      await env.DB.prepare(
+        `INSERT INTO prediction_log (country, torn_item_id, model, made_at, empty_since, optimal_at, earliest_at, latest_at, sample_size, outcome, actual_at, error_s, resolved_at)
+         VALUES ('jap', 206, 'empty-conditional', ?1, ?1, ?2, ?2, ?2, 5, 'scored', ?3, -360, ?3)`,
+      ).bind(NOW - h * 300 * MIN, NOW - h * 180 * MIN, NOW - h * 180 * MIN - 6 * MIN).run();
+    }
+    const { getItem } = await import('../src/routes/stock');
+    const ask = async (items: string) => {
+      const req = new Request('https://api.test/api/item?country=jap&item=206');
+      return (await (await getItem({ ...env, PREDICTION_ACCESS: 'all', BIAS_SHIFT_ITEMS: items } as any, req, new URL(req.url), NOW)).json<any>()).prediction;
+    };
+    const off = await ask('');
+    const on = await ask('206');
+    expect(off.biasShiftMs).toBeUndefined();
+    expect(on.biasShiftMs).toBe(-6 * MIN);
+    expect(on.optimal).toBe(off.optimal - 6 * MIN);
+    expect(on.latest).toBe(off.latest - 6 * MIN);
+    expect((await ask('207')).optimal).toBe(off.optimal); // a different item listed: Xanax untouched
+  });
+
   it('gives no prediction (not a guess) when history is missing', async () => {
     await seedState();
     const body = await (await SELF.fetch('https://api.test/api/item?country=jap&item=206')).json<any>();
