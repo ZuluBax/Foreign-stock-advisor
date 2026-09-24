@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { collectFeeds, parseFeed } from '../src/collector/feeds';
+import { collectFeeds, parseFeed, SNAPSHOT_OFFSET_MS, PREDICT_OFFSET_MS } from '../src/collector/feeds';
 
 const S = 1_790_150_000; // feed timestamps are seconds
 const MIN = 60_000;
@@ -168,5 +168,20 @@ describe('collectFeeds — resilience', () => {
     const s = await collectFeeds(env, at(0), fetcherFor(feed(sec(0), 3)));
     expect(s.yata!.error).toBeUndefined();
     expect(await rows()).toHaveLength(1);
+  });
+});
+
+describe('collectFeeds — heavy jobs on separate minutes (cron CPU, 2026-09-24)', () => {
+  it('never runs Prometheus, payments, snapshots and prediction logging in the same minute', () => {
+    for (let m = 0; m < 60; m++) {
+      const ms = m * MIN;
+      const jobs = [
+        m % 5 === 0 && 'prometheus',
+        m % 5 === 2 && 'payments',
+        (ms - SNAPSHOT_OFFSET_MS) % (30 * MIN) === 0 && 'snapshot',
+        (ms - PREDICT_OFFSET_MS) % (15 * MIN) === 0 && 'predictions',
+      ].filter(Boolean);
+      expect(jobs.length, `minute ${m}: ${jobs.join(' + ')}`).toBeLessThanOrEqual(1);
+    }
   });
 });

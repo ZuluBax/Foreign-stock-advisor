@@ -51,6 +51,13 @@ const LEAN_SECONDARY_EVERY_MIN = 5;
 const UA = 'tfsfa-collector/0.1 (Torn Foreign Stock Flight Advisor; restock research)';
 const SNAPSHOT_EVERY_MS = 30 * 60_000;
 const PREDICT_EVERY_MS = 15 * 60_000;
+// Heavy jobs get minutes of their own. Measured 2026-09-24 (Cloudflare cron CPU, Free limit 10 ms):
+// minutes doing prediction logging + Prometheus (+ snapshot at :00/:30) had a median of 21 ms,
+// Prometheus alone 11 ms, YATA alone 7 ms. Slots are shifted so they never share a run:
+//   Prometheus :00/:05/…  (minute % 5 === 0)     payments minute % 5 === 2
+//   snapshots  :04/:34    (minute % 5 === 4)     predictions :08/:23/:38/:53 (minute % 5 === 3)
+export const SNAPSHOT_OFFSET_MS = 4 * 60_000;
+export const PREDICT_OFFSET_MS = 8 * 60_000;
 const RELOG_IF_MOVED_MS = 5 * 60_000;
 const MAX_RESTOCKS_KEPT = 50;
 const DEFAULT_DAILY_WRITE_BUDGET = 60_000;
@@ -207,7 +214,7 @@ async function store(env: Env, provider: string, stockHistory: 'always' | 'full-
   }
   if (state.day !== today) Object.assign(state, { day: today, writes: 0, capped: false });
 
-  const slot = Math.floor(now / SNAPSHOT_EVERY_MS);
+  const slot = Math.floor((now - SNAPSHOT_OFFSET_MS) / SNAPSHOT_EVERY_MS);
   const snapshotDue = !full && slot !== state.snapshotSlot;
   const writes: D1PreparedStatement[] = [];
   let seen = 0;
@@ -255,7 +262,7 @@ async function store(env: Env, provider: string, stockHistory: 'always' | 'full-
   }
   if (snapshotDue && seen > 0) state.snapshotSlot = slot;
 
-  const predictSlot = Math.floor(now / PREDICT_EVERY_MS);
+  const predictSlot = Math.floor((now - PREDICT_OFFSET_MS) / PREDICT_EVERY_MS);
   if (scoring && predictSlot !== state.predictSlot && Object.keys(state.spells).length) {
     state.predictSlot = predictSlot;
     writes.push(...(await logPredictions(db, state, now)));
