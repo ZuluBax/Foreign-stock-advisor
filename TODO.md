@@ -137,7 +137,7 @@
 ## Cron CPU (Free limit 10 ms) — measured 2026-09-24
 - Before: median 5 ms (evening of 09-23) rising to 8 ms; predictions+Prometheus(+snapshot) minutes 21 ms.
 - Heavy jobs split onto their own minutes (commit 90a8c26). After (26 runs): YATA-only 6.9 ms ✅,
-  Prometheus (every 5 min) 11 ms ❌, prediction logging (every 15 min) 14–16 ms ❌, hourly market prices 24 ms ❌.
+  Prometheus (every 5 min) 11 ms ❌ → now polled every 15 min (v0.15.1), prediction logging (every 15 min) 14–16 ms ❌, hourly market prices 24 ms ❌.
   About 1 run in 3 still goes over. No run has been killed yet (all "success").
 - Local profile: warm runs ~2 ms, first run in a fresh process ~20 ms → cold starts are a big part.
 - Duplicate guard: 0 skipped saves in 10 live runs. Earlier gaps 03:06–03:16 and 13:57–14:08 were YATA

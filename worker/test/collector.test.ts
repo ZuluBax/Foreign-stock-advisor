@@ -81,9 +81,10 @@ describe('collectFeeds — lean mode (default)', () => {
 
   // at(4) and at(9) fall on the 5-minute beat when lean mode polls Prometheus.
   it('records Prometheus predictions (once each) but not its stock', async () => {
-    const prom = feed(sec(4), 0, '2026-09-23T10:00:00.000Z');
-    await collectFeeds(env, at(4), fetcherFor(feed(sec(4), 0), prom));
-    await collectFeeds(env, at(9), fetcherFor(feed(sec(9), 0), feed(sec(9), 0, '2026-09-23T10:00:00.000Z')));
+    // at(14) and at(29) are :15 and :30 — Prometheus minutes (every 15 min in lean mode).
+    const prom = feed(sec(14), 0, '2026-09-23T10:00:00.000Z');
+    await collectFeeds(env, at(14), fetcherFor(feed(sec(14), 0), prom));
+    await collectFeeds(env, at(29), fetcherFor(feed(sec(29), 0), feed(sec(29), 0, '2026-09-23T10:00:00.000Z')));
     const pubs = await env.DB.prepare(`SELECT COUNT(*) AS n FROM published_predictions`).first<{ n: number }>();
     expect(pubs!.n).toBe(1);
     expect(await rows(206, 'prometheus')).toHaveLength(0);
@@ -120,14 +121,14 @@ describe('collectFeeds — full mode', () => {
 });
 
 describe('collectFeeds — lean polling', () => {
-  it('asks Prometheus only every 5 minutes in lean mode', async () => {
+  it('asks Prometheus only every 15 minutes in lean mode', async () => {
     const calls: string[] = [];
     const f = (async (url: string) => {
       calls.push(String(url).includes('yata') ? 'yata' : 'prom');
       return new Response(JSON.stringify(feed(sec(0), 1)));
     }) as unknown as typeof fetch;
-    for (let m = 0; m < 10; m++) await collectFeeds(env, at(m), f);
-    expect(calls.filter((c) => c === 'yata')).toHaveLength(10);
+    for (let m = 0; m < 30; m++) await collectFeeds(env, at(m), f); // minutes :01 to :30
+    expect(calls.filter((c) => c === 'yata')).toHaveLength(30);
     expect(calls.filter((c) => c === 'prom')).toHaveLength(2);
   });
 });
@@ -142,7 +143,7 @@ describe('collectFeeds — resilience', () => {
   it('keeps going when one feed is down', async () => {
     const fetcher = (async (url: string) =>
       String(url).includes('yata') ? new Response('oops', { status: 503 }) : new Response(JSON.stringify(feed(sec(0), 7)))) as unknown as typeof fetch;
-    const summary = await collectFeeds(env, at(4), fetcher);
+    const summary = await collectFeeds(env, at(14), fetcher); // :15, a Prometheus minute
     expect(summary.yata!.error).toMatch(/503/);
     expect(summary.prometheus!.error).toBeUndefined();
   });
@@ -176,7 +177,7 @@ describe('collectFeeds — heavy jobs on separate minutes (cron CPU, 2026-09-24)
     for (let m = 0; m < 60; m++) {
       const ms = m * MIN;
       const jobs = [
-        m % 5 === 0 && 'prometheus',
+        m % 15 === 0 && 'prometheus',
         m % 5 === 2 && 'payments',
         (ms - SNAPSHOT_OFFSET_MS) % (30 * MIN) === 0 && 'snapshot',
         (ms - PREDICT_OFFSET_MS) % (15 * MIN) === 0 && 'predictions',

@@ -43,10 +43,11 @@ export const FEEDS = [
   { provider: 'prometheus', url: 'https://api.prombot.co.uk/api/travel', stockHistory: 'full-only' },
 ] as const;
 
-// In lean mode Prometheus is only used for its published predictions, which change about once a
-// minute across ALL items; polling it every 5 min keeps most runs to one feed, which matters on the
-// Free plan's 10 ms CPU per run (measured 9–15 ms with both feeds every minute, 2026-09-23).
-const LEAN_SECONDARY_EVERY_MIN = 5;
+// In lean mode Prometheus is only used for its published predictions (research: grading them against
+// real restocks), not for anything players see. Every 15 min since 2026-09-24: its runs cost ~11 ms CPU
+// even on a minute of their own (Free limit 10 ms), and every 5 min made 12 such runs an hour.
+// Their owner approved our polling rate (2026-09-23); polling less is within that.
+export const LEAN_SECONDARY_EVERY_MIN = 15;
 
 const UA = 'tfsfa-collector/0.1 (Torn Foreign Stock Flight Advisor; restock research)';
 const SNAPSHOT_EVERY_MS = 30 * 60_000;
@@ -54,7 +55,7 @@ const PREDICT_EVERY_MS = 15 * 60_000;
 // Heavy jobs get minutes of their own. Measured 2026-09-24 (Cloudflare cron CPU, Free limit 10 ms):
 // minutes doing prediction logging + Prometheus (+ snapshot at :00/:30) had a median of 21 ms,
 // Prometheus alone 11 ms, YATA alone 7 ms. Slots are shifted so they never share a run:
-//   Prometheus :00/:05/…  (minute % 5 === 0)     payments minute % 5 === 2
+//   Prometheus :00/:15/:30/:45 (minute % 15 === 0)     payments minute % 5 === 2
 //   snapshots  :04/:34    (minute % 5 === 4)     predictions :08/:23/:38/:53 (minute % 5 === 3)
 export const SNAPSHOT_OFFSET_MS = 4 * 60_000;
 export const PREDICT_OFFSET_MS = 8 * 60_000;

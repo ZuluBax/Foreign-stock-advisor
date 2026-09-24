@@ -271,11 +271,13 @@ describe('panel', () => {
   it('marks a stopped recorder in red in the admin dashboard', () => {
     const base = { users: { total: 1, free: 1, premium: 0, expiringIn7Days: 0 }, data: { restocksToday: 0, feedRowsRecorded: 0, shelvesWithHistory: { atLeast1: 0, atLeast5: 0, atLeast20: 0 } }, predictions: {}, accuracy: [], xanaxAccuracy: [], health: { open: {}, events: [] } };
     const row = (provider, agoMin) => ({ provider, lastRunAt: NOW - agoMin * MIN, writesToday: 0, capped: false, shelves: 1, emptyNow: 0 });
-    const el = adminView({ ...base, recorder: [row('yata', 8), row('prometheus', 8)] }, NOW);
+    const el = adminView({ ...base, recorder: [row('yata', 8), row('prometheus', 18)] }, NOW);
     const lines = [...el.querySelectorAll('.small')].filter((d) => /last run/.test(d.textContent));
     expect(lines[0].className).toContain('error'); // YATA: every minute, 8 min is a stop
     expect(lines[0].textContent.startsWith('⚠️ STOPPED? yata:')).toBe(true);
-    expect(lines[1].className).not.toContain('error'); // Prometheus: every 5 min, 8 min is normal
+    expect(lines[1].className).not.toContain('error'); // Prometheus: every 15 min, 18 min is normal
+    const stuck = adminView({ ...base, recorder: [row('prometheus', 25)] }, NOW);
+    expect([...stuck.querySelectorAll('.small')].find((d) => /last run/.test(d.textContent)).className).toContain('error');
   });
 
   it('shows the admin dashboard only to admins, loaded from the server', async () => {

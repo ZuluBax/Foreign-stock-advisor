@@ -4,7 +4,9 @@ import { h, fmtMoney, fmtQty } from './dom.js';
 import { formatTct, formatAge, formatDuration, tctWithLocal, tctRangeWithLocal } from '../util/time.js';
 import { planFlight, nextReachableRestock, LANDING_WINDOW } from '../../../prediction-engine/src/flight.ts';
 import { flagEl } from './flags.js';
-import { recorderLateMinutes, RECORDER_LATE_MS } from '../services/recorderWatch.js';
+import { recorderLateMinutes } from '../services/recorderWatch.js';
+
+const PROMETHEUS_EVERY_MS = 15 * 60_000; // worker LEAN_SECONDARY_EVERY_MIN
 
 const LANDING_TEXT = `${LANDING_WINDOW.afterMin}–${LANDING_WINDOW.byMin} min after the restock`;
 import { profitEach, profitPerTrip, parseCapacity, profitAfterFee, FEE_OPTIONS, feeFor, tripAfterFee } from '../util/profit.js';
@@ -264,9 +266,9 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
 export function adminView(summary, now) {
   if (!summary) return h('div', { class: 'small pad' }, 'Loading…');
   const u = summary.users;
-  // YATA is recorded every minute; Prometheus only every 5 in lean mode, so it gets double the slack.
+  // YATA is recorded every minute; Prometheus only every 15 in lean mode, so it gets 15 extra minutes.
   const rec = summary.recorder.map((r) => {
-    const late = recorderLateMinutes(r.lastRunAt, now + (r.provider === 'yata' ? 0 : -RECORDER_LATE_MS));
+    const late = recorderLateMinutes(r.lastRunAt, now - (r.provider === 'yata' ? 0 : PROMETHEUS_EVERY_MS));
     return h('div', { class: late !== null ? 'small error' : 'small' },
       `${late !== null ? '⚠️ STOPPED? ' : ''}${r.provider}: last run ${formatAge(r.lastRunAt, now)}, ${fmtQty(r.writesToday)} writes today${r.capped ? ' (CAPPED)' : ''}, ${r.emptyNow}/${r.shelves} shelves empty`);
   });
