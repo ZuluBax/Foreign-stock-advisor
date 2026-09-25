@@ -18,6 +18,8 @@ import type { Env } from '../env';
 import {
   DEFAULT_CONFIG,
   classifyRestockGap,
+  isBlip,
+  rememberRestockQty,
   SUMMARY_MODELS,
   type Prediction,
   type ShelfSummary,
@@ -87,13 +89,17 @@ interface CollectorState {
   /** "country:item" -> model -> optimal time last logged, to log only real changes. */
   lastLogged: Record<string, Record<string, number>>;
   predictSlot: number;
+  /** "country:item" -> first-sighting qty of its last few real restocks (to spot blips). */
+  restockQtys: Record<string, number[]>;
+  /** "country:item" -> 1 while the shelf shows a blip; its empty spell stays open underneath. */
+  blips: Record<string, 1>;
 }
 
 export type { CollectorState };
 
 export const emptyState = (): CollectorState => ({
   countries: {}, shelves: {}, published: {}, snapshotSlot: -1, day: '', writes: 0, capped: false,
-  names: {}, spells: {}, lastLogged: {}, predictSlot: -1,
+  names: {}, spells: {}, lastLogged: {}, predictSlot: -1, restockQtys: {}, blips: {},
 });
 
 /** Validates and flattens both feeds' shared shape: { stocks: { country: { update, stocks: [...] } } }. */
@@ -229,7 +235,9 @@ async function store(env: Env, provider: string, stockHistory: 'always' | 'full-
       if (!recordAll && !TRACKED_ITEM_IDS.has(s.tornItemId)) continue;
       const key = `${s.country}:${s.tornItemId}`;
       const prev = recordStock || scoring ? state.shelves[key] : undefined;
-      const emptinessChanged = !prev || (prev[0] === 0) !== (s.qty === 0);
+      // A real restock can arrive while a blip is still on the shelf (1 -> 2,500 without passing 0).
+      const blipGrew = scoring && !!prev && !!state.blips[key] && s.qty > prev[0];
+      const emptinessChanged = !prev || (prev[0] === 0) !== (s.qty === 0) || blipGrew;
 
       if (recordStock) {
         const anyChange = !prev || prev[0] !== s.qty || prev[1] !== s.price;
@@ -313,6 +321,11 @@ async function store(env: Env, provider: string, stockHistory: 'always' | 'full-
 /** A shelf just went empty or got restocked: track the spell, record the restock, score predictions. */
 function onTransition(db: D1Database, state: CollectorState, key: string, s: FeedSighting, prevQty: number, prevUpdate: number, now: number): D1PreparedStatement[] {
   if (prevQty > 0 && s.qty === 0) {
+    // Emptying again after a blip: the spell the blip interrupted carries on (keeps its start and logs).
+    if (state.blips[key]) {
+      delete state.blips[key];
+      if (state.spells[key] !== undefined) return [];
+    }
     state.spells[key] = s.t; // sell-out seen: this empty spell is predictable
     delete state.lastLogged[key];
     return [];
@@ -320,10 +333,19 @@ function onTransition(db: D1Database, state: CollectorState, key: string, s: Fee
   // Empty -> stocked. Same timing rules as the engine's detectEvents (no tick grid assumed).
   const gap = s.t - prevUpdate;
   const status = classifyRestockGap(gap, DEFAULT_CONFIG);
+  // A few units is not a restock (see BLIP in the engine): record nothing, score nothing. Not judged
+  // after a data gap, where a real restock may have sold down to a few units before we saw it.
+  if (status !== 'UNCONFIRMED' && isBlip(s.qty, state.restockQtys[key] ?? [])) {
+    state.blips[key] = 1;
+    return [];
+  }
+  delete state.blips[key];
   const at = prevUpdate + Math.round(gap / 2);
   const emptySince = state.spells[key] ?? null;
   delete state.spells[key];
   delete state.lastLogged[key];
+  // Sizes from a data gap are still real restock sizes (a gap only hides WHEN it happened).
+  state.restockQtys[key] = rememberRestockQty(state.restockQtys[key], s.qty);
   const out: D1PreparedStatement[] = [];
   if (status === 'UNCONFIRMED') {
     // Restocked during a data gap: we can't say when, so open predictions are neither right nor wrong.
@@ -371,7 +393,7 @@ async function logPredictions(db: D1Database, state: CollectorState, now: number
   const out: D1PreparedStatement[] = [];
   for (const [key, emptySince] of Object.entries(state.spells)) {
     // A spell whose shelf is stocked again is stale (e.g. seeded by a backfill just before a restock).
-    if ((state.shelves[key]?.[0] ?? 0) > 0) {
+    if ((state.shelves[key]?.[0] ?? 0) > 0 && !state.blips[key]) {
       delete state.spells[key];
       continue;
     }

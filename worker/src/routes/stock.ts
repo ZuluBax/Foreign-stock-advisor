@@ -65,12 +65,14 @@ export async function getStock(env: Env, url: URL, now = Date.now()): Promise<Re
   const state = await loadState(env);
   if (!state) noData();
 
-  const byCountry = new Map<string, { id: number; name: string; qty: number; price: number; marketPrice: number | null }[]>();
+  const byCountry = new Map<string, { id: number; name: string; qty: number; price: number; marketPrice: number | null; blip?: true }[]>();
   for (const [key, [qty, price]] of Object.entries(state.shelves)) {
     const [country, idStr] = key.split(':');
     if (!country || (only && country !== only)) continue;
     const id = Number(idStr);
-    byCountry.set(country, [...(byCountry.get(country) ?? []), { id, name: state.names[id] ?? `Item ${id}`, qty, price, marketPrice: marketPriceOf(state.market, id) }]);
+    // blip: a few units between restocks (see BLIP in the engine) — alerts must not call it a restock.
+    const row = { id, name: state.names[id] ?? `Item ${id}`, qty, price, marketPrice: marketPriceOf(state.market, id), ...(state.blips?.[key] ? { blip: true as const } : {}) };
+    byCountry.set(country, [...(byCountry.get(country) ?? []), row]);
   }
   const countries = [...byCountry].map(([id, items]) => {
     const updatedAt = state.countries[id] ?? null;
@@ -127,7 +129,9 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
   if (seenAt && seenAt > (snapshots.at(-1)?.t ?? 0)) snapshots.push({ t: seenAt, qty: shelf[0], price: shelf[1], provider: STOCK_SOURCE });
 
   const restocks = parseRestocks((statsRow!.results[0] as { restocks_json?: string } | undefined)?.restocks_json ?? '[]');
-  const summary = { emptySince: shelf[0] === 0 ? state.spells[key] ?? null : null, restocks };
+  // During a blip the shelf is still in its empty spell as far as restocks go.
+  const emptyNow = shelf[0] === 0 || !!state.blips?.[key];
+  const summary = { emptySince: emptyNow ? state.spells[key] ?? null : null, restocks };
   const emptyMins = restocks.filter((r) => r.emptyMs !== null).map((r) => r.emptyMs! / 60_000);
   // Every model's track record on THIS shelf; the one that has actually worked best here is used.
   const scored = (accRows!.results as { model: string; error_s: number; earliest_at: number; latest_at: number; actual_at: number }[]).map((r) => ({
@@ -166,7 +170,7 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
       item: { id: itemId, name: state.names[itemId] ?? `Item ${itemId}` },
       // Torn market value (profit is worked out in the panel with the player's own carry limit).
       market: { price: marketPriceOf(state.market, itemId), at: state.market?.fetchedAt || null },
-      current: seenAt ? { qty: shelf[0], price: shelf[1], seenAt, stale: now - seenAt > STALE_AFTER_MS } : null,
+      current: seenAt ? { qty: shelf[0], price: shelf[1], seenAt, stale: now - seenAt > STALE_AFTER_MS, ...(state.blips?.[key] ? { blip: true } : {}) } : null,
       price: lite ? null : priceEst,
       prediction,
       // Which model made it and why, plus confidence measured from its record on this shelf.
@@ -182,7 +186,7 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
         // already out of reach for a long flight (see nextReachableRestock).
         cycle: restockCycle(restocks.map((r) => r.at)),
         // Sell-out not seen yet for the current empty spell: we won't guess when it started.
-        sellOutSeen: shelf[0] === 0 ? state.spells[key] !== undefined : null,
+        sellOutSeen: emptyNow ? state.spells[key] !== undefined : null,
       },
       // Measured on this shelf's past predictions; withheld from Free along with the prediction.
       accuracy: premiumRequired ? null : accuracy,

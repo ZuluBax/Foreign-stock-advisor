@@ -82,6 +82,59 @@ describe('live prediction scoring', () => {
   });
 });
 
+describe('blips (a few units between restocks)', () => {
+  /** Three real restocks of 2,500 through the recorder, so it learns the shelf's usual size. Ends sold out at minute -1. */
+  async function learnSizes() {
+    await seedShelfHistory(5, 60);
+    for (const m of [-200, -130, -60]) {
+      await run(m, 0);
+      await run(m + 1, 2500);
+      await run(m + 15, 0);
+    }
+    await run(-2, 2500);
+    await run(-1, 0); // real sell-out: spell starts here
+  }
+  const state = () => env.DB.prepare(`SELECT state_json FROM collector_state WHERE provider = 'yata'`).first<{ state_json: string }>().then((r) => JSON.parse(r!.state_json));
+
+  it('ignores a blip: no restock saved, nothing scored, the spell keeps its start', async () => {
+    await learnSizes();
+    await run(0, 0); // predictions logged for the spell
+    const before = (await history()).length;
+    await run(3, 1); // blip
+    expect((await state()).blips['jap:206']).toBe(1);
+    await run(4, 0); // gone again
+    expect(await history()).toHaveLength(before);
+    const spell = (await log()).filter((r: any) => r.empty_since === at(-1));
+    expect(spell.length).toBeGreaterThan(0);
+    expect(spell.every((r: any) => r.outcome === 'open')).toBe(true);
+    const st = await state();
+    expect(st.spells['jap:206']).toBe(at(-1));
+    expect(st.blips['jap:206']).toBeUndefined();
+
+    await run(59, 0);
+    await run(60, 2500); // the real restock scores the original spell
+    const cond = (await log()).find((r: any) => r.model === 'empty-conditional' && r.empty_since === at(-1));
+    expect(cond).toMatchObject({ outcome: 'scored', actual_at: at(59.5) });
+    expect((await history()).at(-1)).toEqual([at(59.5), at(59.5) - at(-1)]);
+  });
+
+  it('counts a real restock that lands on top of a blip', async () => {
+    await learnSizes();
+    await run(3, 1);
+    await run(4, 2500);
+    expect((await history()).at(-1)).toEqual([at(3.5), at(3.5) - at(-1)]);
+    expect((await state()).blips['jap:206']).toBeUndefined();
+  });
+
+  it("counts everything until it knows the shelf's usual size", async () => {
+    await seedShelfHistory(5, 60);
+    await run(-2, 100);
+    await run(-1, 0);
+    await run(0, 1);
+    expect(await history()).toHaveLength(6);
+  });
+});
+
 describe('health', () => {
   const ok = { countries: 1, rows: 0, prevRunAt: at(-1), newestReportAt: at(0) };
 

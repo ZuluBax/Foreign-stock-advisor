@@ -33,6 +33,35 @@ function statusFromWidth(width: number, cfg: EngineConfig): RestockStatus {
   return 'UNCONFIRMED';
 }
 
+// ---- Blips (found 2026-09-25) ----------------------------------------------------------------------
+// A shelf sometimes shows a handful of units for a minute and then goes empty again: Japan Xanax
+// showed 1 at 08:46 UTC between a real 2,500 restock (08:30) and the next one. Real history had 72 of
+// these across 166 shelves, and every one used to be saved as a restock, which cut the empty spell in
+// two and taught the models a fake short gap. A fixed "tiny quantity" rule can't work: some shelves
+// genuinely restock 1 unit. So a blip is measured against the shelf's own recent restocks.
+export const BLIP = {
+  /** First sighting below this share of the shelf's usual first sighting = not a restock. */
+  fraction: 0.1,
+  /** Restock sizes needed before blips can be judged (until then everything counts). */
+  minSamples: 3,
+  /** How many recent restock sizes to remember per shelf. */
+  keep: 5,
+} as const;
+
+/** True when `qty` is far below what this shelf normally shows right after a restock. */
+export function isBlip(qty: number, recentRestockQtys: readonly number[]): boolean {
+  if (recentRestockQtys.length < BLIP.minSamples) return false;
+  const sorted = [...recentRestockQtys].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  const typical = sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+  return qty < typical * BLIP.fraction;
+}
+
+/** Remember a real restock's first-sighting size (newest last, capped). */
+export function rememberRestockQty(list: readonly number[] | undefined, qty: number): number[] {
+  return [...(list ?? []), qty].slice(-BLIP.keep);
+}
+
 /**
  * Finds every empty->stocked transition. A transition whose surrounding sightings
  * are further apart than maxGapMs is still recorded, but as UNCONFIRMED, because
@@ -43,14 +72,29 @@ export function detectEvents(input: Snapshot[], cfg: EngineConfig): { restocks: 
   const restocks: RestockEvent[] = [];
   const sellOuts: SellOutEvent[] = [];
   let currentSellOut: SellOutEvent | null = null;
+  let restockQtys: number[] = [];
+  let inBlip = false;
 
   for (let i = 1; i < snaps.length; i++) {
     const prev = snaps[i - 1]!;
     const cur = snaps[i]!;
     if (prev.qty > 0 && cur.qty === 0) {
+      // The shelf emptying again after a blip continues the spell the blip interrupted.
+      if (inBlip && currentSellOut) {
+        inBlip = false;
+        continue;
+      }
+      inBlip = false;
       currentSellOut = { lastStockedAt: prev.t, firstEmptyAt: cur.t, at: cur.t };
       sellOuts.push(currentSellOut);
-    } else if (prev.qty === 0 && cur.qty > 0) {
+    } else if ((prev.qty === 0 && cur.qty > 0) || (inBlip && cur.qty > prev.qty)) {
+      // Same rules as the live recorder: not judged after a data gap; a blip can grow into a restock.
+      if (cur.t - prev.t <= cfg.maxGapMs && isBlip(cur.qty, restockQtys)) {
+        inBlip = true;
+        continue;
+      }
+      inBlip = false;
+      restockQtys = rememberRestockQty(restockQtys, cur.qty);
       const gap = cur.t - prev.t;
       let at: number;
       let candidateTicks: number | null = null;

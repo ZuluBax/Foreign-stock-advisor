@@ -82,13 +82,16 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
       const row = country?.items.find((i) => i.id === w.itemId);
       if (!row) continue;
 
+      // A blip (a few units between restocks, flagged by the server) counts as still empty: no false
+      // "restocked" alert, and the time-to-leave alert keeps running.
+      const qty = row.blip ? 0 : row.qty;
       const prevQty = st.seen[key];
-      st.seen[key] = row.qty;
-      if (prevQty === 0 && row.qty > 0 && once(st, `restock:${key}:${country.updatedAt}`)) {
+      st.seen[key] = qty;
+      if (prevQty === 0 && qty > 0 && once(st, `restock:${key}:${country.updatedAt}`)) {
         notify(`🟢 ${row.name} restocked — ${place}`, `${row.qty.toLocaleString('en-US')} in stock at $${row.price.toLocaleString('en-US')}.`);
       }
 
-      if (row.qty > 0) {
+      if (qty > 0) {
         delete st.preds[key];
         continue;
       }

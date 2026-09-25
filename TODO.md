@@ -134,6 +134,27 @@
   still uses the ~132-min median gap while recent Japan gaps were 116–128 — the shift only fixes part of it.
 - Also cleaned 195 more near-duplicate prediction_log rows (saved seconds apart; backups in data/dedupe-2026-09-24/).
 
+## Trip 2026-09-25: landed too EARLY (Japan Xanax)
+- Owner left 08:12 TCT, landed 10:40 TCT, 0 Xanax. Raw prediction for that spell was 10:41; the Xanax bias
+  shift (−5 min) moved it to ~10:36, aim-to-land ≈10:39. Real restock ≈10:57 (first seen 10:57:43 with 1,659).
+  Spell 08:45 → 10:57 = 2 h 12 min, the longest on record for this shelf (earlier 1 h 48 – 2 h 03).
+  Owner (waiting in Japan) saw it in stock in-game at 10:59 TCT (11:59 BST), ~2 min after YATA showed it.
+- So the shift that fixed "too late" made this one worse. Keep it in the 1–2 week re-check of BIAS_SHIFT.
+
+## Blips (v0.15.2, 2026-09-25)
+- A shelf showing a few units for a minute (Japan Xanax: 1 unit at 08:46 TCT) was saved as a restock: it split
+  the empty spell, taught the models a fake gap, re-scored predictions against it, and fired a false
+  "restocked" alert. 44 such blips in history on 166 shelves.
+- Fix: `BLIP` / `isBlip` in `prediction-engine/src/events.ts` — under 10% of the shelf's own usual restock size
+  (median of last 5, needs 3), not judged after a data gap, and a blip that grows into a real restock counts.
+  Recorder keeps the spell open (`state.blips`, `state.restockQtys`); API flags `blip: true`; alerts ignore it.
+  Worker deployed (version dfaa340c). **Userscript 0.15.2 built — upload to GreasyFork.**
+- **Cleaned 2026-09-25 ~11:05 UTC (owner approved):** 39 old blips removed from shelf_stats on 23 shelves,
+  94 predictions re-scored against the real restock, restock sizes seeded for 166 shelves. Re-running
+  `node scripts/cleanup-blips.mjs` now finds 0. Backups + D1 restore bookmark in `data/blip-cleanup-2026-09-25/`.
+- Judgement call: some "blips" sat for ~1 h (e.g. Japan 429: 3 units vs usual 50). They're treated as leftovers,
+  not restocks. Revisit if those low-value shelves predict badly.
+
 ## Cron CPU (Free limit 10 ms) — measured 2026-09-24
 - Before: median 5 ms (evening of 09-23) rising to 8 ms; predictions+Prometheus(+snapshot) minutes 21 ms.
 - Heavy jobs split onto their own minutes (commit 90a8c26). After (26 runs): YATA-only 6.9 ms ✅,

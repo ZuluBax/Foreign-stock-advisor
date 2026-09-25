@@ -7,6 +7,7 @@ import {
   detectEvents,
   emptyConditional,
   intervalLast,
+  isBlip,
   predictEmptyConditional,
   score,
   summarize,
@@ -171,5 +172,44 @@ describe('backtest', () => {
     const rows = backtest(snaps, published, { cfg, stepMs: 15 * MIN, publishedMaxAgeMs: 10 * MIN, models: [] });
     expect(rows.length).toBe(1); // only asOf === soldOutAt is within max age
     expect(rows[0]!.predicted).toBe(r.at + 30 * MIN);
+  });
+});
+
+describe('blips (a few units between restocks)', () => {
+  // Three real restocks of ~2,500, each sold out, so the shelf's usual size is known.
+  const cycles = (n: number): Snapshot[] =>
+    Array.from({ length: n }, (_, i) => [
+      { t: T0 + i * 120 * MIN, qty: 0 },
+      { t: T0 + i * 120 * MIN + 1 * MIN, qty: 2500 },
+      { t: T0 + i * 120 * MIN + 15 * MIN, qty: 0 },
+    ]).flat();
+
+  it('is judged against the shelf\'s own restocks, not a fixed number', () => {
+    expect(isBlip(1, [2500, 2400, 2063])).toBe(true);
+    expect(isBlip(1, [1, 1, 2])).toBe(false); // shelves that really restock 1 unit
+    expect(isBlip(1, [2500, 2400])).toBe(false); // too little history to judge
+  });
+
+  it('does not count a blip as a restock, and keeps the empty spell it interrupted', () => {
+    const t = T0 + 360 * MIN;
+    const snaps = [...cycles(3), { t, qty: 0 }, { t: t + 1 * MIN, qty: 1 }, { t: t + 2 * MIN, qty: 0 }, { t: t + 100 * MIN, qty: 2500 }];
+    const { restocks, sellOuts } = detectEvents(snaps, DEFAULT_CONFIG);
+    expect(restocks).toHaveLength(4);
+    // The 4th restock's spell started at the real sell-out (end of cycle 3), not after the blip.
+    expect(restocks[3]!.soldOutAt).toBe(T0 + 255 * MIN);
+    expect(sellOuts).toHaveLength(3);
+  });
+
+  it('counts a blip that grows into a real restock', () => {
+    const t = T0 + 360 * MIN;
+    const { restocks } = detectEvents([...cycles(3), { t, qty: 0 }, { t: t + 1 * MIN, qty: 1 }, { t: t + 2 * MIN, qty: 2500 }], DEFAULT_CONFIG);
+    expect(restocks).toHaveLength(4);
+    expect(restocks[3]!.firstStockedAt).toBe(t + 2 * MIN);
+  });
+
+  it('is not judged after a data gap (a real restock may have sold down unseen)', () => {
+    const t = T0 + 360 * MIN;
+    const { restocks } = detectEvents([...cycles(3), { t: t + 45 * MIN, qty: 1 }], DEFAULT_CONFIG);
+    expect(restocks).toHaveLength(4);
   });
 });

@@ -15,11 +15,12 @@ function world() {
   let qty = 0;
   let prediction = null;
   let updatedAt = 1;
+  let blip = false;
   return {
-    setQty: (q) => { qty = q; updatedAt++; },
+    setQty: (q, isBlip = false) => { qty = q; blip = isBlip; updatedAt++; },
     setPrediction: (p) => { prediction = p; },
     stock: {
-      country: vi.fn(async (id) => (id === 'jap' ? { id, updatedAt, items: [{ id: 206, name: 'Xanax', qty, price: 830000 }] } : null)),
+      country: vi.fn(async (id) => (id === 'jap' ? { id, updatedAt, items: [{ id: 206, name: 'Xanax', qty, price: 830000, ...(blip ? { blip: true } : {}) }] } : null)),
       item: vi.fn(async () => ({ prediction })),
     },
   };
@@ -46,6 +47,22 @@ describe('alerts', () => {
     expect(notify).toHaveBeenCalledTimes(1);
     expect(notify.mock.calls[0][0]).toBe('🟢 Xanax restocked — Japan');
     expect(notify.mock.calls[0][1]).toContain('250 in stock at $830,000');
+  });
+
+  it('does not call a blip (a few units flagged by the server) a restock', async () => {
+    const { alerter, notify, clock, w } = setup();
+    await alerter.check();
+    w.setQty(1, true);
+    clock.t += MIN;
+    await alerter.check();
+    w.setQty(0);
+    clock.t += MIN;
+    await alerter.check();
+    expect(notify).not.toHaveBeenCalled();
+    w.setQty(2500); // the real restock still alerts
+    clock.t += MIN;
+    await alerter.check();
+    expect(notify.mock.calls.map((c) => c[0])).toEqual(['🟢 Xanax restocked — Japan']);
   });
 
   it('does not alert on the first sighting of an already-stocked shelf', async () => {
