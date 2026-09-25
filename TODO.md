@@ -163,6 +163,11 @@
   once the leave window passed; only the notification said go. Now inside the leave window (+1..+4 landing) the
   label is green "🟢 LEAVE NOW — best time to fly" with a green "Fly now" line (both paths). Checked on screen.
 
+## Cash to take (v0.15.4, 2026-09-25)
+- Owner idea. Item card row "Cash to take": items you will buy (full load, or what is on the shelf if less)
+  x the TOP of the likely price on arrival, rounded up to the next $10,000 (`cashToTake` in userscript/src/util/profit.js).
+  Needs the carry limit; the carry box now shows even without a market value. Note warns cash abroad can be mugged.
+
 ## Cron CPU (Free limit 10 ms) — measured 2026-09-24
 - Before: median 5 ms (evening of 09-23) rising to 8 ms; predictions+Prometheus(+snapshot) minutes 21 ms.
 - Heavy jobs split onto their own minutes (commit 90a8c26). After (26 runs): YATA-only 6.9 ms ✅,
@@ -193,7 +198,9 @@
 - API-key box is `type=password`; password managers may pop up over it.
 - `@cloudflare/vitest-pool-workers` bundles an older wrangler that warns about `ratelimits` (harmless).
 - One unexplained failure of the full `npm test` run on 2026-09-23; didn't recur in 3 later runs.
-- Some shell commands in this environment appear to run twice (a Claude Code plugin hook also leaves stray
-  files like `{}`, `{const`). Keep edit scripts idempotent and commit files by explicit path.
+- **CAUSE FOUND 2026-09-25:** the ruflo-core plugin's PostToolUse hook (`ruflo-hook.cjs`) passes every Bash command
+  to `npx ruflo` through cmd.exe (`shell: true`), and cmd.exe runs the `>`, `|`, `&&` inside it for real. That
+  truncated `userscript/src/main.js` and `torn/pages.js` (restored from git) and made junk files (`44`, `20`, `{}`).
+  Until it is switched off: check `git status` before committing; commit files by explicit path.
 - A click landing mid-redraw can be lost (seen once right after page load; not proven). Redraws were reduced;
   if it recurs, stop rebuilding the list on every render.

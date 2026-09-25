@@ -9,7 +9,7 @@ import { recorderLateMinutes } from '../services/recorderWatch.js';
 const PROMETHEUS_EVERY_MS = 15 * 60_000; // worker LEAN_SECONDARY_EVERY_MIN
 
 const LANDING_TEXT = `${LANDING_WINDOW.afterMin}–${LANDING_WINDOW.byMin} min after the restock`;
-import { profitEach, profitPerTrip, parseCapacity, profitAfterFee, FEE_OPTIONS, feeFor, tripAfterFee } from '../util/profit.js';
+import { profitEach, profitPerTrip, parseCapacity, profitAfterFee, FEE_OPTIONS, feeFor, tripAfterFee, cashToTake } from '../util/profit.js';
 
 const perHourText = (r) => `${signedMoney(r.perHour)}/hour${r.perHourIsPerItem ? ' per item' : ''}`;
 
@@ -188,6 +188,14 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
     ],
   ];
 
+  // Cash to take (free): priced at the top of the likely range on arrival, so you don't land short.
+  const cashPrice = price?.high ?? price?.estimate ?? current?.price ?? null;
+  const cash = cashToTake({ capacity, qty: current?.qty ?? 0, price: cashPrice });
+  const cashRows = cashPrice === null ? [] : [[
+    'Cash to take',
+    cash ? `${fmtMoney(cash.total)} (${cash.units} × ${price?.high != null ? 'up to ' : ''}${fmtMoney(cash.price)})` : 'Enter how many you carry',
+  ]];
+
   const restock = [];
   if (partial) {
     restock.push(h('div', { class: 'small' }, 'Loading price estimate and restock details…'));
@@ -255,8 +263,8 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
             onclick: onToggleWatch,
           }, watched ? '★ Watching' : '☆ Watch')
         : null),
-    h('dl', {}, [...rows, ...profitRows].flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
-    marketPrice !== null && onCapacity
+    h('dl', {}, [...rows, ...cashRows, ...profitRows].flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+    (marketPrice !== null || cashPrice !== null) && onCapacity
       ? h('label', { class: 'row small carry' }, 'Items you carry per trip',
           h('input', {
             type: 'number', min: '1', max: '500', step: '1', inputmode: 'numeric', value: capacity ?? '', placeholder: 'e.g. 29',
@@ -266,6 +274,7 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
       : null,
     // Next to the carry box, not inside the table: a control in the label column widens it and squeezes the numbers.
     marketPrice !== null && feePick ? h('label', { class: 'row small carry' }, 'Selling fee (for trip profit)', feePick) : null,
+    cash ? h('div', { class: 'small' }, 'Cash to take: enough for a full load at the highest likely price. Only carry what you need — cash on you abroad can be mugged.') : null,
     marketPrice !== null ? h('div', { class: 'small' }, 'Profit per item is before selling fees; the trip total takes off the fee you pick below. Market values from Torn, updated hourly.') : null,
     h('div', { class: 'restock' }, h('div', { class: 'section-title' }, 'Restock', h('span', { class: 'badge beta', title: 'Predictions are still being tested against real restocks' }, 'BETA')), ...restock),
     // Free users on an empty shelf: no flight state at all — "LOW CONFIDENCE" would be misleading.

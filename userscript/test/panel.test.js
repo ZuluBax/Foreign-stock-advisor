@@ -485,6 +485,18 @@ describe('panel', () => {
       ],
     };
 
+    it("shows the cash to take for a full load at the top of the likely price, once the carry limit is known", async () => {
+      mount(fakeStock({ country: withMarket, detail: xanaxDetail({ market: { price: 900000, at: NOW } }) }));
+      await flush();
+      expect(text()).toContain('Cash to takeEnter how many you carry');
+      const box = lastShadow.querySelector('input[aria-label="Items you carry per trip"]');
+      box.value = '29';
+      box.dispatchEvent(new Event('change'));
+      // Likely range tops out at $833,000: 29 x $833,000 = $24,157,000, rounded up.
+      expect(text()).toContain('Cash to take$24,160,000 (29 × up to $833,000)');
+      expect(text()).toContain('cash on you abroad can be mugged');
+    });
+
     it('shows market value, profit per item, and per trip once the player enters their carry limit', async () => {
       mount(fakeStock({ country: withMarket, detail: xanaxDetail({ market: { price: 900000, at: NOW } }) }));
       await flush();
@@ -538,7 +550,9 @@ describe('panel', () => {
       mount(fakeStock());
       await flush();
       expect(text()).not.toContain('Torn market value');
-      expect(lastShadow.querySelector('input[aria-label="Items you carry per trip"]')).toBeNull();
+      expect(text()).not.toContain('Profit per');
+      // The carry box stays: "Cash to take" needs it even without a market value (2026-09-25).
+      expect(lastShadow.querySelector('input[aria-label="Items you carry per trip"]')).not.toBeNull();
     });
   });
 

@@ -43,6 +43,18 @@ export function profitPerTrip({ each, capacity, qty }) {
   return { units, total: each * units };
 }
 
+/**
+ * Cash to carry abroad for one trip: the items you'll buy (same rule as profitPerTrip) at the TOP of
+ * the likely price on arrival, so a price rise while flying doesn't leave you short. Rounded UP to the
+ * next $10,000 so it's easy to withdraw. Null without a carry limit or a price.
+ * Why not more: cash on you abroad can be mugged, so this is a "take this much", not "at least".
+ */
+export function cashToTake({ capacity, qty, price }) {
+  if (!Number.isInteger(capacity) || capacity <= 0 || !Number.isFinite(price) || price <= 0) return null;
+  const units = qty > 0 ? Math.min(qty, capacity) : capacity;
+  return { units, price, total: Math.ceil((units * price) / 10_000) * 10_000 };
+}
+
 /** A capacity the player typed: whole number 1..500, else null. */
 export function parseCapacity(raw) {
   const n = Number(String(raw).trim());
