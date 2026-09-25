@@ -5,6 +5,9 @@ and profit, predicts restocks (Premium, Beta), and tells a player **when to star
 they land **1–4 minutes after** the predicted restock (aiming for +3). Informational only: it never
 travels, buys, sells or loads Torn pages by itself.
 
+GreasyFork: https://greasyfork.org/en/scripts/597089-torn-foreign-stock-flight-advisor
+(live version check: add `.json` to that URL and read `version`).
+
 Full product spec: `docs/spec.md` (the original brief). **Where things stand and what's next: `TODO.md`.**
 
 ## What it does (v0.15.2)
