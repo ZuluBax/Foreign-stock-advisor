@@ -7,7 +7,7 @@ travels, buys, sells or loads Torn pages by itself.
 
 Full product spec: `docs/spec.md` (the original brief). **Where things stand and what's next: `TODO.md`.**
 
-## What it does (v0.15)
+## What it does (v0.15.2)
 
 | Feature | Plan |
 |---|---|
@@ -23,6 +23,8 @@ Full product spec: `docs/spec.md` (the original brief). **Where things stand and
   "two restocks ahead" guess. These are the least reliable; the panel labels them "less certain".
 - **Xanax guesses are shifted** by each shelf's usual miss (`BIAS_SHIFT_ITEMS`), shown in the panel
   as "Moved N min earlier". Thin evidence so far — re-check planned (see `TODO.md`).
+- **Blips are not restocks** (v0.15.2): a few units showing for a minute (under 10% of that shelf's usual
+  restock) are ignored for history, scoring and alerts. `BLIP` in `prediction-engine/src/events.ts`.
 - **Payments:** 1 Xanax = 15 days, 20 Xanax in one send = 1 year. Built but **switched off**
   (`PAYMENTS_ENABLED`). Switch-on steps are in `TODO.md`.
 
