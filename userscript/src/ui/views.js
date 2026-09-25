@@ -113,11 +113,17 @@ export function bestTripsView({ rows, premium, predictionsError = null, hasCapac
 
 const STATE_TEXT = {
   WAIT: ['⏳ WAIT', 'wait'],
-  FLIGHT_WINDOW_OPEN: ['🚨 FLIGHT WINDOW OPEN', 'go'],
+  FLIGHT_WINDOW_OPEN: ['🟢 LEAVE NOW — best time to fly', 'go'],
   LATE: ['🔴 LATE', 'late'],
   LOW_CONFIDENCE: ['⚠️ LOW CONFIDENCE', 'low'],
   IN_STOCK: ['🟢 IN STOCK NOW', 'in'],
 };
+
+/** The "go" line: shown only while leaving now lands inside LANDING_WINDOW. */
+function flyNow(arrival) {
+  return h('div', { class: 'fly-now' }, h('strong', {}, 'Fly now'),
+    ` — you'd land ${tctWithLocal(arrival)}, just after the restock: your best chance of getting stock when you land.`);
+}
 
 /** Detail card for one item: stock, price, restock prediction, and when to leave. */
 export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, countryId = null, destination, flightMinutes, now, watched = false, onToggleWatch = null, capacity = null, onCapacity = null, tripFee = 'sale', onTripFee = null }) {
@@ -145,7 +151,12 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
   const later = !inStock && (plan.state === 'LATE' || plan.state === 'LOW_CONFIDENCE')
     ? nextReachableRestock({ prediction, cycle: stats?.cycle ?? null, flightMinutes, now })
     : null;
-  const [stateLabel, stateClass] = later && plan.state === 'LATE' ? ['⏳ WAIT — for a later restock', 'wait'] : STATE_TEXT[plan.state];
+  // Inside the later restock's leave window: say GO. Before 2026-09-25 this box only ever said "wait"
+  // and then silently moved on to the restock after, so players were never told to leave.
+  const laterOpen = Boolean(later) && now >= later.departEarliest && now <= later.departLatest;
+  const [stateLabel, stateClass] = later && plan.state === 'LATE'
+    ? (laterOpen ? STATE_TEXT.FLIGHT_WINDOW_OPEN : ['⏳ WAIT — for a later restock', 'wait'])
+    : STATE_TEXT[plan.state];
 
   const rows = [
     ['Stock now', current ? (inStock ? fmtQty(current.qty) : 'Sold out') : '–'],
@@ -214,16 +225,20 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
   const leave = [];
   if (plan.departOptimal !== null && !inStock) {
     if (plan.state === 'WAIT') leave.push(h('div', {}, 'Leave at ', h('strong', {}, tctWithLocal(plan.departOptimal)), ` (in ${formatDuration(plan.minutesUntilDeparture)})`));
-    if (plan.state === 'FLIGHT_WINDOW_OPEN') leave.push(h('div', {}, h('strong', {}, 'Fly now'), ` — you'd land ${tctWithLocal(plan.arriveIfLeaveNow)}`));
-    if (plan.state === 'LATE') leave.push(h('div', { class: 'small' }, 'You would probably land too long after the restock.'));
+    if (plan.state === 'FLIGHT_WINDOW_OPEN') leave.push(flyNow(plan.arriveIfLeaveNow));
+    // With a later restock on offer its box already says "Too late for that one"; this line next to
+    // LEAVE NOW read as a contradiction (seen 2026-09-25).
+    if (plan.state === 'LATE' && !later) leave.push(h('div', { class: 'small' }, 'You would probably land too long after the restock.'));
     // Once LATE the leave window is in the past: showing it only confuses (seen 2026-09-24).
     if (plan.state !== 'LATE') leave.push(h('div', { class: 'small' }, `Leave between ${tctRangeWithLocal(plan.departEarliest, plan.departLatest)} to land ${LANDING_TEXT}.`));
   }
   if (later) {
     const ahead = later.restocksAhead + 1;
-    leave.push(h('div', { class: 'later' },
+    leave.push(h('div', { class: `later${laterOpen ? ' open' : ''}` },
       h('div', {}, 'Too late for that one. Next chance: restock ≈ ', h('strong', {}, tctWithLocal(later.optimal))),
-      h('div', {}, 'Leave at ', h('strong', {}, tctWithLocal(later.departOptimal)), ` (in ${formatDuration((later.departOptimal - now) / 60_000)})`),
+      laterOpen
+        ? flyNow(plan.arriveIfLeaveNow)
+        : h('div', {}, 'Leave at ', h('strong', {}, tctWithLocal(later.departOptimal)), ` (in ${formatDuration((later.departOptimal - now) / 60_000)})`),
       h('div', { class: 'small' }, `Leave between ${tctRangeWithLocal(later.departEarliest, later.departLatest)} to land ${LANDING_TEXT}.`),
       h('div', { class: 'small warn' }, `Less certain: ${ahead} restocks ahead, using the usual ${formatDuration(stats.cycle.medianMinutes)} gap between restocks here.`)));
   }

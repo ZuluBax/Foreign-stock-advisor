@@ -755,6 +755,36 @@ describe('panel', () => {
     expect(text()).not.toContain('🔴 LATE');
   });
 
+  it("says LEAVE NOW (green) inside the later restock's leave window, instead of moving on", async () => {
+    // Bug 2026-09-25: this box only ever said "wait", then jumped to the restock after. Standard flight
+    // 3h33m; the later restock is at NOW + 3h31m, so leaving now lands 2 min after it (inside +1..+4).
+    const optimal = NOW + 81 * MIN; // out of reach; one 2h10m gap later = NOW + 211 min
+    const detail = xanaxDetail({
+      prediction: { model: 'empty-conditional', asOf: NOW, optimal, earliest: optimal - 10 * MIN, latest: optimal + 10 * MIN, sampleSize: 30 },
+      stats: { restocksSeen: 30, lastRestockAt: NOW - 70 * MIN, medianEmptyMinutes: 120, cycle: { medianMinutes: 130, spreadMinutes: 5 } },
+    });
+    mount(fakeStock({ detail }));
+    await flush();
+    expect(lastShadow.querySelector('.status.go').textContent).toBe('🟢 LEAVE NOW — best time to fly');
+    expect(lastShadow.querySelector('.later.open .fly-now').textContent).toContain("Fly now — you'd land 06:33 TCT");
+    expect(text()).toContain('your best chance of getting stock when you land');
+    expect(text()).not.toContain('WAIT');
+    expect(text()).not.toContain('Leave at');
+  });
+
+  it("says LEAVE NOW (green) inside the predicted restock's leave window", async () => {
+    const optimal = NOW + 211 * MIN; // leaving now (3h33m) lands 2 min after it
+    const detail = xanaxDetail({
+      prediction: { model: 'empty-conditional', asOf: NOW, optimal, earliest: optimal - 10 * MIN, latest: optimal + 10 * MIN, sampleSize: 30 },
+      stats: { restocksSeen: 30, lastRestockAt: NOW - 70 * MIN, medianEmptyMinutes: 120, cycle: { medianMinutes: 130, spreadMinutes: 5 } },
+    });
+    mount(fakeStock({ detail }));
+    await flush();
+    expect(lastShadow.querySelector('.status.go').textContent).toBe('🟢 LEAVE NOW — best time to fly');
+    expect(lastShadow.querySelector('.fly-now').textContent).toContain("Fly now — you'd land 06:33 TCT");
+    expect(text()).not.toContain('Too late for that one');
+  });
+
   it('shows the installed version next to the credits', async () => {
     mount(fakeStock(), { version: '0.11.1' });
     await flush();

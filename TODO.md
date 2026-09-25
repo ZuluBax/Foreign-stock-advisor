@@ -139,6 +139,9 @@
   shift (−5 min) moved it to ~10:36, aim-to-land ≈10:39. Real restock ≈10:57 (first seen 10:57:43 with 1,659).
   Spell 08:45 → 10:57 = 2 h 12 min, the longest on record for this shelf (earlier 1 h 48 – 2 h 03).
   Owner (waiting in Japan) saw it in stock in-game at 10:59 TCT (11:59 BST), ~2 min after YATA showed it.
+- Trip 2 (afternoon): app said leave 15:08 TCT by Airstrip (149 min), aiming 2 restocks ahead (~17:34 TCT,
+  land ~17:37). Owner left on time. Today's restocks ran ~15 min later than the raw guess twice (10:57, 13:16)
+  and sold out in 8–9 min. Result: (fill in after landing).
 - So the shift that fixed "too late" made this one worse. Keep it in the 1–2 week re-check of BIAS_SHIFT.
 
 ## Blips (v0.15.2, 2026-09-25)
@@ -154,6 +157,11 @@
   `node scripts/cleanup-blips.mjs` now finds 0. Backups + D1 restore bookmark in `data/blip-cleanup-2026-09-25/`.
 - Judgement call: some "blips" sat for ~1 h (e.g. Japan 429: 3 units vs usual 50). They're treated as leftovers,
   not restocks. Revisit if those low-value shelves predict badly.
+
+## LEAVE NOW (v0.15.3, 2026-09-25)
+- Bug (owner): on long flights ("later restock" box) the panel only ever said WAIT, then jumped to the restock after
+  once the leave window passed; only the notification said go. Now inside the leave window (+1..+4 landing) the
+  label is green "🟢 LEAVE NOW — best time to fly" with a green "Fly now" line (both paths). Checked on screen.
 
 ## Cron CPU (Free limit 10 ms) — measured 2026-09-24
 - Before: median 5 ms (evening of 09-23) rising to 8 ms; predictions+Prometheus(+snapshot) minutes 21 ms.

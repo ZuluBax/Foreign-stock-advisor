@@ -144,6 +144,8 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .gain { color: var(--ok); }
 .best-btn { width: 100%; box-sizing: border-box; }
 .later { display: grid; gap: 2px; margin-top: 6px; padding: 6px 8px; border-left: 3px solid var(--warn); background: var(--bg-2); border-radius: 4px; }
+.later.open { border-left-color: var(--ok); }
+.fly-now { color: var(--ok); }
 .hidden { display: none !important; }
 @media (prefers-reduced-motion: no-preference) { .panel { transition: box-shadow .15s; } }
 `;
