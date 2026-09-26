@@ -8,10 +8,42 @@ import { mountPanel } from './ui/panel.js';
 import { createAlerter, CHECK_EVERY_MS } from './services/alerts.js';
 import { createRecorderWatch, WATCH_EVERY_MS } from './services/recorderWatch.js';
 import { flightMinutesFor, getDestination, DESTINATIONS, setLearnedFlightTimes } from './config/destinations.js';
-import { parseAbroadShop, parseFlight, parseTravelAgency } from './torn/pages.js';
+import { parseAbroadShop, parseDestinationCities, parseFlight, parseTravelAgency } from './torn/pages.js';
 import { createTripLog } from './services/tripLog.js';
+import { createTripReporter, buildTripReport } from './services/tripReporter.js';
+import { learnCities, resolveFlight, HOME } from './services/flightTracker.js';
+import { pdaKey, inPda } from './services/pda.js';
 
 /* global __API_BASE__, __VERSION__ */
+
+/* global GM_notification */
+/**
+ * Alerts stay on screen until clicked (was a 15 s timeout: a "time to leave" alert could come and go
+ * unseen — idea from Travel Stock Alert). Per Tampermonkey's docs: no `timeout` = no auto-close; a `tag`
+ * keeps it through a page reload (and a new alert with the same title replaces the old one); clicking
+ * brings the Torn tab back. `sticky: false` for the test alert. Torn PDA shows these as a confirm() box.
+ */
+function notify(title, text, { sticky = true } = {}) {
+  try {
+    GM_notification({
+      title,
+      text,
+      tag: `tfsfa:${title}`,
+      ...(sticky ? {} : { timeout: 10_000 }),
+      onclick: () => {
+        try {
+          window.focus();
+        } catch {
+          // Some browsers refuse focus from a notification; the alert still did its job.
+        }
+      },
+    });
+    return true;
+  } catch {
+    // Notifications unavailable in this userscript manager: the panel still shows everything.
+    return false;
+  }
+}
 
 function start() {
   if (window.top !== window.self) return; // don't mount inside Torn's iframes
@@ -22,18 +54,12 @@ function start() {
   const api = createApiClient({ baseUrl: __API_BASE__, transport: gmTransport(), getToken: prefs.getToken });
   const stock = createStockService({ api });
   const trips = createTripLog(gmStorage());
-  const panel = mountPanel({ prefs, stock, api, trips, version: __VERSION__ });
-  watchTravelPage({ prefs, trips, panel });
-
-  /* global GM_notification */
-  const notify = (title, text) => {
-    try {
-      GM_notification({ title, text, timeout: 15_000 });
-    } catch {
-      // Notifications unavailable in this userscript manager: the panel still shows everything.
-    }
-  };
   const alerter = createAlerter({ stock, prefs, storage: gmStorage(), notify, flightMinutesFor, getDestination });
+  const panel = mountPanel({ prefs, stock, api, trips, version: __VERSION__, pda: { key: pdaKey(), active: inPda() }, notify });
+  // Trip reports that failed to send last time get another go on every page load.
+  const reporter = createTripReporter({ api, prefs, storage: gmStorage() });
+  reporter.flush().catch(() => {});
+  watchTravelPage({ prefs, trips, panel, reporter, stock, alerter });
   setInterval(() => alerter.check().catch(() => {}), CHECK_EVERY_MS);
   // Admins only (checked inside): warns once if the server's stock recorder stops.
   const recorderWatch = createRecorderWatch({ stock, prefs, storage: gmStorage(), notify });
@@ -44,10 +70,13 @@ function start() {
  * Only on Torn's travel page, which the player opened themselves: read what's shown (abroad shop or
  * in-flight progress) once Torn has drawn it. Read-only — nothing is clicked or fetched.
  */
-function watchTravelPage({ prefs, trips, panel }) {
-  if (!/[?&]sid=travel\b/.test(location.search)) return;
+function watchTravelPage({ prefs, trips, panel, reporter, stock, alerter }) {
   let timer = null;
   const read = () => {
+    // Checked on every read, not once at load: if Torn ever switches to the travel page without a full
+    // reload (its pages are React), a load-time check would never start reading it (found 2026-09-26
+    // comparing with Travel Stock Alert, which watches Torn's history changes for this).
+    if (!/[?&]sid=travel\b/.test(location.search)) return;
     const shop = parseAbroadShop(document);
     if (shop) {
       const patch = {};
@@ -56,18 +85,33 @@ function watchTravelPage({ prefs, trips, panel }) {
       // Show the country you're standing in.
       const here = DESTINATIONS.find((d) => d.name.toLowerCase() === String(shop.countryName).toLowerCase());
       if (here && here.id !== prefs.load().destinationId) patch.destinationId = here.id;
+      // The shop's own numbers beat our feed (which runs ~1 min behind); redraw only when they changed.
+      const shopChanged = here ? stock.observeShop(here.id, shop.items) : false;
+      // A watched item restocking on the page you're looking at: alert now, not a minute later.
+      if (here && shopChanged) alerter.onShopPage(here.id, shop.items);
       if (Object.keys(patch).length) {
         prefs.update(patch);
         panel.reloadPrefs();
+      } else if (shopChanged) panel.refresh();
+      if (here) learnCityFromLanding(here.id);
+      // Before recordLanding: the landing entry ends the flight.
+      const flight = here ? trips.flightInto(here.id) : null;
+      if (trips.recordLanding(shop)) {
+        panel.reloadTrips();
+        if (here) reporter.send(buildTripReport({ countryId: here.id, shop, flight, seenAt: Date.now() })).catch(() => {});
       }
-      if (trips.recordLanding(shop)) panel.reloadTrips();
       return;
     }
+    // Travel Agency: learn every destination's city ("Japan - Tokyo"); the flight page only names cities.
+    const learned = learnCities(prefs.load().cities, parseDestinationCities(document));
+    if (learned) prefs.update({ cities: learned });
     // Travel Agency with a destination picked: remember the real flight time Torn shows.
     const agency = parseTravelAgency(document);
     if (agency) {
       const dest = DESTINATIONS.find((d) => d.name.toLowerCase() === agency.countryName.toLowerCase());
       const known = prefs.load().flightTimes ?? {};
+      // The pick ties the next flight to its method and departure time (resolveFlight).
+      if (dest) prefs.update({ lastPick: { countryId: dest.id, method: agency.method, minutes: agency.minutes, at: Date.now() } });
       if (dest && known[agency.method]?.[dest.id] !== agency.minutes) {
         const flightTimes = { ...known, [agency.method]: { ...(known[agency.method] ?? {}), [dest.id]: agency.minutes } };
         prefs.update({ flightTimes });
@@ -77,8 +121,29 @@ function watchTravelPage({ prefs, trips, panel }) {
       return;
     }
     const flight = parseFlight(document);
-    if (flight && trips.recordFlight(flight)) panel.reloadTrips();
+    if (flight) {
+      const p = prefs.load();
+      const facts = resolveFlight({ flight, cities: p.cities, lastPick: p.lastPick, now: Date.now() });
+      if (trips.recordFlight({ ...flight, ...facts })) {
+        // Flying abroad: show that country in the panel, so the in-air box can compare with its restock.
+        if (facts.countryId && facts.countryId !== HOME && facts.countryId !== p.destinationId) prefs.update({ destinationId: facts.countryId });
+        panel.reloadPrefs();
+        panel.reloadTrips();
+      }
+    }
   };
+
+  // First landing in a country whose city we didn't know (Travel Agency never opened): the flight
+  // that just landed tells us its city. Fills in that flight's country too.
+  function learnCityFromLanding(countryId) {
+    const f = trips.entries().at(-1); // the flight that just landed, not yet closed by a landing entry
+    if (!f || f.type !== 'flight' || f.countryId || String(f.to).toLowerCase() === HOME) return;
+    const since = Date.now() - f.arrivalAt;
+    if (since < -2 * 60_000 || since > 60 * 60_000) return; // same window as tripLog.flightInto
+    const learned = learnCities(prefs.load().cities, [{ countryName: DESTINATIONS.find((d) => d.id === countryId)?.name, city: f.to }]);
+    if (learned) prefs.update({ cities: learned });
+    trips.recordFlight({ from: f.from, to: f.to, remainingMs: f.arrivalAt - Date.now(), countryId });
+  }
   const observer = new MutationObserver(() => {
     clearTimeout(timer);
     timer = setTimeout(read, 800); // React redraws in bursts; read once it settles

@@ -49,6 +49,18 @@ describe('alerts', () => {
     expect(notify.mock.calls[0][1]).toContain('250 in stock at $830,000');
   });
 
+  it('asks for fresh stock at the start of every check (no cached copy can delay a restock alert)', async () => {
+    const { alerter, w } = setup();
+    w.stock.refresh = vi.fn(async () => {});
+    await alerter.check();
+    expect(w.stock.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks every 30 seconds', async () => {
+    const { CHECK_EVERY_MS } = await import('../src/services/alerts.js');
+    expect(CHECK_EVERY_MS).toBe(30_000);
+  });
+
   it('does not call a blip (a few units flagged by the server) a restock', async () => {
     const { alerter, notify, clock, w } = setup();
     await alerter.check();
@@ -65,6 +77,41 @@ describe('alerts', () => {
     expect(notify.mock.calls.map((c) => c[0])).toEqual(['🟢 Xanax restocked — Japan']);
   });
 
+  describe('instant alert from the shop page the player has open', () => {
+    const page = (qty) => [{ id: 206, name: 'Xanax', qty, price: 830000 }, { id: 197, name: 'Ecstasy', qty: 5, price: 30000 }];
+
+    it('alerts the moment a watched item goes 0 -> in stock on the page', async () => {
+      const { alerter, notify } = setup();
+      alerter.onShopPage('jap', page(0));
+      expect(notify).not.toHaveBeenCalled();
+      alerter.onShopPage('jap', page(2334));
+      expect(notify).toHaveBeenCalledTimes(1);
+      expect(notify.mock.calls[0][0]).toBe('🟢 Xanax restocked — Japan');
+      expect(notify.mock.calls[0][1]).toContain('2,334 in stock at $830,000 (seen on the shop page you have open)');
+    });
+
+    it('the feed catching up a minute later (even after a stale 0) does not alert again', async () => {
+      const { alerter, notify, clock, w } = setup();
+      await alerter.check(); // feed: empty
+      alerter.onShopPage('jap', page(2334)); // page: restocked -> alert
+      clock.t += 30_000;
+      await alerter.check(); // feed still says 0 for a moment
+      w.setQty(2000);
+      clock.t += 30_000;
+      await alerter.check(); // feed finally shows it
+      expect(notify).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores unwatched items, other countries, and the first look at the page', async () => {
+      const { alerter, notify } = setup();
+      alerter.onShopPage('jap', page(50)); // first look: already stocked, not a restock
+      alerter.onShopPage('uni', [{ id: 206, name: 'Xanax', qty: 9, price: 1 }]);
+      alerter.onShopPage('jap', [{ id: 197, name: 'Ecstasy', qty: 0, price: 1 }]);
+      alerter.onShopPage('jap', [{ id: 197, name: 'Ecstasy', qty: 9, price: 1 }]);
+      expect(notify).not.toHaveBeenCalled();
+    });
+  });
+
   it('does not alert on the first sighting of an already-stocked shelf', async () => {
     const w = world();
     w.setQty(10);
@@ -77,14 +124,14 @@ describe('alerts', () => {
     const w = world();
     const t0 = 1_000 * MIN;
     // Japan standard flight = 213 min. Restock predicted at t0 + 218 min -> window t0 + 6..9 min (land
-    // 1–4 min after it); the alert goes at +8 (land 3 min after), the backtested best.
+    // 1–4 min after it); the alert goes at +6 (land 1 min after: owner rule since 2026-09-26).
     w.setPrediction({ model: 'empty-conditional', asOf: t0, optimal: t0 + 218 * MIN, earliest: t0 + 215 * MIN, latest: t0 + 221 * MIN, sampleSize: 20 });
     const { alerter, notify, clock } = setup({ t: t0, w });
     await alerter.check();
-    clock.t = t0 + 7 * MIN;
+    clock.t = t0 + 5 * MIN;
     await alerter.check();
     expect(notify).not.toHaveBeenCalled();
-    clock.t = t0 + 8 * MIN;
+    clock.t = t0 + 6 * MIN;
     await alerter.check();
     clock.t = t0 + 9 * MIN;
     await alerter.check();
@@ -96,8 +143,8 @@ describe('alerts', () => {
   it('re-checks the prediction every 5 min close to leave time, and still alerts only once', async () => {
     const w = world();
     const t0 = 1_000 * MIN;
-    // Leave time t0 + 18 min (restock t0 + 228, +3, flight 213): inside the last 20 min from the start.
-    let optimal = t0 + 228 * MIN;
+    // Leave time t0 + 18 min (restock t0 + 230, +1, flight 213): inside the last 20 min from the start.
+    let optimal = t0 + 230 * MIN;
     w.stock.item.mockImplementation(async () => ({ prediction: { model: 'm', asOf: t0, optimal, earliest: optimal - 5 * MIN, latest: optimal + 5 * MIN, sampleSize: 20 } }));
     const { alerter, notify, clock } = setup({ t: t0, w });
     for (let i = 0; i <= 6; i++) {

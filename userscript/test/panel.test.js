@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mountPanel } from '../src/ui/panel.js';
 import { createPrefsStore } from '../src/storage/prefs.js';
 import { bestInStockId, adminView } from '../src/ui/views.js';
+import { formatTctDate } from '../src/util/time.js';
 
 // Shadow root is closed in production; open it here so tests can inspect it.
 const realAttach = Element.prototype.attachShadow;
@@ -32,7 +33,7 @@ const JAPAN = {
   ],
 };
 
-// Restock ~12:43 TCT; Japan standard flight 3h33m (Torn, 2026-09-23) -> leave 09:13 to land 12:46 (3 min after).
+// Restock ~12:43 TCT; Japan standard flight 3h33m (Torn, 2026-09-23) -> leave 09:11 to land 12:44 (1 min after).
 function xanaxDetail(overrides = {}) {
   const optimal = Date.UTC(2026, 8, 23, 12, 43);
   return {
@@ -80,6 +81,40 @@ describe('panel', () => {
     expect(text()).toContain('Updated 2m ago');
   });
 
+  it('says the chance of stock if you land 1 min after the restock, from how long recent restocks lasted', async () => {
+    // Newest first in the text; the newest life (1 min) did not last past +1 and weighs the most.
+    mount(fakeStock({ detail: xanaxDetail({ stats: { ...xanaxDetail().stats, shelfLives: [15, 12, 5, 6, 1] } }) }));
+    await flush();
+    expect(text()).toMatch(/Chance of stock if you land 1 min after the restock: \d+%/);
+    expect(text()).toContain('(stock lasted 1, 6, 5, 12, 15 min after the last restocks, newest first)');
+    expect(text()).not.toContain('Chance of stock if you land 1 min after the restock: 100%');
+  });
+
+  it('in stock now: the chance there is still some when you land if you leave now', async () => {
+    const inStock = { ...JAPAN, items: [JAPAN.items[0], { id: 206, name: 'Xanax', qty: 900, price: 830000 }] };
+    const detail = xanaxDetail({
+      current: { qty: 900, price: 830000, seenAt: NOW - MIN, stale: false },
+      prediction: null,
+      stats: { ...xanaxDetail().stats, lastRestockAt: NOW - 10 * MIN, shelfLives: [300, 300, 300, 300, 300] },
+    });
+    mount(fakeStock({ country: inStock, detail }));
+    await flush();
+    expect(text()).toContain('Chance of stock if you leave now: 100%');
+  });
+
+  it('says how often the item is in stock, in red when it is rarely there', async () => {
+    mount(fakeStock({ detail: xanaxDetail({ stats: { ...xanaxDetail().stats, inStock: { share: 0.08, cycles: 12 } } }) }));
+    await flush();
+    expect(text()).toContain('In stock8% of the time (last 12 restocks)');
+    expect(lastShadow.querySelector('.rare')?.textContent).toBe('8% of the time (last 12 restocks)');
+  });
+
+  it('shows no chance line without enough history (fewer than 5 restocks)', async () => {
+    mount(fakeStock({ detail: xanaxDetail({ stats: { ...xanaxDetail().stats, shelfLives: [5, 5] } }) }));
+    await flush();
+    expect(text()).not.toContain('Chance of stock');
+  });
+
   it('shows the selected item: price estimate, approximate restock, and when to leave', async () => {
     mount(fakeStock());
     await flush();
@@ -87,7 +122,7 @@ describe('panel', () => {
     expect(text()).toContain('Predicted restock: approximately 12:43 TCT');
     expect(text()).toContain('Restock likely between: 12:33 – 12:53 TCT');
     expect(text()).toContain('WAIT');
-    expect(text()).toContain('Leave at 09:13 TCT');
+    expect(text()).toContain('Leave at 09:11 TCT');
     expect(text()).toContain('Leave between 09:11 – 09:14 TCT to land 1–4 min after the restock.');
     expect(text()).toContain('BETA');
     // Product rule: never promise.
@@ -111,7 +146,7 @@ describe('panel', () => {
     const sel = lastShadow.querySelector('[aria-label="Travel method"]');
     sel.value = 'business'; // 213 * 0.3 = 64 min
     sel.dispatchEvent(new Event('change'));
-    expect(text()).toContain('Leave at 11:42 TCT');
+    expect(text()).toContain('Leave at 11:40 TCT');
   });
 
   it('says "not enough history" instead of guessing', async () => {
@@ -142,8 +177,21 @@ describe('panel', () => {
     button('Axe').click(); // re-renders twice: on click, and when the item details arrive
     await flush();
     expect(lastShadow.querySelector('.list').scrollTop).toBe(120);
-    await handle.refresh(); // the once-a-minute refresh re-renders too
+    await handle.refresh(); // the 30 s refresh re-renders too
     expect(lastShadow.querySelector('.list').scrollTop).toBe(120);
+  });
+
+  it('re-reads stock every 30 s with a fresh copy (no browser cache)', async () => {
+    vi.useFakeTimers();
+    try {
+      const stock = { ...fakeStock(), refresh: vi.fn(async () => {}) };
+      mount(stock, { autoRefresh: true });
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(stock.refresh).toHaveBeenCalledWith({ reuseWithinMs: 20_000 });
+      expect(stock.country.mock.calls.length).toBeGreaterThanOrEqual(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('starts a different country\'s list at the top', async () => {
@@ -280,6 +328,14 @@ describe('panel', () => {
     expect([...stuck.querySelectorAll('.small')].find((d) => /last run/.test(d.textContent)).className).toContain('error');
   });
 
+  it('admin: compares Item Market averages with Torn market values', () => {
+    const base = { users: { total: 1, free: 1, premium: 0, expiringIn7Days: 0 }, data: { restocksToday: 0, feedRowsRecorded: 0, shelvesWithHistory: { atLeast1: 0, atLeast5: 0, atLeast20: 0 } }, predictions: {}, accuracy: [], xanaxAccuracy: [], health: { open: {}, events: [] }, recorder: [] };
+    const market = { fetchedAt: NOW - 20 * MIN, items: 90, error: null, avgError: null, averages: [{ id: 206, name: 'Xanax', average: 861000, marketValue: 840000, at: NOW }] };
+    const el = adminView({ ...base, market }, NOW);
+    expect(el.textContent).toContain('Market prices');
+    expect(el.textContent).toContain('Xanax$861,000$840,000+3%');
+  });
+
   it('shows the admin dashboard only to admins, loaded from the server', async () => {
     prefs.setToken('tok');
     const summary = {
@@ -368,6 +424,56 @@ describe('panel', () => {
   describe('staying signed in across pages', () => {
     const me = { tornUserId: 3954550, subscriptionStatus: 'free', isTester: false, isAdmin: false };
     const keyInput = () => lastShadow.querySelector('input[type=password]');
+
+    it('Torn PDA: one tap signs in with the key PDA gave the script (still a tap, never automatic)', async () => {
+      const api = { validateKey: vi.fn(async () => ({ token: 'sess', user: me })), me: vi.fn() };
+      mount(fakeStock(), { api, pda: { key: 'PDAKEY0000000001', active: true } });
+      await flush();
+      openSettings();
+      expect(api.validateKey).not.toHaveBeenCalled();
+      expect(text()).toContain('other scripts you install can read');
+      button('Sign in with your Torn PDA key').click();
+      await flush();
+      expect(api.validateKey).toHaveBeenCalledWith('PDAKEY0000000001');
+      expect(text()).toContain('Signed in as 3954550');
+    });
+
+    it('free-Premium period: banner for players not signed in, "free for everyone" in the plan once they are', async () => {
+      const until = Date.UTC(2026, 9, 31, 23, 59, 59);
+      const stock = { ...fakeStock(), freePremiumUntil: vi.fn(async () => until) };
+      mount(stock, { api: { validateKey: vi.fn(async () => ({ token: 'sess', user: { ...me, subscriptionStatus: 'premium', subscriptionExpiresAt: until, promo: true } })), me: vi.fn() } });
+      await flush();
+      expect(lastShadow.querySelector('.promo')?.textContent).toContain(`Premium is free for everyone until ${formatTctDate(until)} TCT`);
+      openSettings();
+      keyInput().value = 'ABCDEFGH12345678';
+      button('Sign in').click();
+      await flush();
+      expect(text()).toContain(`⭐ Premium — free for everyone until ${formatTctDate(until)} TCT`);
+      backToMain();
+      await flush();
+      expect(lastShadow.querySelector('.promo')).toBeNull();
+    });
+
+    it('Settings has a test alert button that says whether the alert could be sent', async () => {
+      const notify = vi.fn(() => true);
+      mount(fakeStock(), { api: { validateKey: vi.fn(), me: vi.fn() }, notify });
+      await flush();
+      openSettings();
+      button('Send a test alert').click();
+      expect(notify).toHaveBeenCalledWith('🔔 Test alert', 'If you can see this, alerts work.', { sticky: false });
+      expect(text()).toContain('Nothing appeared? Check your browser and system notification settings');
+      notify.mockReturnValue(false);
+      button('Send a test alert').click();
+      expect(text()).toContain('does not support notifications');
+    });
+
+    it('outside Torn PDA: no PDA button and no PDA storage warning', async () => {
+      mount(fakeStock(), { api: { validateKey: vi.fn(), me: vi.fn() } });
+      await flush();
+      openSettings();
+      expect(button('Torn PDA key')).toBeUndefined();
+      expect(text()).not.toContain('other scripts you install can read');
+    });
 
     it('after signing in, a new page shows "Signed in" straight away (the bug report)', async () => {
       const api = { validateKey: vi.fn(async () => ({ token: 'sess', user: me })), me: vi.fn(() => new Promise(() => {})) };
@@ -497,11 +603,19 @@ describe('panel', () => {
       expect(text()).toContain('cash on you abroad can be mugged');
     });
 
+    it('names the Item Market average when that is the price used', async () => {
+      mount(fakeStock({ country: withMarket, detail: xanaxDetail({ market: { price: 900000, source: 'itemmarket', at: NOW } }) }));
+      await flush();
+      expect(text()).toContain('Item Market average$900,000');
+      expect(text()).toContain('Market price: recent Item Market average from Torn.');
+    });
+
     it('shows market value, profit per item, and per trip once the player enters their carry limit', async () => {
       mount(fakeStock({ country: withMarket, detail: xanaxDetail({ market: { price: 900000, at: NOW } }) }));
       await flush();
       expect(text()).toContain('Torn market value$900,000');
       expect(text()).toContain('Profit per item+$69,000'); // 900,000 - 831,000 estimated arrival price
+      expect(text()).toContain('Market values from Torn, updated hourly.');
       expect(text()).toContain('Enter how many you carry');
       const box = lastShadow.querySelector('input[aria-label="Items you carry per trip"]');
       box.value = '29';
@@ -556,6 +670,51 @@ describe('panel', () => {
     });
   });
 
+  describe('flight tracker (✈ in the air)', () => {
+    const flying = (flight) => ({ entries: () => [], clear: vi.fn(), currentFlight: () => flight });
+    const toJapan = (arrivalMin) => ({ type: 'flight', from: 'Torn', to: 'Tokyo', countryId: 'jap', arrivalAt: NOW + arrivalMin * MIN });
+
+    it('shows the landing time and says green when you land just after the restock', async () => {
+      const optimal = NOW + 60 * MIN;
+      const detail = xanaxDetail({ prediction: { model: 'empty-conditional', asOf: NOW, optimal, earliest: optimal - 5 * MIN, latest: optimal + 5 * MIN, sampleSize: 30 } });
+      mount(fakeStock({ detail }), { trips: flying(toJapan(63)) });
+      await flush();
+      const box = lastShadow.querySelector('.in-air');
+      expect(box.classList.contains('ok')).toBe(true);
+      expect(box.textContent).toContain('✈ Flying to Japan — landing 04:03 TCT');
+      expect(box.textContent).toContain('(in 1h 3m)');
+      expect(box.textContent).toContain('🟢 Xanax restock ≈ 04:00 TCT');
+      expect(box.textContent).toContain('you land 3 min after it. Right on time.');
+    });
+
+    it('warns orange when you will land early, red when late', async () => {
+      const optimal = NOW + 60 * MIN;
+      const detail = xanaxDetail({ prediction: { model: 'empty-conditional', asOf: NOW, optimal, earliest: optimal - 5 * MIN, latest: optimal + 5 * MIN, sampleSize: 30 } });
+      mount(fakeStock({ detail }), { trips: flying(toJapan(52)) });
+      await flush();
+      expect(lastShadow.querySelector('.in-air.early').textContent).toContain('you land about 8 min before it: expect to wait.');
+      mount(fakeStock({ detail }), { trips: flying(toJapan(75)) });
+      await flush();
+      expect(lastShadow.querySelector('.in-air.late').textContent).toContain('you land about 15 min after it: it may be sold out.');
+    });
+
+    it('tells Free players the comparison is Premium, and asks for the Travel Agency when the city is unknown', async () => {
+      mount(fakeStock({ detail: xanaxDetail({ prediction: null, premiumRequired: true }) }), { trips: flying(toJapan(63)) });
+      await flush();
+      expect(text()).toContain('⭐ Premium compares your landing time with the restock guess.');
+      mount(fakeStock(), { trips: flying({ type: 'flight', from: 'Torn', to: 'Beijing', countryId: null, arrivalAt: NOW + 30 * MIN }) });
+      await flush();
+      expect(text()).toContain('✈ Flying to Beijing');
+      expect(text()).toContain("Open Torn's Travel Agency once so the app learns which country Beijing is in.");
+    });
+
+    it('shows nothing when not flying', async () => {
+      mount(fakeStock(), { trips: flying(null) });
+      await flush();
+      expect(lastShadow.querySelector('.in-air')).toBeNull();
+    });
+  });
+
   describe('your trips', () => {
     const fakeTrips = (entries) => ({ entries: () => entries, clear: vi.fn() });
 
@@ -573,6 +732,17 @@ describe('panel', () => {
       expect(items[1]).toBe('16:55:00 TCT — landed in  Switzerland · carry 28 · 1 of 2 items in stock');
       button('Clear history').click();
       expect(trips.clear).toHaveBeenCalled();
+    });
+
+    it('has a "Share trip reports" switch, on by default, that the player can turn off', async () => {
+      mount(fakeStock(), { trips: fakeTrips([]) });
+      await flush();
+      openSettings();
+      const box = lastShadow.querySelector('input[aria-label="Share trip reports"]');
+      expect(box.checked).toBe(true);
+      box.checked = false;
+      box.dispatchEvent(new Event('change'));
+      expect(prefs.load().shareTrips).toBe(false);
     });
 
     it('switches to the country the player landed in when told prefs changed', async () => {
@@ -764,7 +934,7 @@ describe('panel', () => {
     await flush();
     expect(text()).toContain('⏳ WAIT — for a later restock');
     expect(text()).toContain('Too late for that one. Next chance: restock ≈ 08:20 TCT');
-    expect(text()).toContain('Leave at 04:50 TCT (in 1h 50m)');
+    expect(text()).toContain('Leave at 04:48 TCT (in 1h 48m)');
     expect(text()).toContain('Less certain: 3 restocks ahead, using the usual 2h 10m gap between restocks here.');
     expect(text()).not.toContain('🔴 LATE');
   });
@@ -816,7 +986,7 @@ describe('panel', () => {
     await flush();
     expect(text()).toContain('LOW CONFIDENCE'); // stays honest about the confidence
     expect(text()).toContain('Too late for that one. Next chance: restock ≈ 08:20 TCT');
-    expect(text()).toContain('Leave at 04:50 TCT');
+    expect(text()).toContain('Leave at 04:48 TCT');
   });
 
   it('never renders null / undefined / NaN', async () => {

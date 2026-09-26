@@ -3,7 +3,8 @@
 
 import { PANEL_CSS } from './styles.js';
 import { h } from './dom.js';
-import { itemList, itemDetail, adminView, accuracyLine, tripsView, bestTripsView } from './views.js';
+import { itemList, itemDetail, adminView, accuracyLine, tripsView, bestTripsView, inAirView } from './views.js';
+import { flightCheck } from '../services/flightTracker.js';
 import { bestTrips } from '../util/bestTrips.js';
 import { MAX_WATCHES } from '../services/alerts.js';
 import { recorderLateMinutes } from '../services/recorderWatch.js';
@@ -14,14 +15,17 @@ import { FEE_OPTIONS, feeFor } from '../util/profit.js';
 
 // Torn API ToS requires this disclosure wherever a key is requested.
 const TOS_ROWS = [
-  ['Data storage', 'Your Torn user ID and subscription status. Your key is stored only as a one-way hash.'],
+  ['Data storage', 'Your Torn user ID and subscription status. Your key is stored only as a one-way hash. If "Share trip reports" is on: when you landed abroad and what the shop showed, deleted after 28 days (you can turn this off in ⚙ Settings).'],
   ['Data sharing', 'Nobody. Your data is not sold or shared.'],
-  ['Purpose of use', 'Confirm who you are so your settings and any Premium access follow you.'],
+  ['Purpose of use', 'Confirm who you are so your settings and any Premium access follow you. Trip reports are used only to check and improve restock predictions.'],
   ['Key storage', 'Hashed on our server; not kept in your browser after sign-in.'],
   ['Key access level', 'Public Only is enough.'],
 ];
 
-const REFRESH_MS = 60_000;
+// 30 s, and each tick skips every cache (stock.refresh): 2026-09-26 a Switzerland shelf sold out at
+// 08:28 TCT, the server knew by 08:28:05, but the panel showed stock until ~08:30 — a 60 s timer
+// stacked on the browser reusing /api/stock for up to 60 s (max-age=60).
+const REFRESH_MS = 30_000;
 const LIST_MIN_HEIGHT = 80; // matches .list min-height in styles.js
 const DEFAULT_ITEM_ID = 206; // Xanax
 
@@ -31,7 +35,7 @@ const DEFAULT_ITEM_ID = 206; // Xanax
  * @param {ReturnType<import('../services/stockService.js').createStockService>} deps.stock
  * @param {ReturnType<import('../services/apiClient.js').createApiClient>|null} deps.api
  */
-export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.now(), host = document.body, autoRefresh = true, version = null }) {
+export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.now(), host = document.body, autoRefresh = true, version = null, pda = { key: null, active: false }, notify = null }) {
   const container = h('div', { id: 'tfsfa-root' });
   const shadow = container.attachShadow({ mode: 'closed' });
   shadow.append(h('style', {}, PANEL_CSS));
@@ -96,6 +100,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
   let showBest = false;
   let allCountries = null;
   let recorderLastRunAt = null; // admins: banner when the server's recorder has stopped
+  let freePremiumUntil = null; // end of the free-Premium period while it is on (from /api/stock)
   let bestPredictions = null; // Map "country:itemId" -> { prediction, confidence }
   let bestPredictionsError = null;
   const settingsBtn = h('button', {
@@ -207,6 +212,8 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     // Re-renders rebuild this node, so carry the open/closed state across them.
     // A re-rendered <details open> fires "toggle" by itself, so only react to real changes.
     const wrap = h('details', { open: accountOpen, ontoggle: (e) => { if (e.target.open !== accountOpen) accountOpen = e.target.open; } }, h('summary', {}, auth.status === 'signed_in' ? `👤 Signed in as ${auth.user.tornUserId}` : '👤 Account'));
+    // Honest about PDA's storage (see services/pda.js): our sign-in token is readable by other scripts there.
+    if (pda.active) wrap.append(h('div', { class: 'small warn' }, 'On Torn PDA, this script saves your settings and sign-in in torn.com\'s page storage, which other scripts you install can read. Your API key itself is never saved.'));
     if (auth.status === 'signed_in') {
       wrap.append(h('div', { class: 'row' },
         h('span', { class: 'small', style: 'flex:1' }, planText(auth.user)),
@@ -234,14 +241,39 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       wrap.append(h('div', { class: 'small' }, auth.error ? `Checking your sign-in… (${auth.error} — retrying)` : 'Checking your sign-in…'));
       return wrap;
     }
+    // Torn PDA already has the player's key: one tap instead of pasting (idea: Torn Travel Companion).
+    // Still a tap, never automatic: sending a key to our server is the player's choice.
+    if (pda.key) {
+      wrap.append(h('button', { class: 'btn pda-sign-in', onclick: () => signIn(pda.key) }, auth.status === 'checking' ? '…' : '📱 Sign in with your Torn PDA key'));
+      wrap.append(h('div', { class: 'small' }, 'No pasting: Torn PDA gives this script your key. It may have more access than we need; we only use it to confirm who you are and keep just a one-way hash. Or paste a Public Only key below.'));
+    }
     wrap.append(h('div', { class: 'row' }, input, btn));
     if (auth.error) wrap.append(h('div', { class: 'small error', role: 'alert' }, auth.error));
     wrap.append(h('table', { class: 'tos' }, TOS_ROWS.map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', {}, v)))));
     return wrap;
   }
 
+  // "Did alerts actually reach me?" — idea from Travel Stock Alert. A blocked notification is otherwise
+  // only discovered when a restock alert never shows up.
+  let testAlertResult = null;
+  function alertsSection() {
+    if (!notify) return null;
+    return h('div', { class: 'alerts-box' },
+      h('div', { class: 'row' },
+        h('span', { class: 'small', style: 'flex:1' }, '🔔 Alerts stay on screen until you click them; clicking brings Torn back.'),
+        h('button', { class: 'btn secondary', onclick: () => {
+          const ok = notify('🔔 Test alert', 'If you can see this, alerts work.', { sticky: false });
+          testAlertResult = ok
+            ? 'Sent. Nothing appeared? Check your browser and system notification settings (and Do Not Disturb).'
+            : 'Your userscript manager does not support notifications — watch the panel instead.';
+          render();
+        } }, 'Send a test alert')),
+      testAlertResult ? h('div', { class: 'small' }, testAlertResult) : null);
+  }
+
   function planText(user) {
     if (user.subscriptionStatus !== 'premium') return 'Plan: Free';
+    if (user.promo && Number.isFinite(user.subscriptionExpiresAt)) return `⭐ Premium — free for everyone until ${tctDateWithLocal(user.subscriptionExpiresAt)}`;
     return Number.isFinite(user.subscriptionExpiresAt) ? `⭐ Premium until ${tctDateWithLocal(user.subscriptionExpiresAt)}` : '⭐ Plan: Premium';
   }
 
@@ -362,6 +394,12 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     const list = trips.entries();
     return h('details', { open: tripsOpen, ontoggle: (e) => { if (e.target.open !== tripsOpen) tripsOpen = e.target.open; } },
       h('summary', {}, `✈ Your trips${list.length ? ` (${list.length})` : ''}`),
+      h('label', { class: 'row small share-trips' },
+        h('input', {
+          type: 'checkbox', checked: state.shareTrips !== false, 'aria-label': 'Share trip reports',
+          onchange: (e) => { state = prefs.update({ shareTrips: e.target.checked }); render(); },
+        }),
+        ' Share trip reports (when you landed + what the shop showed) to help improve predictions. Needs sign-in.'),
       tripsView(list.slice(-10).reverse(), getDestination),
       list.length ? h('button', { class: 'btn secondary', onclick: () => { trips.clear(); render(); } }, 'Clear history') : null);
   }
@@ -384,7 +422,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
 
   /** Plan changed (sign in/out, tester switch): what the server returns for items may differ now. */
   function reloadDetail() {
-    stock.invalidate();
+    stock.invalidate({ items: true }); // Premium parts may have just unlocked: fetch the details now
     detail = null;
     render();
     loadDetail();
@@ -461,6 +499,19 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     ];
   }
 
+  // ✈ In the air: shown while a flight (seen on Torn's travel page) is up, and a few minutes after.
+  function inAirBox(t, selectedRow) {
+    const flight = trips?.currentFlight?.();
+    if (!flight) return null;
+    // The comparison is for the item shown below, when it's in the country being flown to.
+    const here = flight.countryId && flight.countryId === state.destinationId && selectedRow ? selectedRow : null;
+    const full = here && detail?.item?.id === here.id ? detail : null;
+    const check = here
+      ? flightCheck({ arrivalAt: flight.arrivalAt, prediction: full?.prediction ?? null, cycle: full?.stats?.cycle ?? null, qty: here.blip ? 0 : here.qty })
+      : null;
+    return inAirView({ flight, destination: getDestination(flight.countryId), check, itemName: here?.name ?? null, premiumRequired: Boolean(full?.premiumRequired), now: t });
+  }
+
   function render() {
     const t = now();
     const dest = getDestination(state.destinationId);
@@ -476,6 +527,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
         h('div', { class: 'row settings-head' },
           h('button', { class: 'btn secondary', onclick: () => { showSettings = false; render(); } }, '← Back'),
           h('span', { class: 'section-title' }, 'Settings')),
+        alertsSection(),
         tripsSection(),
         accountSection(),
         adminSection(),
@@ -491,8 +543,13 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     const recorderLate = auth.user?.isAdmin ? recorderLateMinutes(recorderLastRunAt, t) : null;
     // replaceChildren() renders null as the text "null", so drop empty slots first.
     body.replaceChildren(...[
+      inAirBox(t, selectedRow),
       recorderLate !== null
         ? h('div', { class: 'recorder-down', role: 'alert' }, `⚠️ Recorder stopped — last recorded ${recorderLate} min ago. Fix: in worker/ run "npx wrangler triggers deploy".`)
+        : null,
+      // Free-Premium period (server's FREE_PREMIUM_UNTIL): tell players who aren't getting it yet.
+      freePremiumUntil && !isPremium()
+        ? h('div', { class: 'promo', role: 'status' }, `⭐ Premium is free for everyone until ${tctDateWithLocal(freePremiumUntil)} — sign in under ⚙ → Account to turn it on.`)
         : null,
       controls(),
       h('button', { class: 'btn secondary best-btn', onclick: openBest }, '✈ Best trips right now'),
@@ -572,6 +629,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     try {
       country = await stock.country(state.destinationId);
       recorderLastRunAt = await stock.recorderLastRunAt?.().catch(() => null) ?? null;
+      freePremiumUntil = await stock.freePremiumUntil?.().catch(() => null) ?? null;
       error = null;
     } catch (err) {
       error = err.status === 503 ? 'Collecting data — check back in a minute.' : `Couldn't load stock: ${err.message}`;
@@ -616,9 +674,11 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
   // Only our own Worker is polled, only while the panel is open and the tab is visible.
   let timer = null;
   if (autoRefresh) {
-    timer = setInterval(() => {
+    timer = setInterval(async () => {
       if (document.visibilityState !== 'visible' || state.panel.closed || state.panel.minimised) return;
       stock.invalidate();
+      // On failure refresh() below falls back to a normal read (and its error message).
+      await stock.refresh?.({ reuseWithinMs: 20_000 }).catch(() => {});
       refresh();
       if (showBest) loadBest();
     }, REFRESH_MS);

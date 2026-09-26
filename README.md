@@ -2,7 +2,7 @@
 
 Userscript + Cloudflare Worker for Torn City travel traders. It shows foreign-market stock, prices
 and profit, predicts restocks (Premium, Beta), and tells a player **when to start their flight** so
-they land **1–4 minutes after** the predicted restock (aiming for +3). Informational only: it never
+they land **1–4 minutes after** the predicted restock (aiming for +1). Informational only: it never
 travels, buys, sells or loads Torn pages by itself.
 
 GreasyFork: https://greasyfork.org/en/scripts/597089-torn-foreign-stock-flight-advisor
@@ -10,17 +10,24 @@ GreasyFork: https://greasyfork.org/en/scripts/597089-torn-foreign-stock-flight-a
 
 Full product spec: `docs/spec.md` (the original brief). **Where things stand and what's next: `TODO.md`.**
 
-## What it does (v0.15.2)
+## What it does (v0.21.0)
 
 | Feature | Plan |
 |---|---|
 | Stock, prices, profit per item / per trip, "best trips right now" | Free |
 | Restock prediction + "leave at" time, confidence, measured accuracy | Premium (Beta) |
-| ⭐ Watch list: "restocked" alerts (free) and "time to leave" alerts (Premium) | Free / Premium |
+| ⭐ Watch list: "restocked" alerts (free; instant from the shop page when you are in it) and "time to leave" alerts (Premium). Alerts stay until clicked; test button in ⚙ Settings | Free / Premium |
 | Learns the player's real flight times from Torn's Travel Agency page | Free |
+| ✈ In the air: landing time; with Premium, early / on time / late vs the restock | Free / Premium |
+| Cash to take for a full load (top of the likely price) | Free |
+| Chance of stock when you land: "if you leave now" (in stock) / "if you land +1" (with the prediction) | Free / Premium |
+| "In stock X% of the time" (red under 25%) | Free |
+| Market price: Torn Item Market average (fresh, top items) else Torn market value | Free |
+| Torn PDA: one-tap sign-in with the key PDA provides (`services/pda.js`) | Free |
+| Trip reports sent on landing (switch in ⚙ Settings, on by default) | Free |
 | Admin section; desktop alert if the server's stock recorder stops | Admins only |
 
-- **Landing rule (owner, 2026-09-24):** land 1–4 min after the restock. Early = standing abroad with
+- **Landing rule (owner, 2026-09-24; aim +1 since 2026-09-26):** land 1–4 min after the restock, "Leave at" aims +1. Early = standing abroad with
   cash (mugged); late = empty shelf. `LANDING_WINDOW` in `prediction-engine/src/flight.ts`.
 - **Long flights** (flight longer than the gap between restocks, e.g. Japan by Airstrip) need a
   "two restocks ahead" guess. These are the least reliable; the panel labels them "less certain".

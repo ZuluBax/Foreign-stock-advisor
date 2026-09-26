@@ -51,6 +51,17 @@ describe('GET /api/stock', () => {
     expect(body.recorderLastRunAt).toBe(NOW); // the admin's "recorder stopped" check reads this
   });
 
+  it('tells every panel when the free-Premium period ends, only while it is on', async () => {
+    await seedState();
+    const { getStock } = await import('../src/routes/stock');
+    const url = new URL('https://api.test/api/stock');
+    const at = (until: string, now: number) => getStock({ ...env, FREE_PREMIUM_UNTIL: until } as any, url, now).then((r) => r.json<any>());
+    const end = Date.UTC(2026, 9, 31, 23, 59, 59);
+    expect((await at('2026-10-31T23:59:59Z', end - 1)).freePremiumUntil).toBe(end);
+    expect((await at('2026-10-31T23:59:59Z', end + 1)).freePremiumUntil).toBeNull();
+    expect((await at('', end - 1)).freePremiumUntil).toBeNull();
+  });
+
   it('filters by country and validates input', async () => {
     await seedState();
     const one = await (await SELF.fetch('https://api.test/api/stock?country=can')).json<any>();
@@ -78,6 +89,10 @@ describe('GET /api/item', () => {
     expect(body.price.estimate).toBe(830000);
     expect(body.stats.restocksSeen).toBeGreaterThanOrEqual(5);
     expect(body.stats.medianEmptyMinutes).toBe(120);
+    // Restocks 5 h apart with 2 h empty = 3 h on the shelf; the newest sold out 30 min ago, 4.5 h after it.
+    expect(body.stats.shelfLives).toEqual([180, 180, 180, 180, 270]);
+    expect(body.stats.inStock).toBeNull(); // 4 full cycles: not enough to say
+
     expect(body.beta).toBe(true);
     expect(body.prediction).not.toBeNull();
     // ~2h after the current sell-out, give or take the window.

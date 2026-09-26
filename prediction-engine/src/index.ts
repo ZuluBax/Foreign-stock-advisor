@@ -7,3 +7,4 @@ export * from './price.ts';
 export * from './flight.ts';
 export * from './history.ts';
 export * from './accuracy.ts';
+export * from './depletion.ts';

@@ -1,6 +1,6 @@
 import { SELF, env, fetchMock } from 'cloudflare:test';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { loadMarket, parseMarketPrices, refreshMarketIfDue } from '../src/collector/market';
+import { AVG_MAX_AGE_MS, loadMarket, marketPriceFor, parseItemMarketAverage, parseMarketPrices, pickAverageBatch, refreshMarketIfDue } from '../src/collector/market';
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 8, 23, 12, 7);
@@ -76,6 +76,46 @@ describe('market prices in the API', () => {
     expect(stock.marketPricesAt).toBe(123);
 
     const item = await (await SELF.fetch('https://api.test/api/item?country=jap&item=206')).json<any>();
-    expect(item.market).toEqual({ price: 840000, at: 123 });
+    expect(item.market).toEqual({ price: 840000, source: 'market_value', at: 123 });
+  });
+});
+
+describe('Item Market averages', () => {
+  const avgBody = (p: number) => ({ itemmarket: { item: { id: 206, name: 'Xanax', type: 'Drug', average_price: p }, listings: [], cache_timestamp: 0 } });
+
+  it('reads average_price and rejects anything else', () => {
+    expect(parseItemMarketAverage(avgBody(861000))).toBe(861000);
+    expect(() => parseItemMarketAverage({ itemmarket: { item: {} } })).toThrow();
+  });
+
+  it('picks profitable items only, most profitable first, then the stalest average', () => {
+    const m = { prices: { 206: 840000, 197: 30000, 8: 100 }, fetchedAt: 1, lastAttemptAt: 1, error: null, avg: { 206: { p: 1, at: 50 } } };
+    // Axe (8) costs more abroad than it sells for: never asked about.
+    expect(pickAverageBatch(m, { 206: 736000, 197: 20000, 8: 4200 })).toEqual([197, 206]);
+  });
+
+  it('reads a few averages every 10 min once hourly values exist, and prefers them for 3 hours', async () => {
+    await refreshMarketIfDue(keyed, new Set([206]), T0, fetcherOf(tornItems(840000)), { 206: 736000 });
+    const f = fetcherOf(avgBody(861000));
+    await refreshMarketIfDue(keyed, new Set([206]), T0 + 1 * MIN, f, { 206: 736000 }); // first batch right after
+    const [url, init] = (f as any).mock.calls[0];
+    await refreshMarketIfDue(keyed, new Set([206]), T0 + 8 * MIN, f, { 206: 736000 }); // under 10 min: not yet
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(url).toMatch(/\/market\/206\/itemmarket$/);
+    expect(init.headers.Authorization).toBe('ApiKey PUBLICkey0000001');
+    const m = (await loadMarket(env.DB))!;
+    expect(m.prices).toEqual({ 206: 840000 }); // hourly values kept
+    expect(marketPriceFor(m, 206, T0 + 12 * MIN)).toEqual({ price: 861000, source: 'itemmarket' });
+    expect(marketPriceFor(m, 206, T0 + 1 * MIN + AVG_MAX_AGE_MS + 1)).toEqual({ price: 840000, source: 'market_value' });
+  });
+
+  it('stops at the first failed call and says why, keeping earlier averages', async () => {
+    await refreshMarketIfDue(keyed, new Set([206]), T0, fetcherOf(tornItems(840000)), { 206: 736000 });
+    await refreshMarketIfDue(keyed, new Set([206]), T0 + 11 * MIN, fetcherOf(avgBody(861000)), { 206: 736000 });
+    const bad = fetcherOf({ error: { code: 5, error: 'Too many requests' } });
+    await refreshMarketIfDue(keyed, new Set([206]), T0 + 22 * MIN, bad, { 206: 736000 });
+    const m = (await loadMarket(env.DB))!;
+    expect(m.avgError).toMatch(/Too many requests/);
+    expect(m.avg![206]!.p).toBe(861000);
   });
 });

@@ -14,6 +14,47 @@ export interface MarketState {
   fetchedAt: number;
   lastAttemptAt: number;
   error: string | null;
+  /** torn item id -> Item Market average_price and when we read it (see refreshAverages). */
+  avg?: Record<string, { p: number; at: number }>;
+  avgAttemptAt?: number;
+  avgError?: string | null;
+}
+
+// ---- Item Market averages (2026-09-26, idea from Torn Travel Companion) ------------------------------
+// /torn/items market_price is Torn's slow aggregate; /market/{id}/itemmarket gives item.average_price
+// (Torn API v2 spec, Public key, "globally cached"). One item per call, so a few per run, most profitable
+// foreign items first, stalest first. Torn doesn't document how average_price is computed, so both
+// numbers are kept and the admin page shows them side by side.
+const AVG_EVERY_MS = 10 * 60_000;
+const AVG_BATCH = 5; // calls per refresh: 30/hour, far under Torn's 100/min per key
+const AVG_TOP = 30; // only the most profitable foreign items are worth a call
+/** An average older than this is not used (falls back to market_price). */
+export const AVG_MAX_AGE_MS = 3 * 60 * 60_000;
+
+/** Market price to show: the fresh Item Market average when we have one, else Torn's market value. */
+export function marketPriceFor(m: MarketState | null, id: number, now: number): { price: number; source: 'itemmarket' | 'market_value' } | null {
+  const a = m?.avg?.[id];
+  if (a && a.p > 0 && now - a.at <= AVG_MAX_AGE_MS) return { price: a.p, source: 'itemmarket' };
+  const v = m?.prices?.[id];
+  return v ? { price: v, source: 'market_value' } : null;
+}
+
+/** Which items to ask about next: profitable abroad (by market value), missing or stalest average first. */
+export function pickAverageBatch(m: MarketState, buyPrices: Record<string, number>): number[] {
+  return Object.entries(buyPrices)
+    .map(([id, buy]) => ({ id: Number(id), profit: (m.prices[id] ?? 0) - buy }))
+    .filter((x) => x.profit > 0)
+    .sort((a, b) => b.profit - a.profit)
+    .slice(0, AVG_TOP)
+    .sort((a, b) => (m.avg?.[a.id]?.at ?? 0) - (m.avg?.[b.id]?.at ?? 0))
+    .slice(0, AVG_BATCH)
+    .map((x) => x.id);
+}
+
+export function parseItemMarketAverage(body: unknown): number {
+  const p = (body as any)?.itemmarket?.item?.average_price;
+  if (!Number.isInteger(p) || p <= 0) throw new Error('Torn /market/{id}/itemmarket: no average_price');
+  return p;
 }
 
 export async function loadMarket(db: D1Database): Promise<MarketState | null> {
@@ -43,13 +84,16 @@ export function parseMarketPrices(body: unknown, wanted: Set<number>): Record<st
  * Refreshes market prices when due. `wanted` = foreign item ids from the recorder's state.
  * Returns what happened, for health/logging; never throws (the stock recorder must keep running).
  */
-export async function refreshMarketIfDue(env: Env, wanted: Set<number>, now = Date.now(), fetcher: typeof fetch = fetch) {
+export async function refreshMarketIfDue(env: Env, wanted: Set<number>, now = Date.now(), fetcher: typeof fetch = fetch, buyPrices: Record<string, number> = {}) {
   if (!env.TORN_MARKET_KEY || wanted.size === 0) return { skipped: 'no key or no items' };
   const prev = await loadMarket(env.DB);
   const due = !prev || (prev.error ? now - prev.lastAttemptAt >= RETRY_AFTER_FAILURE_MS : now - prev.fetchedAt >= REFRESH_MS);
-  if (!due) return { skipped: 'not due' };
+  const avgDue = !!prev && prev.fetchedAt > 0 && now - (prev.avgAttemptAt ?? 0) >= AVG_EVERY_MS && Object.keys(buyPrices).length > 0;
+  if (!due && !avgDue) return { skipped: 'not due' };
+  // One run does one kind of refresh; both write this same row, so never two at once.
+  if (!due) return refreshAverages(env, prev!, buyPrices, now, fetcher);
 
-  const next: MarketState = { prices: prev?.prices ?? {}, fetchedAt: prev?.fetchedAt ?? 0, lastAttemptAt: now, error: null };
+  const next: MarketState = { ...prev, prices: prev?.prices ?? {}, fetchedAt: prev?.fetchedAt ?? 0, lastAttemptAt: now, error: null };
   try {
     const res = await fetcher(`${env.TORN_API_BASE.replace(/\/$/, '')}/torn/items`, {
       // Key in a header, not the URL, so it can't end up in logs.
@@ -64,9 +108,35 @@ export async function refreshMarketIfDue(env: Env, wanted: Set<number>, now = Da
     // Keep the last good prices; mark the error so the admin page shows it and we retry in 15 min.
     next.error = err instanceof Error ? err.message.slice(0, 200) : String(err);
   }
-  await env.DB.prepare(
+  await saveMarket(env, next, now);
+  return { refreshed: !next.error, items: Object.keys(next.prices).length, error: next.error };
+}
+
+const saveMarket = (env: Env, m: MarketState, now: number) =>
+  env.DB.prepare(
     `INSERT INTO collector_state (provider, state_json, updated_at) VALUES (?1, ?2, ?3)
      ON CONFLICT (provider) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at`,
-  ).bind(MARKET_ROW, JSON.stringify(next), now).run();
-  return { refreshed: !next.error, items: Object.keys(next.prices).length, error: next.error };
+  ).bind(MARKET_ROW, JSON.stringify(m), now).run();
+
+/** Reads Item Market averages for the next AVG_BATCH items. Stops at the first failure (key or limit). */
+async function refreshAverages(env: Env, prev: MarketState, buyPrices: Record<string, number>, now: number, fetcher: typeof fetch) {
+  const next: MarketState = { ...prev, avg: { ...(prev.avg ?? {}) }, avgAttemptAt: now, avgError: null };
+  let got = 0;
+  for (const id of pickAverageBatch(prev, buyPrices)) {
+    try {
+      const res = await fetcher(`${env.TORN_API_BASE.replace(/\/$/, '')}/market/${id}/itemmarket`, {
+        headers: { Authorization: `ApiKey ${env.TORN_MARKET_KEY}`, Accept: 'application/json' },
+        signal: AbortSignal.timeout(10_000),
+      });
+      const body: any = await res.json();
+      if (body?.error) throw new Error(`Torn API error ${body.error.code}: ${body.error.error}`);
+      next.avg![id] = { p: parseItemMarketAverage(body), at: now };
+      got++;
+    } catch (err) {
+      next.avgError = err instanceof Error ? err.message.slice(0, 200) : String(err);
+      break;
+    }
+  }
+  await saveMarket(env, next, now);
+  return { averages: got, error: next.avgError };
 }

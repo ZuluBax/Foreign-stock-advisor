@@ -4,7 +4,7 @@
 
 import type { Env } from '../env';
 import type { AuthedUser } from '../auth/sessions';
-import { loadSubscription } from '../auth/sessions';
+import { freePremiumUntil, loadSubscription } from '../auth/sessions';
 import { HttpError, json } from '../lib/http';
 
 const TESTER_PREMIUM_DAYS = 30;
@@ -25,6 +25,6 @@ export async function setTesterPlan(env: Env, user: AuthedUser, body: Record<str
     // Cancels every active subscription for this tester (not just tester ones), so "free" is really free.
     await env.DB.prepare(`UPDATE subscriptions SET status = 'cancelled' WHERE user_id = ? AND status = 'active'`).bind(user.userId).run();
   }
-  const sub = await loadSubscription(env.DB, user.userId, now);
+  const sub = await loadSubscription(env.DB, user.userId, now, freePremiumUntil(env));
   return json({ user: { tornUserId: user.tornUserId, ...sub, isTester: true, isAdmin: user.isAdmin } });
 }

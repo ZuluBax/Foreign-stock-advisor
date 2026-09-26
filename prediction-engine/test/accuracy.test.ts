@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CONFIG, chooseModel, measuredConfidence, predictEmptyConditional, trackRecord, SUMMARY_MODELS, type ScoredRow, type Prediction } from '../src/index.ts';
+import { DEFAULT_CONFIG, chooseModel, oddRestockTimes, scoredOnRealSpells, realRestocks, measuredConfidence, predictEmptyConditional, trackRecord, SUMMARY_MODELS, type ScoredRow, type Prediction } from '../src/index.ts';
 
 const MIN = 60_000;
 const row = (model: string, errMin: number, windowHalfMin = 5): ScoredRow => {
@@ -55,6 +55,47 @@ describe('measuredConfidence', () => {
     const c = measuredConfidence(t!, pred);
     expect(c).toMatchObject({ confidence: 'HIGH', measured: true });
     expect(c.reasons[0]).toBe('The predicted window was right 18 of 20 times here.');
+  });
+
+  it('follows the 95% window target: right 17 of 20 (85%) is no longer HIGH', () => {
+    expect(DEFAULT_CONFIG.windowCoverage).toBe(0.95);
+    const [t] = trackRecord(many('empty-conditional', [...Array(17).fill(1), 20, 30, 40]));
+    expect(measuredConfidence(t!, pred).confidence).toBe('MEDIUM');
+  });
+
+  it('window = shortest..longest past wait plus 2 x range / n each side, for every item', () => {
+    // 40 past waits of 100..139 min (range 39): pad = 2 x 39 / 40 = 1.95 min.
+    const restocks = Array.from({ length: 40 }, (_, k) => ({ at: -(40 - k) * 1_000 * MIN, emptyMs: (100 + k) * MIN }));
+    const p = predictEmptyConditional({ emptySince: 0, restocks }, 1, { ...DEFAULT_CONFIG, halfLifeMs: 1e15 })!;
+    expect(p.earliest / MIN).toBeCloseTo(98.05, 1);
+    expect(p.latest / MIN).toBeCloseTo(140.95, 1);
+  });
+
+  it('ignores odd waits (false 0s and restocks bought out between checks) so they cannot stretch the window', () => {
+    const waits = [118, 120, 115, 122, 119, 121, 117, 1.5, 236];
+    const restocks = waits.map((w, k) => ({ at: -(waits.length - k) * 1_000 * MIN, emptyMs: w * MIN }));
+    const p = predictEmptyConditional({ emptySince: 0, restocks }, 1, { ...DEFAULT_CONFIG, halfLifeMs: 1e15 })!;
+    expect(p.earliest / MIN).toBeGreaterThan(110);
+    expect(p.latest / MIN).toBeLessThan(130);
+  });
+});
+
+describe('fair scoring (odd restocks left out)', () => {
+  const R = (at: number, w: number | null) => ({ at, emptyMs: w === null ? null : w * MIN });
+  const restocks = [R(1, 60), R(2, 62), R(3, 58), R(4, 61), R(5, 1), R(6, 125), R(7, 59), R(8, null)];
+
+  it('finds odd restocks from the shelf\'s own usual wait', () => {
+    expect([...oddRestockTimes(restocks)].sort()).toEqual([5, 6]);
+    expect(oddRestockTimes(restocks.slice(0, 4)).size).toBe(0); // too little history to judge
+  });
+
+  it('drops scores checked against an odd restock, keeps the rest', () => {
+    const rows = [1, 5, 6, 7, 99].map((actual) => ({ actual }));
+    expect(scoredOnRealSpells(rows, restocks).map((r) => r.actual)).toEqual([1, 7, 99]);
+  });
+
+  it('drops fake restocks (a false 0 a minute long) before working out the restock cycle', () => {
+    expect(realRestocks(restocks).map((r) => r.at)).toEqual([1, 2, 3, 4, 6, 7, 8]);
   });
 
   it('drops to MEDIUM or LOW when the window is often wrong', () => {

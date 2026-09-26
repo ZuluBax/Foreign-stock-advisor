@@ -49,8 +49,10 @@ export interface EngineConfig {
   probableWithinMs: number;
   /** A gap longer than this between sightings means we don't know what happened in between. */
   maxGapMs: number;
-  /** Central probability mass covered by the prediction window. */
+  /** How often the window should hold the restock (target; confidence labels are measured against it). */
   windowCoverage: number;
+  /** Window = shortest..longest past wait, plus this x range / samples on each side. Tuned so windowCoverage holds. */
+  windowPadPerSample: number;
   /** Half-life for recency weighting. */
   halfLifeMs: number;
   /**
@@ -68,7 +70,14 @@ export const DEFAULT_CONFIG: EngineConfig = {
   confirmedWithinMs: 2 * 60_000,
   probableWithinMs: 10 * 60_000,
   maxGapMs: 30 * 60_000,
-  windowCoverage: 0.8,
+  // Owner decision 2026-09-26: 95%, for every item (was 80%). Measured on the live log that day: shelves
+  // with 20+ restocks need ±8 min for 95% (±3 for 80%); Japan Xanax ±14 min from sell-out. 99% was
+  // rejected: the last 1% are missed restocks / data gaps that would stretch windows to hours.
+  // A wider window does not move "Leave at" (that aims +1 after the middle guess).
+  windowCoverage: 0.95,
+  // Replayed 2026-09-26 (1,161 restocks): 1 -> 94.3% right, 2 -> 95.9%, 4 -> 97.3%. 2 is the smallest that
+  // holds 95%; shelves with fewer than 8 restocks seen still land nearer 93%.
+  windowPadPerSample: 2,
   halfLifeMs: 7 * 86_400_000,
   // Measured 2026-09-23 on 52 scored live predictions: windows averaged 3.7 min (10 were zero-width),
   // misses split evenly early (18) / late (14), and the window held the restock only 37% of the time

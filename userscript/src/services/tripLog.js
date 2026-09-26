@@ -1,4 +1,6 @@
-// Personal trip history, kept ONLY in this browser (GM storage) — never sent to our server.
+// Personal trip history, kept in this browser (GM storage). Landings are ALSO sent to our server as
+// trip reports when the player's "share trip reports" switch is on (tripReporter.js) — this log itself
+// never leaves the browser.
 // Fed by what the player's own Torn pages show: landing abroad (shop page) and flights (in-flight page).
 
 import { DESTINATIONS } from '../config/destinations.js';
@@ -7,6 +9,8 @@ const LOG_KEY = 'tfsfa.trips.v1';
 export const MAX_ENTRIES = 100;
 const SAME_LANDING_MS = 30 * 60_000; // reloading the shop within 30 min is the same landing
 const SAME_FLIGHT_MS = 2 * 60_000; // arrival estimates for one flight drift by seconds
+const SHOW_AFTER_LANDING_MS = 10 * 60_000; // keep the in-air box a little after landing ("Landed 18:37")
+const LANDING_MATCH_MS = 60 * 60_000; // shop opened up to an hour after landing still belongs to that flight
 
 const countryIdFor = (name) => DESTINATIONS.find((d) => d.name.toLowerCase() === String(name ?? '').toLowerCase())?.id ?? null;
 
@@ -40,15 +44,43 @@ export function createTripLog(storage, now = () => Date.now()) {
       return true;
     },
 
-    /** In flight (route + time left). One entry per flight. */
+    /**
+     * In flight (route + time left). One entry per flight. Extra facts from main.js when known:
+     * countryId (where it lands; 'torn' for home), method and departedAt (from the Travel Agency pick).
+     */
     recordFlight(flight) {
       const list = load();
       const arrivalAt = now() + flight.remainingMs;
       const same = list.find((e) => e.type === 'flight' && e.from === flight.from && e.to === flight.to && Math.abs(e.arrivalAt - arrivalAt) < SAME_FLIGHT_MS);
-      if (same) return false;
-      list.push({ type: 'flight', at: now(), from: flight.from, to: flight.to, arrivalAt });
+      if (same) {
+        // Learned more since it was first seen (e.g. the city's country): fill gaps, never overwrite.
+        const add = Object.fromEntries(['countryId', 'method', 'departedAt'].filter((k) => same[k] == null && flight[k] != null).map((k) => [k, flight[k]]));
+        if (!Object.keys(add).length) return false;
+        Object.assign(same, add);
+        save(list);
+        return true;
+      }
+      list.push({
+        type: 'flight', at: now(), from: flight.from, to: flight.to, arrivalAt,
+        countryId: flight.countryId ?? null, method: flight.method ?? null, departedAt: flight.departedAt ?? null,
+      });
       save(list);
       return true;
+    },
+
+    /** The flight still in the air (or landed in the last few minutes), else null. */
+    currentFlight() {
+      const last = load().at(-1);
+      if (!last || last.type !== 'flight') return null; // a landing logged after it means it's over
+      return now() - last.arrivalAt <= SHOW_AFTER_LANDING_MS ? last : null;
+    },
+
+    /** The latest flight, if it brought the player to countryId and landed up to an hour ago. */
+    flightInto(countryId) {
+      const f = [...load()].reverse().find((e) => e.type === 'flight');
+      if (!f || !countryId || f.countryId !== countryId) return null;
+      const since = now() - f.arrivalAt;
+      return since >= -SAME_FLIGHT_MS && since <= LANDING_MATCH_MS ? f : null;
     },
   };
 }

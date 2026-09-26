@@ -23,6 +23,12 @@ export const DEFAULT_PREFS = Object.freeze({
   tripFee: 'sale',
   /** The player's real flight times read from Torn's Travel Agency: { method: { destinationId: minutes } }. */
   flightTimes: {},
+  /** City -> destination id, read from the Travel Agency list ("Japan - Tokyo"); the flight page names cities. */
+  cities: {},
+  /** Last Travel Agency pick { countryId, method, minutes, at }: ties the next flight to its method and start. */
+  lastPick: null,
+  /** Send trip reports (landings) to our server. Owner decision 2026-09-25: on by default, player can turn off. */
+  shareTrips: true,
   // height: null = fit the content (up to the screen); a number once the player drags it taller/shorter.
   // listHeight: null = the default item-list height; a number once the player drags the list corner.
   panel: { x: null, y: null, width: 340, height: null, listHeight: null, minimised: false, closed: false },

@@ -144,7 +144,13 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .gain { color: var(--ok); }
 .best-btn { width: 100%; box-sizing: border-box; }
 .later { display: grid; gap: 2px; margin-top: 6px; padding: 6px 8px; border-left: 3px solid var(--warn); background: var(--bg-2); border-radius: 4px; }
+.in-air { display: grid; gap: 2px; margin-bottom: 6px; padding: 6px 8px; border-left: 3px solid var(--accent); background: var(--bg-2); border-radius: 4px; }
+.in-air.ok { border-left-color: var(--ok); } .in-air.early { border-left-color: var(--warn); } .in-air.late { border-left-color: var(--bad); }
+.share-trips { align-items: flex-start; gap: 6px; }
 .later.open { border-left-color: var(--ok); }
+.promo { margin: 4px 0; padding: 6px 8px; border-left: 3px solid var(--accent); background: var(--bg-2); border-radius: 4px; font-size: 12px; }
+.rare { color: var(--bad); font-weight: 600; }
+.chance { margin-top: 4px; } .chance-ok strong { color: var(--ok); } .chance-mid strong { color: var(--warn); } .chance-bad strong { color: var(--bad); }
 .fly-now { color: var(--ok); }
 .hidden { display: none !important; }
 @media (prefers-reduced-motion: no-preference) { .panel { transition: box-shadow .15s; } }

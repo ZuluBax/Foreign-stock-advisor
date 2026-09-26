@@ -3,7 +3,7 @@
 // TornTools' extra cells, which must be ignored. Class hashes are deliberately different from the
 // live ones: the parser must only rely on prefixes.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { parseAbroadShop, parseFlight, parseDuration, parseTravelAgency } from '../src/torn/pages.js';
+import { parseAbroadShop, parseFlight, parseDuration, parseTravelAgency, parseDestinationCities } from '../src/torn/pages.js';
 import { createTripLog } from '../src/services/tripLog.js';
 
 function shopRow(id, name, price, stock) {
@@ -110,7 +110,8 @@ describe('trip log (browser only)', () => {
     expect(log.recordFlight(parseFlight(document))).toBe(true);
     clock.t += 10_000; // page redraw 10s later shows 10s less left: same flight
     expect(log.recordFlight({ ...parseFlight(document), remainingMs: parseFlight(document).remainingMs - 10_000 })).toBe(false);
-    expect(log.entries()).toEqual([{ type: 'flight', at: 5_000_000, from: 'Zurich', to: 'Torn', arrivalAt: 5_000_000 + 7096000 }]);
+    // countryId/method/departedAt are filled in by main.js when known (flight tracker); unknown here.
+    expect(log.entries()).toEqual([{ type: 'flight', at: 5_000_000, from: 'Zurich', to: 'Torn', arrivalAt: 5_000_000 + 7096000, countryId: null, method: null, departedAt: null }]);
   });
 
   it('keeps at most 100 entries and can be cleared', () => {
@@ -141,5 +142,15 @@ describe('parseTravelAgency (structure seen live 2026-09-23)', () => {
 
   it('returns null until a destination is picked (Torn shows no time before that)', () => {
     expect(parseTravelAgency(agency({ picked: false }))).toBeNull();
+  });
+
+  it('lists every destination with its city, picked or not (for the flight tracker)', () => {
+    expect(parseDestinationCities(agency({ picked: false }))).toEqual([
+      { countryName: 'Mexico', city: 'Ciudad Juarez' },
+      { countryName: 'Japan', city: 'Tokyo' },
+      { countryName: 'South Africa', city: 'Johannesburg' },
+    ]);
+    document.body.innerHTML = '<div id="travel-root"><input type="radio" name="travelType" aria-label="Standard"></div>';
+    expect(parseDestinationCities(document)).toEqual([]); // other radios with labels are ignored
   });
 });

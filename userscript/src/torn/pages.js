@@ -72,6 +72,21 @@ export function parseTravelAgency(doc) {
   return { method, countryName: label.split(' - ')[0].trim(), minutes };
 }
 
+/**
+ * Travel Agency destination list: [{ countryName, city }] from every `input.destinationRadio___*`
+ * (aria-label "Japan - Tokyo", observed 2026-09-23). Torn's in-flight page names CITIES ("Zurich to
+ * Torn."), so this is how a flight is tied to a country without guessing city names.
+ */
+export function parseDestinationCities(doc) {
+  const root = doc.getElementById('travel-root');
+  if (!root) return [];
+  return [...root.querySelectorAll('input[aria-label]')]
+    .filter((el) => String(el.className).split(/\s+/).some((c) => c.startsWith('destinationRadio___')))
+    .map((el) => el.getAttribute('aria-label').split(' - ').map((s) => s.trim()))
+    .filter((parts) => parts.length === 2 && parts[0] && parts[1])
+    .map(([countryName, city]) => ({ countryName, city }));
+}
+
 /** "1h 58m 16s" -> milliseconds (null if unreadable). */
 export function parseDuration(text) {
   const m = String(text ?? '').match(/^(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?$/);

@@ -7,11 +7,12 @@ import type { Prediction } from './types.ts';
  * around abroad with cash (hospitalised and mugged); landing late risks an empty shelf (Japan Xanax
  * sold out 11–19 min after restocking). So the "leave" window is this short landing window minus the
  * flight, not the (much wider) restock window.
- * aimMin: the "Leave at" / alert time. Backtest on real logged predictions (2026-09-24, 252 made 20+ min
- * ahead): landing +1 got stock 46%, +3 got 55%, +4 58%, while "sold out" only went 14% -> 15% -> 17%.
- * +3 keeps a minute of slack before the window closes.
+ * aimMin: the "Leave at" / alert time. Owner decision 2026-09-26: aim +1, always. Trigger: Japan Xanax
+ * restocked 2,334 at ~13:32 TCT (Tourism Day, double carry) and was gone by 13:33:12 — +3 would have
+ * landed to an empty shelf. Known trade-off: the 2026-09-24 backtest (252 predictions made 20+ min ahead)
+ * got stock 46% at +1 vs 55% at +3, because a late restock leaves +1 standing abroad; +3 had slack.
  */
-export const LANDING_WINDOW = { afterMin: 1, aimMin: 3, byMin: 4 } as const;
+export const LANDING_WINDOW = { afterMin: 1, aimMin: 1, byMin: 4 } as const;
 const LAND_AFTER_MS = LANDING_WINDOW.afterMin * 60_000;
 const LAND_AIM_MS = LANDING_WINDOW.aimMin * 60_000;
 const LAND_BY_MS = LANDING_WINDOW.byMin * 60_000;
@@ -25,12 +26,12 @@ export interface FlightPlan {
   flightMinutes: number;
   /** Leave between these to land 1–4 min after the predicted restock (LANDING_WINDOW). */
   departEarliest: number | null;
-  /** "Leave at": land LANDING_WINDOW.aimMin (3) min after the predicted restock. */
+  /** "Leave at": land LANDING_WINDOW.aimMin (1) min after the predicted restock. */
   departOptimal: number | null;
   departLatest: number | null;
   /** Arrival if you leave now. */
   arriveIfLeaveNow: number;
-  /** Arrival if you leave at departOptimal (3 min after the predicted restock). */
+  /** Arrival if you leave at departOptimal (LANDING_WINDOW.aimMin after the predicted restock). */
   expectedArrival: number | null;
   /** Minutes until departOptimal (0 once it has passed). */
   minutesUntilDeparture: number | null;
@@ -113,8 +114,13 @@ export interface RestockCycle {
 export function restockCycle(restockTimes: number[]): RestockCycle | null {
   const gaps: number[] = [];
   for (let i = 1; i < restockTimes.length; i++) gaps.push((restockTimes[i]! - restockTimes[i - 1]!) / 60_000);
-  const recent = gaps.filter((g) => g > 0 && g < 24 * 60).slice(-10);
+  let recent = gaps.filter((g) => g > 0 && g < 24 * 60).slice(-10);
   if (recent.length < 2) return null;
+  // A restock bought out between our checks turns two gaps into one ~2x gap, and the spread below
+  // (max − min) would take it at face value. Same bounds as ODD_SPELL, when enough gaps remain.
+  const mid0 = [...recent].sort((a, b) => a - b)[recent.length >> 1]!;
+  const typical = recent.filter((g) => g >= 0.25 * mid0 && g <= 1.7 * mid0);
+  if (typical.length >= 2) recent = typical;
   const sorted = [...recent].sort((a, b) => a - b);
   const mid = sorted.length >> 1;
   const medianMinutes = Math.round(sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2);
@@ -128,7 +134,7 @@ export interface LaterChance {
   optimal: number;
   earliest: number;
   latest: number;
-  /** Leave between departEarliest and departLatest to land 1–4 min after `optimal`; departOptimal lands +3 (LANDING_WINDOW). */
+  /** Leave between departEarliest and departLatest to land 1–4 min after `optimal`; departOptimal lands +aimMin (LANDING_WINDOW). */
   departOptimal: number;
   departEarliest: number;
   departLatest: number;

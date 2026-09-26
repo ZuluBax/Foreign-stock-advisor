@@ -32,7 +32,7 @@ keeps checking this. Turn `tickMinutes: 15` on only if the evidence flips.
 | `interval-last` | baseline (simple timer) | last restock + last restock-to-restock gap |
 | `interval-median` | baseline (simple timer) | last restock + median gap |
 | `empty-median` | ours | sell-out time + median "time spent empty" |
-| `empty-conditional` | ours | same, but recency-weighted (7-day half-life) and using only past cycles that lasted *longer than the shelf has already been empty*; gives an 80% window |
+| `empty-conditional` | ours | same, but recency-weighted (7-day half-life) and using only past cycles that lasted *longer than the shelf has already been empty*; window = shortest..longest clean past wait + 2 x range / n each side, odd waits dropped (95% target; see TODO 2026-09-26) |
 
 Why "time spent empty" instead of restock-to-restock: the gap between restocks includes how
 long players took to buy the stock out, which changes with demand. The empty spell doesn't.

@@ -112,7 +112,7 @@
 - Share the script (Free plan) with ~5 testers for feedback (feed owners have approved).
 - Optional: Discord webhook for alerts (see docs/deployment.md → Alerts).
 - Before GreasyFork: licence holder name in LICENSE (currently "Torn player [3954550]"), privacy note,
-  TornPDA support, @homepageURL/@supportURL.
+  TornPDA support (built v0.19.0 — test in the app), @homepageURL/@supportURL.
 
 ## Feature plan (agreed 2026-09-23) — remaining
 - **Group 2**: profit calculations only (server needs the owner's *Public-only* Torn API key as a secret;
@@ -141,7 +141,10 @@
   Owner (waiting in Japan) saw it in stock in-game at 10:59 TCT (11:59 BST), ~2 min after YATA showed it.
 - Trip 2 (afternoon): app said leave 15:08 TCT by Airstrip (149 min), aiming 2 restocks ahead (~17:34 TCT,
   land ~17:37). Owner left on time. Today's restocks ran ~15 min later than the raw guess twice (10:57, 13:16)
-  and sold out in 8–9 min. Result: (fill in after landing).
+  and sold out in 8–9 min. Result: **HIT.** Real restock ≈17:34 TCT (empty 17:33:37, 1,797 at 17:34:52);
+  owner landed 17:36 TCT (~2 min after, inside +1..+4) and saw 1,458 in stock. The 2-restocks-ahead plan
+  was spot on even though the batch in between (15:27) came ~7 min later than the raw guess.
+  Note: the 15:27 batch sold out in ~4 min (1,142 seen 15:28, 0 at 15:32) — sell-outs are getting faster.
 - So the shift that fixed "too late" made this one worse. Keep it in the 1–2 week re-check of BIAS_SHIFT.
 
 ## Blips (v0.15.2, 2026-09-25)
@@ -162,6 +165,159 @@
 - Bug (owner): on long flights ("later restock" box) the panel only ever said WAIT, then jumped to the restock after
   once the leave window passed; only the notification said go. Now inside the leave window (+1..+4 landing) the
   label is green "🟢 LEAVE NOW — best time to fly" with a green "Fly now" line (both paths). Checked on screen.
+
+## Free Premium for the faction until 31 Oct 2026 (v0.21.0, 2026-09-26) — CODE DONE, NOT DEPLOYED
+- Owner decision: every signed-in player is Premium until `FREE_PREMIUM_UNTIL` ("2026-10-31T23:59:59Z" in
+  worker/wrangler.jsonc). Ends by itself. Panel: banner for players not signed in; plan says "free for everyone".
+  Trip reports (automatic on landing) replace asking players for manual logs.
+- Known limit: during the period a tester's "view as Free" still shows Premium.
+- **Capacity (measured 2026-09-26):** D1 read 1,558,275 rows in 24 h with 1–2 players (free limit 5M/day), mostly
+  /api/item every 30 s (~450 rows each). v0.21.0 re-reads item details every 5 min (live stock still from the
+  30 s list) — about 10x fewer item reads. Rough ceiling now ~30 players with the panel open all day on the free
+  plan (D1 and Workers' 100k requests/day). If the faction push goes past that: Workers Paid, $5/month (owner
+  decision). Watch `npx wrangler d1 info tfsfa` (rows_read_24h) after sharing.
+- Market averages (v0.19): first 5 identical to market_value to the dollar. If still identical after ~1 h of
+  batches, switch them off (30 Torn calls/hour for nothing).
+
+## Ideas from Travel Stock Alert (GreasyFork 572795, MIT, read in full 2026-09-26) — v0.20.0, script only
+- **Instant restock alert from the shop page** (`alerter.onShopPage`, called from main.js when the page's numbers
+  change): a ⭐ item going 0 -> in stock on the page you have open alerts at once (~1 min before the feed).
+  10-min quiet window per shelf so the feed catching up doesn't alert again. The page can't tell blips.
+- **Alerts stay on screen** until clicked (no GM_notification timeout; `tag` keeps them through a reload,
+  per Tampermonkey's docs), clicking focuses Torn. ⚙ Settings → **Send a test alert**.
+- **Travel page read on every page change**, not only at load (fix for Torn switching to the travel page
+  without a reload; not confirmed that Torn does this — the fix is harmless either way).
+- **Still to check on a real landing (owner):** does Torn's shop update stock without a reload? That script
+  checks the page every 3 s, which suggests yes. If yes, the panel and instant alert follow it live.
+- Not taken: its `data-tt-*` selectors (added by TornTools, per our own torn-pages.md notes), watch list UI.
+
+## Ideas from Torn Travel Companion (GreasyFork 596950, MIT, read in full 2026-09-26) — v0.19.0, CODE DONE, NOT DEPLOYED
+1. **Chance of stock when you land** — `prediction-engine/src/depletion.ts`. Server sends `stats.shelfLives`
+   (minutes stock lasted after the last 10 restocks, incl. the newest if it already sold out); the panel works
+   out the chance with the player's own flight time, newest lives weighted most (0.7 per step back: Tourism
+   Day made Japan Xanax lives drop from ~15 to ~1.5 min). Shown for "leave now" (in stock) and "land +1"
+   (with the prediction). Lives are only ~1-min precise (feed updates). Not yet in ✈ In the air or Best trips.
+2. **"In stock X% of the time"** — `inStockShare`, item detail row, red under 25%. Needs 5 full cycles.
+3. **Item Market averages** — `worker/src/collector/market.ts`: every 10 min, 5 calls to Torn
+   `/v2/market/{id}/itemmarket` (Public key, verified in Torn's OpenAPI spec) for the 30 most profitable foreign
+   items, stalest first; used for 3 h, else Torn market value. Torn doesn't document how `average_price` is
+   computed: **owner to compare the two in 📊 Admin → Market prices** before trusting it.
+4. **Torn PDA** — `userscript/src/services/pda.js`. Checked against PDA's own README/GMforPDA: the placeholder
+   is the string `###PDA-APIKEY###` (the other script's `PDA_API_KEY` is not what PDA's docs say). One-tap
+   sign-in button (never automatic). PDA stores GM values in torn.com localStorage (readable by other scripts)
+   — warned in the panel and the GreasyFork description. PDA turns GM_notification into a confirm() box.
+   **Not tested on a real phone yet** — needs the owner to install it in Torn PDA.
+Not taken: their predictor (last restock + median gap = our interval-median baseline, 0% window hits), ticket
+cost editor, category filter, company +5 slot, manual Tourism Day box, languages, remote kill switch.
+
+## Narrower 95% windows + fair scoring (v0.18.0, 2026-09-26) — deployed 5bc34dc5 — CODE DONE, WORKER NOT DEPLOYED YET
+- Owner: "try close that window as much as possible" while keeping 95%. Found (34k feed rows): 14% of recorded
+  waits are odd. Short ones (<1/4 of the shelf's usual, 161 seen) are false 0s in the feed (China 276:
+  7,034 -> 0 -> 6,147 in a minute). Long ones (>1.7x) are ~2x with no stock seen in between: a restock bought
+  out between our one-minute checks. Both stretched the windows.
+- New window (models.ts `fromEmptyDurations`): odd waits dropped (`ODD_SPELL`), then shortest..longest clean
+  wait + `windowPadPerSample` (2) x range / n each side. Replayed on 1,357 real restocks through the real code:
+  **right 96.2%, typical width 12.5 min** (old 2.5–97.5% quantiles: really 86.9%, 16 min, widest tenth 95 min).
+  Tried and rejected: middle ± 3 x spread (95.4% but Japan Xanax 51 min wide), narrower-of-both (93%).
+  Shelves with <8 restocks seen: ~93%.
+- Fair scoring: scores against an odd restock are left out of every track record (`scoredOnRealSpells`:
+  /api/item, /api/predictions, /api/accuracy). The restock cycle for long flights drops fake restocks
+  (`realRestocks`) and doubled gaps (`restockCycle`).
+- Not done: the recorder still SAVES fake restocks (the reads skip them). A recorder-side filter would also
+  stop predictions being logged for fake spells — only worth it if the reads' filtering proves not enough.
+- **To go live:** `cd worker && npx wrangler deploy`. Undo: `npx wrangler rollback`.
+
+## 95% restock windows, every item (2026-09-26) — deployed 9e75218e
+- **Owner decision:** windows target 95% (was 80%), all items. `windowCoverage` in prediction-engine/src/types.ts.
+  Confidence labels follow it: HIGH needs ~90%+ window hits, MEDIUM 75%+ (were 80% / 60%), `accuracy.ts`.
+- Measured before the change (11,364 scored predictions): shelves with 20+ restocks need ±8 min for 95% (±3 for
+  80%); Japan Xanax ±14 min from sell-out. 99% rejected: the last 1% (missed restocks, data gaps) needs hours.
+- Wider windows don't move "Leave at" (aims +1 after the middle guess). Real accuracy work is below (honest score,
+  score the later-restock guess).
+- Deployed 2026-09-26 15:59 UTC (version 9e75218e). First 12 guesses after: 20.6 min wide vs 7.3 before.
+- For ~1–2 days after deploy each shelf's "right N of M times" mixes old 80% windows with new 95% ones
+  (last 400 scored rows per shelf), so labels may read low until the old rows age out.
+
+## Prediction accuracy — findings 2026-09-26 (next work, not started)
+- Score flatters us: half the scored rows were made <15 min before the restock (86% hit). Made 1–2 h ahead: 61%,
+  2–4 h: 58%, 4 h+: 30%. Next: score only predictions made ≥ the player's flight time ahead, one per restock.
+- Tested and NOT better than the plain median of past empty spells: time-of-day, last spell, last-3, blends.
+  The 3 empty-* models are all ~75%. Japan Xanax empty spell 108–132 min: Torn's own randomness.
+- Long flights (Japan Airstrip 2h29m > ~2h empty spell) rely on the later-restock guess, which is never scored.
+  Next: log + score it, then try "next restock + typical time on shelf + typical empty time" vs the median gap.
+- 4 h+ predictions were 87 min late (median) — suspected missed restocks between polls; not checked yet.
+
+## Aim +1 instead of +3 (v0.17.0, 2026-09-26)
+- **Owner decision:** "Leave at" and "time to leave" alerts aim to land **+1 min** after the predicted restock,
+  always (not just on event days). Window unchanged: any leave time landing +1..+4 is still "go".
+  `LANDING_WINDOW.aimMin` in prediction-engine/src/flight.ts. Trigger: the 1-minute Japan Xanax sell-out below.
+- Known trade-off (flagged to owner): 2026-09-24 backtest got stock 46% at +1 vs 55% at +3, because a restock
+  that comes later than guessed leaves a +1 lander waiting abroad. Re-run `node scripts/landing-backtest.mjs 206`
+  in a week (after Tourism Day, leaving those days out) and show the owner the +1 vs +3 numbers again.
+
+## Tourism Day (26–28 Sept, double carry) — plan agreed in part, not built yet
+- Confirmed: panel carry limit read 56 today (normally 28). Guides: "generally between 26 and 28 September",
+  capacity doubled. Exact start/end: Torn API `/v2/torn/calendar` (Public key; some events use each player's own
+  start time, `fixed_start_time: false`) — not read yet, no key on this PC; the Worker's TORN_MARKET_KEY can.
+- Planned: (1) Worker reads the calendar daily and stores event windows; (2) scripts leave event days out by
+  default; (3) later-restock cycle ignores event days; (4) panel note during the event + remember the normal
+  carry limit so "Cash to take" isn't doubled after the event ends (money risk until the next shop visit).
+
+## Panel showed 2,334 Xanax, shop had 0 (v0.16.5, 2026-09-26)
+- Owner bug (Japan, Airstrip, screenshot at 13:33:20 TCT): panel said 2,334 "Updated 1m ago · 13:32:10", shop showed 0.
+  Real data (feed_runs jap/206 + trip_reports id 3): YATA 0 at 13:31:09 → **2,334 at 13:32:10** → 0 at 13:33:12.
+  Owner departed 11:03:47, landed 13:32:47, shop showed **15** at 13:32:48. The whole restock sold out in ~1 minute.
+  The panel was right about the feed; the feed was simply behind the shop.
+- Fix: while the player is in a foreign shop, the panel uses the stock read off Torn's page (the same read-only
+  read the trip reports already do, no extra requests): list, item detail and "From the shop you're in · HH:MM TCT".
+  Newest wins: page numbers are dated when they first appear/change, so a page left open stops overriding once
+  the feed has something newer (`observeShop` / `withPage` in userscript/src/services/stockService.js).
+  **Not checked on the live site:** does Torn's shop redraw stock by itself without a reload? If it does, the panel
+  follows it live; if not, the player must reload the page. Check on the next landing.
+- **For the owner to decide (not changed):** this restock lasted ~1 min, so the +3 landing target would have got
+  nothing, and even +1 only just caught the last 15. Earlier today's 1,429 restock lasted ~4–6 min. One case only —
+  run `node scripts/landing-backtest.mjs 206` after a few more days and look at how fast Japan Xanax sells out now.
+
+## Panel showed sold-out stock for 2 min (v0.16.4, 2026-09-26)
+- Owner bug: landed in Switzerland, panel said Chamois Plushie 14 at 09:28 BST (08:28 TCT), shop had 0; panel
+  took ~2 min to show 0. Real data (feed_runs, swi/273): YATA last saw stock 08:27:01, recorder saw 0 at 08:28:05 —
+  the server was ~1 min behind, the PANEL added up to 2 more: 60 s timer + browser reusing /api/stock (max-age=60).
+- Fix: panel refreshes every 30 s via stock.refresh() (unique URL, no cache); panel and alerts share a fresh copy
+  younger than 20 s, so at most ~2 stock requests/min per open tab. Panel lag now ≤30 s on top of the server's ~1 min.
+- Workers Free = 100k requests/day: one player with the panel open all day ≈ 2,900. Fine now; watch it if users grow.
+- Still left: YATA's own delay + our 60 s recorder poll. Idea (owner decision): while the player is IN a foreign
+  shop, read the real stock off Torn's page (read-only, no extra requests) and show that instead — zero delay.
+
+## Trip report retention (v0.16.3, 2026-09-25)
+- Owner decision: trip reports are deleted automatically after **28 days** (cron, once a day at 03:11 UTC,
+  worker/src/collector/retention.ts). Stated in the panel key box, the @antifeature text and the GreasyFork
+  description ("About the tracking label") — change all of them together. Any analysis that needs longer than
+  28 days must keep its own anonymous summary, not the raw reports.
+
+## Faster restock alerts (v0.16.1, 2026-09-25)
+- Owner bug: Japan Xanax restocked ~18:34 BST but the 🟢 restocked alert came ~18:36. Stacked delays: YATA saw it
+  ~40 s after Torn, recorder polls YATA every 60 s, the script cached the stock list 60 s, alerts checked every 60 s,
+  and /api/stock says max-age=60 (browser may reuse it). Fix: alerts check every 30 s and start each check with a
+  fresh read (stock.refresh(): unique ?t= URL, skips every cache). Left: YATA delay + 60 s recorder poll (~1 min typical).
+  Browsers can still slow timers in hidden tabs to about once a minute.
+
+## Flight tracker + trip reports (v0.16.0, 2026-09-25)
+- Owner idea. **✈ In the air** box at the top of the panel while a flight is up (+10 min after landing):
+  landing time + countdown, and for the item shown (Premium) 🟢 lands 1–4 min after the restock /
+  🟠 early / 🔴 late, against the nearest projected restock (`flightCheck` in userscript/src/services/flightTracker.js).
+- Only knows about a flight once the player opens Torn's travel page mid-flight (read-only, as before).
+  The flight page names CITIES; cities come from the Travel Agency list ("Japan - Tokyo", every destination),
+  or from the first landing after a flight. Method + departure come from the Agency pick just before leaving.
+  Not verified yet on the live site: the in-flight "Torn to <city>" text for outbound flights (only
+  "Zurich to Torn" observed) — the code reads whatever city is shown, but check it on the next flight.
+- **Trip reports** (owner: keep locally AND send): on landing, POST /api/trips (signed-in, validated, 60/day cap,
+  same-landing dedupe) -> D1 `trip_reports` (migration 0006, applied 2026-09-25). "Share trip reports" switch in
+  ⚙ Settings → Your trips, on by default. Failed sends retried for up to 6 h (tripReporter.js).
+  Declared `@antifeature tracking` (GreasyFork: "custom tracking code that reports user activity to the script
+  author" must be declared) + privacy text updated. Worker deployed (063ec848).
+- Next: use trip_reports to score "did the leave-at advice work" per real trip (replaces owner's manual reports).
+- Not done (owner decision needed): tracking a flight WITHOUT opening the travel page needs a Minimal-access key
+  kept in the browser (Torn /v2/user/travel) — changes the promise "key not kept in your browser".
 
 ## Cash to take (v0.15.4, 2026-09-25)
 - Owner idea. Item card row "Cash to take": items you will buy (full load, or what is on the shelf if less)

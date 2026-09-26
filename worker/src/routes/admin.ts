@@ -51,6 +51,7 @@ export async function getAdminSummary(env: Env, user: AuthedUser, now = Date.now
   const totalUsers = (users!.results[0] as { n: number }).n;
   const sub = subs!.results[0] as { premium: number; expiring: number };
 
+  let names: Record<string, string> = {}; // item names, for the market price comparison
   const recorder = (states!.results as { provider: string; state_json: string; updated_at: number }[]).map((r) => {
     let s: CollectorState;
     try {
@@ -58,6 +59,7 @@ export async function getAdminSummary(env: Env, user: AuthedUser, now = Date.now
     } catch {
       s = emptyState();
     }
+    if (r.provider === 'yata') names = s.names;
     const reports = Object.values(s.countries);
     return {
       provider: r.provider,
@@ -108,7 +110,13 @@ export async function getAdminSummary(env: Env, user: AuthedUser, now = Date.now
       health: await loadHealth(env.DB),
       market: await (async () => {
         const m = await loadMarket(env.DB);
-        return m ? { fetchedAt: m.fetchedAt || null, items: Object.keys(m.prices ?? {}).length, error: m.error } : { fetchedAt: null, items: 0, error: env.TORN_MARKET_KEY ? null : 'No TORN_MARKET_KEY secret set' };
+        if (!m) return { fetchedAt: null, items: 0, error: env.TORN_MARKET_KEY ? null : 'No TORN_MARKET_KEY secret set', averages: [], avgError: null };
+        // Item Market average next to Torn market value, newest first: lets the owner judge the new source.
+        const averages = Object.entries(m.avg ?? {})
+          .sort(([, a], [, b]) => b.at - a.at)
+          .slice(0, 8)
+          .map(([id, a]) => ({ id: Number(id), name: names[id] ?? `Item ${id}`, average: a.p, marketValue: m.prices?.[id] ?? null, at: a.at }));
+        return { fetchedAt: m.fetchedAt || null, items: Object.keys(m.prices ?? {}).length, error: m.error, averages, avgError: m.avgError ?? null };
       })(),
       payments: await (async () => {
         const p = await loadPayments(env.DB);

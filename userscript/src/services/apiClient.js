@@ -67,11 +67,17 @@ export function createApiClient({ baseUrl, transport, getToken, timeoutMs = 10_0
     /** Testers only (server-checked): switch own plan between 'free' and 'premium'. */
     setTesterPlan: (plan) => request('POST', '/api/tester/plan', { plan }, { auth: true }),
     /** Every country's shelves in one call, or one country when given. */
-    stock: (country) => request('GET', country ? `/api/stock?country=${encodeURIComponent(country)}` : '/api/stock'),
+    // fresh: a one-off t= makes the URL unique, so no browser or userscript-manager cache can answer.
+    stock: (country, { fresh = false } = {}) => {
+      const q = [country ? `country=${encodeURIComponent(country)}` : null, fresh ? `t=${Date.now()}` : null].filter(Boolean).join('&');
+      return request('GET', `/api/stock${q ? `?${q}` : ''}`);
+    },
     item: (country, itemId, { lite = false } = {}) =>
       request('GET', `/api/item?country=${encodeURIComponent(country)}&item=${encodeURIComponent(itemId)}${lite ? '&lite=1' : ''}`, undefined, { auth: 'optional' }),
     /** Premium: restock predictions for every empty shelf, for the Best trips list. */
     predictions: () => request('GET', '/api/predictions', undefined, { auth: true }),
+    /** A landing abroad (only when the player's "share trip reports" switch is on). */
+    reportTrip: (report) => request('POST', '/api/trips', report, { auth: true }),
     /** Whole-site accuracy of every model (public). */
     accuracy: () => request('GET', '/api/accuracy'),
   };

@@ -96,6 +96,28 @@ describe('auth', () => {
     expect(me2.user.subscriptionStatus).toBe('free');
   });
 
+  it('free-Premium period: every signed-in player is Premium until the date, then Free again by itself', async () => {
+    const { freePremiumUntil, loadSubscription } = await import('../src/auth/sessions');
+    expect(freePremiumUntil({ FREE_PREMIUM_UNTIL: '' } as any)).toBeNull();
+    expect(freePremiumUntil({ FREE_PREMIUM_UNTIL: 'not a date' } as any)).toBeNull();
+    const until = freePremiumUntil({ FREE_PREMIUM_UNTIL: '2026-10-31T23:59:59Z' } as any)!;
+    expect(until).toBe(Date.UTC(2026, 9, 31, 23, 59, 59));
+
+    mockTorn({ profile: { id: 3333333, name: 'Faction', level: 20, gender: 'Male', status: {} } });
+    await post('/api/auth/validate', { apiKey: 'FFFFaaaaCCCC4321' });
+    const { id } = (await env.DB.prepare('SELECT id FROM users WHERE torn_user_id = 3333333').first<{ id: number }>())!;
+    const during = Date.UTC(2026, 9, 1);
+    expect(await loadSubscription(env.DB, id, during, until)).toEqual({ subscriptionStatus: 'premium', subscriptionExpiresAt: until, promo: true });
+    expect(await loadSubscription(env.DB, id, until + 1, until)).toEqual({ subscriptionStatus: 'free', subscriptionExpiresAt: null, promo: false });
+
+    // Someone who paid past the end keeps their own end date and isn't labelled "free for everyone".
+    await env.DB.prepare(
+      `INSERT INTO subscriptions (user_id, torn_user_id, status, started_at, expires_at, provider, reference, created_at)
+       VALUES (?, 3333333, 'active', ?, ?, 'manual_admin', 'promo-test', ?)`,
+    ).bind(id, during, until + 30 * 86_400_000, during).run();
+    expect(await loadSubscription(env.DB, id, during, until)).toEqual({ subscriptionStatus: 'premium', subscriptionExpiresAt: until + 30 * 86_400_000, promo: false });
+  });
+
   it('rejects missing, garbage, and expired tokens', async () => {
     expect((await SELF.fetch('https://api.test/api/user')).status).toBe(401);
     const garbage = await SELF.fetch('https://api.test/api/user', { headers: { Authorization: 'Bearer xxxxxxxxxxxxxxxxxxxxxxxxxxxx' } });

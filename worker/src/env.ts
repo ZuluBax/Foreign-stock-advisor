@@ -24,6 +24,8 @@ export interface Env {
   ADMIN_TORN_IDS?: string;
   /** Secret: Discord webhook URL for recorder alerts. Optional; without it alerts only show in admin. */
   ALERT_WEBHOOK_URL?: string;
+  /** ISO time until which every signed-in player is Premium (free-Premium period). Unset = off. */
+  FREE_PREMIUM_UNTIL?: string;
   /** "true" turns on Xanax payments (needs TORN_PAYMENT_KEY too). */
   PAYMENTS_ENABLED?: string;
   /** Secret: the payment recipient's LIMITED Torn API key, used every 5 min to read /user/events. */

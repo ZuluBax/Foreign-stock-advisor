@@ -3,6 +3,7 @@
 import { h, fmtMoney, fmtQty } from './dom.js';
 import { formatTct, formatAge, formatDuration, tctWithLocal, tctRangeWithLocal } from '../util/time.js';
 import { planFlight, nextReachableRestock, LANDING_WINDOW } from '../../../prediction-engine/src/flight.ts';
+import { chanceStillStocked } from '../../../prediction-engine/src/depletion.ts';
 import { flagEl } from './flags.js';
 import { recorderLateMinutes } from '../services/recorderWatch.js';
 
@@ -17,7 +18,62 @@ const signedMoney = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + fmtMoney(Math.ab
 
 // Measured accuracy is shown only once enough predictions have been scored to mean something.
 const MIN_SCORED_TO_SHOW = 10;
+// Below this share of the time in stock, the item detail shows it in red (idea: Torn Travel Companion).
+const RARE_SHARE = 0.25;
 const pct = (x) => `${Math.round(x * 100)}%`;
+
+// How long stock lasted after recent restocks, newest first: "1.5, 6.3, 4.8 min".
+const livesText = (lives) => lives.slice(-5).reverse().map((m) => (m < 1 ? '<1' : m < 10 ? String(Math.round(m * 10) / 10) : String(Math.round(m)))).join(', ');
+
+/** "Chance of stock when you land" line, or null when there isn't enough history (see chanceStillStocked). */
+function landingChance(lives, afterMin, alreadyMin, when) {
+  const c = lives?.length ? chanceStillStocked(lives, afterMin, alreadyMin) : null;
+  if (!c) return null;
+  const cls = c.chance >= 0.7 ? 'chance-ok' : c.chance >= 0.4 ? 'chance-mid' : 'chance-bad';
+  return h('div', { class: `chance ${cls}` }, 'Chance of stock ', when, ': ', h('strong', {}, pct(c.chance)),
+    h('span', { class: 'small' }, ` (stock lasted ${livesText(lives)} min after the last restocks, newest first)`));
+}
+
+/**
+ * ✈ In the air (flight tracker, 2026-09-25): where the current flight lands and when, and — for the
+ * item shown in the panel — how that landing lines up with its restock (check from flightCheck).
+ * premiumRequired: the check needs a restock guess, which is Premium.
+ */
+export function inAirView({ flight, destination, check = null, itemName = null, premiumRequired = false, now }) {
+  const landed = now >= flight.arrivalAt;
+  const home = flight.countryId === 'torn';
+  const where = home ? 'Torn' : destination?.name ?? flight.to;
+  const head = landed
+    ? h('div', {}, `✈ Landed in ${where} at `, h('strong', {}, tctWithLocal(flight.arrivalAt)))
+    : h('div', {}, `✈ Flying ${home ? 'home ' : ''}to ${where} — landing `, h('strong', {}, tctWithLocal(flight.arrivalAt)), ` (in ${formatDuration((flight.arrivalAt - now) / 60_000)})`);
+  const lines = [head];
+  if (!flight.countryId) {
+    lines.push(h('div', { class: 'small' }, `Open Torn's Travel Agency once so the app learns which country ${flight.to} is in.`));
+  } else if (!home && check && itemName) {
+    lines.push(checkLine(check, itemName, premiumRequired));
+  }
+  const tone = check?.kind === 'onTime' || check?.kind === 'inStock' ? ' ok' : check?.kind === 'early' ? ' early' : check?.kind === 'late' ? ' late' : '';
+  return h('div', { class: `in-air${tone}`, role: 'status' }, ...lines);
+}
+
+function checkLine(check, itemName, premiumRequired) {
+  const ahead = check.restocksAhead > 0 ? h('div', { class: 'small' }, `Less certain: ${check.restocksAhead + 1} restocks ahead.`) : null;
+  const due = (at) => [`${itemName} restock ≈ `, h('strong', {}, tctWithLocal(at))];
+  const mins = (m) => `${Math.max(1, Math.round(Math.abs(m)))} min`; // never "0 min"
+  switch (check.kind) {
+    case 'inStock':
+      return h('div', {}, `🟢 ${itemName} in stock now (${fmtQty(check.qty)}) — it may sell out before you land.`);
+    case 'onTime':
+      return h('div', {}, h('div', {}, '🟢 ', ...due(check.restockAt), ` — you land ${mins(check.offsetMin)} after it. Right on time.`), ahead);
+    case 'early':
+      return h('div', {}, h('div', {}, '🟠 ', ...due(check.restockAt),
+        check.offsetMin < 0 ? ` — you land about ${mins(check.offsetMin)} before it: expect to wait.` : ' — you land right as it restocks: it may not be on the shelf yet.'), ahead);
+    case 'late':
+      return h('div', {}, h('div', {}, '🔴 ', ...due(check.restockAt), ` — you land about ${mins(check.offsetMin)} after it: it may be sold out.`), ahead);
+    default:
+      return h('div', { class: 'small' }, premiumRequired ? '⭐ Premium compares your landing time with the restock guess.' : `No restock guess for ${itemName} yet.`);
+  }
+}
 
 export const FILTERS = [
   ['all', 'All'],
@@ -56,7 +112,8 @@ export function itemList({ country, loading = false, filter, selectedId, onSelec
     items.sort((a, b) => p(b) - p(a));
   }
   const meta = h('div', { class: 'meta' },
-    country.updatedAt ? `Updated ${formatAge(country.updatedAt, now)} · ${formatTct(country.updatedAt)} TCT` : 'No update time',
+    country.fromPage ? `From the shop you're in · ${formatTct(country.updatedAt)} TCT`
+      : country.updatedAt ? `Updated ${formatAge(country.updatedAt, now)} · ${formatTct(country.updatedAt)} TCT` : 'No update time',
     country.stale ? h('span', { class: 'warn' }, ' · may be out of date') : null);
   const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter items' },
     FILTERS.map(([id, label]) => h('button', { class: `chip${filter === id ? ' on' : ''}`, 'aria-pressed': String(filter === id), onclick: () => onFilter(id) }, label)),
@@ -161,6 +218,9 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
   const rows = [
     ['Stock now', current ? (inStock ? fmtQty(current.qty) : 'Sold out') : '–'],
     ['Last seen', current ? `${formatTct(current.seenAt)} TCT (${formatAge(current.seenAt, now)})` : '–'],
+    // Rarely stocked = a big profit you'll hardly ever get to buy; red under RARE_SHARE.
+    ...(stats?.inStock ? [['In stock', h('span', { class: stats.inStock.share < RARE_SHARE ? 'rare' : null },
+      `${pct(stats.inStock.share)} of the time (last ${stats.inStock.cycles} restocks)`)]] : []),
     ['Price now', fmtMoney(price?.current)],
     ['Est. price on arrival', price?.estimate != null ? fmtMoney(price.estimate) : partial ? '…' : '–'],
     ['Likely price range', price?.low != null ? `${fmtMoney(price.low)} – ${fmtMoney(price.high)}` : partial ? '…' : '–'],
@@ -180,7 +240,7 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
   // Trip total with the chosen fee taken off, and how much that fee is.
   const tripText = (t) => (t ? `${signedMoney(t.total)} (${trip.units} items${t.fees ? `, fees −⁠${fmtMoney(t.fees)}` : ''})` : 'Enter how many you carry');
   const profitRows = marketPrice === null ? [] : [
-    ['Torn market value', fmtMoney(marketPrice)],
+    [detail.market?.source === 'itemmarket' ? 'Item Market average' : 'Torn market value', fmtMoney(marketPrice)],
     ['Profit per item', each === null ? '–' : signedMoney(each)],
     [
       'Profit per trip',
@@ -208,6 +268,12 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
     );
   } else if (inStock) {
     restock.push(h('div', { class: 'small' }, `In stock now. If you leave now you land at ${tctWithLocal(plan.arriveIfLeaveNow)} — it may sell out before then.`));
+    // How far into this restock's life we are now, and at landing.
+    if (stats?.lastRestockAt) {
+      const already = Math.max(0, (now - stats.lastRestockAt) / 60_000);
+      const line = landingChance(stats.shelfLives, already + flightMinutes, already, 'if you leave now');
+      if (line) restock.push(line);
+    }
   } else if (prediction) {
     // Product rule: never "WILL restock at" — always approximate, always with a window.
     restock.push(
@@ -218,6 +284,7 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
       Math.abs(prediction.biasShiftMs ?? 0) >= 60_000
         ? h('div', { class: 'small' }, `Moved ${Math.round(Math.abs(prediction.biasShiftMs) / 60_000)} min ${prediction.biasShiftMs < 0 ? 'earlier: restocks here have been coming early' : 'later: restocks here have been coming late'}.`)
         : null,
+      landingChance(stats?.shelfLives, LANDING_WINDOW.aimMin, 0, `if you land ${LANDING_WINDOW.aimMin} min after the restock`),
     );
   } else if (stats?.sellOutSeen === false) {
     // We started watching after it sold out, so we don't know how long it has been empty.
@@ -275,7 +342,7 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
     // Next to the carry box, not inside the table: a control in the label column widens it and squeezes the numbers.
     marketPrice !== null && feePick ? h('label', { class: 'row small carry' }, 'Selling fee (for trip profit)', feePick) : null,
     cash ? h('div', { class: 'small' }, 'Cash to take: enough for a full load at the highest likely price. Only carry what you need — cash on you abroad can be mugged.') : null,
-    marketPrice !== null ? h('div', { class: 'small' }, 'Profit per item is before selling fees; the trip total takes off the fee you pick below. Market values from Torn, updated hourly.') : null,
+    marketPrice !== null ? h('div', { class: 'small' }, 'Profit per item is before selling fees; the trip total takes off the fee you pick below. ' + (detail.market?.source === 'itemmarket' ? 'Market price: recent Item Market average from Torn.' : 'Market values from Torn, updated hourly.')) : null,
     h('div', { class: 'restock' }, h('div', { class: 'section-title' }, 'Restock', h('span', { class: 'badge beta', title: 'Predictions are still being tested against real restocks' }, 'BETA')), ...restock),
     // Free users on an empty shelf: no flight state at all — "LOW CONFIDENCE" would be misleading.
     locked || partial ? null : h('div', { class: `status ${stateClass}` }, stateLabel),
@@ -317,7 +384,25 @@ export function adminView(summary, now) {
     h('div', { class: 'section-title' }, 'Predictions'),
     h('div', { class: 'small' }, `${fmtQty(pred.open ?? 0)} waiting · ${fmtQty(pred.scored ?? 0)} checked · ${fmtQty(pred.unverifiable ?? 0)} unverifiable (data gap)`),
     accTable,
+    ...marketAdmin(summary.market, now),
   );
+}
+
+// Item Market average vs Torn market value (added 2026-09-26): Torn doesn't document how average_price is
+// worked out, so the owner can compare the two here before trusting it.
+function marketAdmin(m, now) {
+  if (!m) return [];
+  return [
+    h('div', { class: 'section-title' }, 'Market prices'),
+    h('div', { class: m.error ? 'small warn' : 'small' }, m.error ? `⚠️ ${m.error}` : `Torn market values: ${m.items} items, ${m.fetchedAt ? formatAge(m.fetchedAt, now) : 'never'}`),
+    m.avgError ? h('div', { class: 'small warn' }, `⚠️ Item Market: ${m.avgError}`) : null,
+    (m.averages ?? []).length
+      ? h('table', { class: 'tos' },
+          h('tr', {}, ['Item', 'Item Market avg', 'Market value', 'Diff'].map((t) => h('td', {}, t))),
+          m.averages.map((a) => h('tr', {}, [a.name, fmtMoney(a.average), fmtMoney(a.marketValue),
+            a.marketValue ? `${a.average >= a.marketValue ? '+' : '−'}${pct(Math.abs(a.average - a.marketValue) / a.marketValue)}` : '–'].map((t) => h('td', {}, t)))))
+      : h('div', { class: 'small' }, 'No Item Market averages read yet.'),
+  ];
 }
 
 /** Footer line with the whole-site track record, ours vs the simple timer. Empty until something is checked. */

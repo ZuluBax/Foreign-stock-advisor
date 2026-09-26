@@ -59,17 +59,40 @@ function emptyDurations(restocks: RestockEvent[], asOf: number, halfLifeMs: numb
     .map((r) => ({ value: r.at - r.soldOutAt, weight: halfLifeMs ? 2 ** (-(asOf - r.at) / halfLifeMs) : 1 }));
 }
 
+/**
+ * Empty spells that can't be one real "sold out -> restocked" wait (measured 2026-09-26 on 34k feed rows):
+ * - under 1/4 of the shelf's usual: a false 0 in the feed (China 276: 7,034 -> 0 -> 6,147 in a minute);
+ * - over 1.7x: nearly always ~2x, with no stock seen in between — a restock bought out between our
+ *   one-minute checks, so two waits look like one.
+ * Left in, they stretched the 95% windows (replayed: 16 min typical, 95 min for the widest tenth).
+ */
+export const ODD_SPELL = { below: 0.25, above: 1.7, minKept: 5 } as const;
+
+export function withoutOddSpells(samples: Weighted[]): Weighted[] {
+  if (samples.length < ODD_SPELL.minKept) return samples;
+  const m = weightedQuantile(samples, 0.5);
+  const kept = samples.filter((s) => s.value >= ODD_SPELL.below * m && s.value <= ODD_SPELL.above * m);
+  return kept.length >= ODD_SPELL.minKept ? kept : samples;
+}
+
 function fromEmptyDurations(name: string, emptySince: number, asOf: number, cfg: EngineConfig, samples: Weighted[], conditional: boolean): Prediction | null {
   const elapsed = asOf - emptySince;
+  const clean = withoutOddSpells(samples);
   // Conditional: the shelf is still empty now, so cycles that ended sooner are impossible.
-  const usable = conditional ? samples.filter((s) => s.value > elapsed) : samples;
+  const usable = conditional ? clean.filter((s) => s.value > elapsed) : clean;
   if (usable.length === 0) return null;
-  const lo = (1 - cfg.windowCoverage) / 2;
   const q = (p: number) => emptySince + weightedQuantile(usable, p);
+  // Window: shortest to longest clean wait seen here, widened by windowPadPerSample x range / n each
+  // side, so it tightens as history grows. Replayed on every shelf (2026-09-26): right 95.9% with
+  // 12 min typical width, vs 86.9% / 16 min for the old 2.5–97.5% quantiles, which claimed 95% but
+  // took the extremes of small samples at face value.
+  const values = usable.map((s) => s.value);
+  const all = clean.map((s) => s.value);
+  const pad = (cfg.windowPadPerSample * (Math.max(...all) - Math.min(...all))) / all.length;
   const floor = ceilTick(asOf + 1, cfg); // never predict the past
   const optimal = Math.max(ceilTick(q(0.5), cfg), floor);
-  let earliest = Math.min(Math.max(ceilTick(q(lo), cfg), floor), optimal);
-  let latest = Math.max(ceilTick(q(1 - lo), cfg), optimal);
+  let earliest = Math.min(Math.max(ceilTick(emptySince + Math.min(...values) - pad, cfg), floor), optimal);
+  let latest = Math.max(ceilTick(emptySince + Math.max(...values) + pad, cfg), optimal);
   // Enforce the minimum width around the optimal time; if "not in the past" clips the start,
   // give the lost width to the end instead.
   const half = (cfg.minWindowMs ?? 0) / 2;

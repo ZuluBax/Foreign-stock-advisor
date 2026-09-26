@@ -15,6 +15,9 @@ export default defineWorkersConfig(async () => {
               TEST_MIGRATIONS: migrations,
               API_KEY_PEPPER: 'test-pepper-test-pepper-test-pepper-0123',
               TORN_API_BASE: 'https://torn.test/v2',
+              // The deployed free-Premium period would make every test user Premium; tests that
+              // want it set it themselves (see promo tests in api.test.ts).
+              FREE_PREMIUM_UNTIL: '',
             },
           },
         },

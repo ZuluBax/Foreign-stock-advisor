@@ -27,6 +27,7 @@ import {
 import { checkHealth } from './health';
 import { refreshMarketIfDue } from './market';
 import { checkPaymentsIfDue } from './payments';
+import { deleteOldTripReports, retentionDue } from './retention';
 
 export interface FeedSighting {
   country: string;
@@ -59,6 +60,7 @@ const PREDICT_EVERY_MS = 15 * 60_000;
 // Prometheus alone 11 ms, YATA alone 7 ms. Slots are shifted so they never share a run:
 //   Prometheus :00/:15/:30/:45 (minute % 15 === 0)     payments minute % 5 === 2
 //   snapshots  :04/:34    (minute % 5 === 4)     predictions :08/:23/:38/:53 (minute % 5 === 3)
+//   trip-report clean-up once a day at 03:11 UTC (minute % 5 === 1; retention.ts)
 export const SNAPSHOT_OFFSET_MS = 4 * 60_000;
 export const PREDICT_OFFSET_MS = 8 * 60_000;
 const RELOG_IF_MOVED_MS = 5 * 60_000;
@@ -143,6 +145,8 @@ export interface FeedResult {
   newestReportAt?: number | null;
   /** Torn item ids seen abroad (for the hourly market-price refresh). */
   itemIds?: number[];
+  /** Cheapest price abroad per Torn item id (picks which Item Market averages are worth reading). */
+  buyPrices?: Record<string, number>;
   /** Another run saved this feed's state first; this run's writes were rolled back (not an error). */
   raced?: boolean;
 }
@@ -166,7 +170,7 @@ export async function collectFeeds(env: Env, now = Date.now(), fetcher: typeof f
   const ids = summary.yata?.itemIds;
   if (ids?.length && Math.floor(now / 60_000) % 5 !== 0) {
     try {
-      await refreshMarketIfDue(env, new Set(ids), now, fetcher);
+      await refreshMarketIfDue(env, new Set(ids), now, fetcher, summary.yata?.buyPrices ?? {});
     } catch (err) {
       console.error('market refresh failed', err instanceof Error ? err.message : String(err));
     }
@@ -178,6 +182,15 @@ export async function collectFeeds(env: Env, now = Date.now(), fetcher: typeof f
       if ('error' in p && p.error) console.warn('payment check failed', p.error);
     } catch (err) {
       console.error('payment check failed', err instanceof Error ? err.message : String(err));
+    }
+  }
+  // Trip reports older than 28 days are deleted (owner decision 2026-09-25), once a day.
+  if (retentionDue(now)) {
+    try {
+      const n = await deleteOldTripReports(env, now);
+      if (n) console.log(`retention: deleted ${n} trip reports`);
+    } catch (err) {
+      console.error('trip report clean-up failed', err instanceof Error ? err.message : String(err));
     }
   }
   try {
@@ -315,7 +328,17 @@ async function store(env: Env, provider: string, stockHistory: 'always' | 'full-
     prevRunAt,
     newestReportAt: reports.length ? Math.max(...reports) : null,
     itemIds: scoring ? Object.keys(state.names).map(Number) : undefined,
+    buyPrices: scoring ? cheapestAbroad(state.shelves) : undefined,
   };
+}
+
+function cheapestAbroad(shelves: CollectorState['shelves']): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [key, [, price]] of Object.entries(shelves)) {
+    const id = key.slice(key.indexOf(':') + 1);
+    if (price > 0 && (out[id] === undefined || price < out[id]!)) out[id] = price;
+  }
+  return out;
 }
 
 /** A shelf just went empty or got restocked: track the spell, record the restock, score predictions. */

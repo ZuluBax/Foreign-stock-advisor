@@ -38,6 +38,9 @@ was checked against YATA's export at the same minute: all 18 items matched on it
 - Flight-time check: Switzerland by airstrip = 175 min × 0.7 = 2h 2m in our config; Torn's timer showed
   1h 58m left a few minutes after take-off — consistent.
 
+- Flight tracker (v0.16.0): `parseDestinationCities` reads EVERY `destinationRadio___*` aria-label
+  ("Country - City"), picked or not, to map the in-flight page's city names to countries.
+
 ## Not yet observed
 - The travel agency page (choosing a destination).
 - City names for the other 10 destinations in the in-flight "X to Y" text (only "Zurich" seen) — don't map

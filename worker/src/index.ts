@@ -9,6 +9,7 @@ import { getAccuracy } from './routes/accuracy';
 import { getAdminSummary } from './routes/admin';
 import { getAllPredictions } from './routes/predictions';
 import { paymentInfo } from './collector/payments';
+import { reportTrip } from './routes/trips';
 
 type Handler = (req: Request, env: Env, ctx: ExecutionContext) => Promise<Response>;
 
@@ -43,7 +44,7 @@ const routes: Record<string, Handler> = {
 
   'GET /api/user': async (req, env) => {
     const u = await authenticate(env, req);
-    return json({ user: { tornUserId: u.tornUserId, subscriptionStatus: u.subscriptionStatus, subscriptionExpiresAt: u.subscriptionExpiresAt, isTester: u.isTester, isAdmin: u.isAdmin }, payment: paymentInfo(env) });
+    return json({ user: { tornUserId: u.tornUserId, subscriptionStatus: u.subscriptionStatus, subscriptionExpiresAt: u.subscriptionExpiresAt, promo: !!u.promo, isTester: u.isTester, isAdmin: u.isAdmin }, payment: paymentInfo(env) });
   },
 
   // A client bug (userscript v0.4.1) re-requested this ~10x/second in a loop. Each call reads a lot
@@ -61,6 +62,9 @@ const routes: Record<string, Handler> = {
     adminCache.set(key, { at: Date.now(), body });
     return new Response(body, res);
   },
+
+  // The player's userscript reports a landing abroad (their "share trip reports" switch is on).
+  'POST /api/trips': async (req, env) => reportTrip(env, await authenticate(env, req), await readJsonObject(req)),
 
   'POST /api/tester/plan': async (req, env) => setTesterPlan(env, await authenticate(env, req), await readJsonObject(req)),
 };

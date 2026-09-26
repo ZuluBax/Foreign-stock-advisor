@@ -5,22 +5,27 @@
 //   🚨 time to leave   — Premium: needs a prediction, fetched at most every 30 min per watched empty
 //                        shelf (lite item call; every 5 min in the last 20 min before leaving), never
 //                        every minute, to keep D1 reads low. One per empty spell. Sent at the time
-//                        that lands 3 min after the predicted restock (LANDING_WINDOW in flight.ts).
+//                        that lands LANDING_WINDOW.aimMin (1) min after the predicted restock (flight.ts).
 
 import { planFlight, nextReachableRestock } from '../../../prediction-engine/src/flight.ts';
 import { tctWithLocal } from '../util/time.js';
 
 const STATE_KEY = 'tfsfa.alerts.v1';
 const LOCK_KEY = 'tfsfa.alerts.lock.v1';
-export const CHECK_EVERY_MS = 60_000;
+// 30 s (was 60 until 2026-09-25): a restock alert could lag ~2 min behind the restock. Each check is one
+// small /api/stock call however many items are watched. Browsers may still slow timers in hidden tabs.
+export const CHECK_EVERY_MS = 30_000;
 const PREDICTION_REFRESH_MS = 30 * 60_000;
 const NEAR_DEPARTURE_MS = 20 * 60_000;
 const NEAR_DEPARTURE_REFRESH_MS = 5 * 60_000;
 const FORGET_SENT_AFTER_MS = 2 * 86_400_000;
+// After a restock alert, no second one for the same shelf for this long: the shop page (instant) and the
+// feed (~1 min behind, can still say 0 for a moment) would otherwise both report the same restock.
+const RESTOCK_QUIET_MS = 10 * 60_000;
 export const MAX_WATCHES = 10;
 
 function emptyState() {
-  return { seen: {}, sent: {}, preds: {} };
+  return { seen: {}, sent: {}, preds: {}, restockAt: {} };
 }
 
 /**
@@ -69,6 +74,13 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
     if (!watches.length || !takeLock()) return;
     const st = load();
     const method = prefs.load().travelMethod;
+    // One fresh stock read per check; every country() below reuses it. The panel refreshes on its
+    // own 30 s timer too — a copy it fetched in the last 20 s is fresh enough here.
+    try {
+      await stock.refresh?.({ reuseWithinMs: 20_000 });
+    } catch {
+      // Network hiccup: country() below falls back to the last good copy or skips this cycle.
+    }
 
     for (const w of watches) {
       const key = `${w.country}:${w.itemId}`;
@@ -87,7 +99,8 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
       const qty = row.blip ? 0 : row.qty;
       const prevQty = st.seen[key];
       st.seen[key] = qty;
-      if (prevQty === 0 && qty > 0 && once(st, `restock:${key}:${country.updatedAt}`)) {
+      if (prevQty === 0 && qty > 0 && !recentlyAlerted(st, key) && once(st, `restock:${key}:${country.updatedAt}`)) {
+        st.restockAt[key] = now();
         notify(`🟢 ${row.name} restocked — ${place}`, `${row.qty.toLocaleString('en-US')} in stock at $${row.price.toLocaleString('en-US')}.`);
       }
 
@@ -127,5 +140,35 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
     storage.set(STATE_KEY, st);
   }
 
-  return { check };
+  function recentlyAlerted(st, key) {
+    return now() - (st.restockAt[key] ?? 0) < RESTOCK_QUIET_MS;
+  }
+
+  /**
+   * The player is looking at this country's shop (read off Torn's page by main.js). A watched item going
+   * 0 -> in stock here is the restock itself, about a minute before our feed shows it (idea: Travel Stock
+   * Alert, GreasyFork 572795). Shelves sold out within ~1 min on Tourism Day 2026-09-26, so that minute
+   * matters. The page doesn't know about blips (a few stray units), so a rare false alert is possible.
+   */
+  function onShopPage(countryId, items) {
+    const watches = (prefs.load().watches ?? []).filter((w) => w.country === countryId);
+    if (!watches.length) return;
+    const st = load();
+    const place = getDestination(countryId)?.name ?? countryId;
+    for (const w of watches) {
+      const it = items.find((i) => i.id === w.itemId);
+      if (!it) continue;
+      const key = `${countryId}:${w.itemId}`;
+      const prevQty = st.seen[key];
+      st.seen[key] = it.qty;
+      if (prevQty === 0 && it.qty > 0 && !recentlyAlerted(st, key)) {
+        st.restockAt[key] = now();
+        notify(`🟢 ${it.name || w.name || 'Watched item'} restocked — ${place}`,
+          `${it.qty.toLocaleString('en-US')} in stock at $${it.price.toLocaleString('en-US')} (seen on the shop page you have open).`);
+      }
+    }
+    storage.set(STATE_KEY, st);
+  }
+
+  return { check, onShopPage };
 }
