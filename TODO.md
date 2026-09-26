@@ -166,7 +166,7 @@
   once the leave window passed; only the notification said go. Now inside the leave window (+1..+4 landing) the
   label is green "🟢 LEAVE NOW — best time to fly" with a green "Fly now" line (both paths). Checked on screen.
 
-## Funny error messages (v0.21.1, 2026-09-26) — owner request
+## Funny error messages (v0.21.1, 2026-09-26) — owner request — LIVE (worker 1c8c0633, GreasyFork 0.21.1)
 - Panel load errors show a Torn-style joke headline with the real reason underneath in small print
   (`userscript/src/ui/oops.js`: 404 flew to Mexico, 5xx mugged abroad, 429 breather, 401 passport control,
   no connection = lost signal). "Collecting data" stays plain. A browser on a wrong server address gets a
