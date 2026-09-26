@@ -65,3 +65,8 @@ was checked against YATA's export at the same minute: all 18 items matched on it
   https://wiki.torn.com/wiki/Travel — "Flight Information (Without Book)", read 2026-09-23 via a real
   browser (the wiki answers 403 to scripted fetches). Copied into `FLIGHT_TABLE` in
   `userscript/src/config/destinations.js`. Standard/Airstrip match the owner's Travel Agency exactly.
+
+## Abroad shop updates live (owner, 2026-09-26)
+- Stock numbers on the abroad shop change without a reload (e.g. Japan Xanax counting down as players buy).
+  Our MutationObserver (main.js `watchTravelPage`) re-reads on every change, so the panel and the instant
+  restock alert (`alerter.onShopPage`) follow the page live.

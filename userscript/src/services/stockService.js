@@ -119,8 +119,9 @@ export function createStockService({ api, now = () => Date.now(), ttlMs = 60_000
       const map = new Map(items.map((i) => [i.id, { qty: i.qty, price: i.price }]));
       const same = pageShop?.countryId === countryId && pageShop.items.size === map.size
         && [...map].every(([id, v]) => pageShop.items.get(id)?.qty === v.qty && pageShop.items.get(id)?.price === v.price);
-      // Unchanged numbers keep their FIRST-seen time: we don't know that Torn's shop redraws stock by
-      // itself (not checked on the live site), so a page left open must not keep beating newer feed data.
+      // Torn's shop updates stock live without a reload (owner, 2026-09-26: Japan Xanax counts down as it
+      // sells), so every real change arrives here at once. Unchanged numbers still keep their FIRST-seen
+      // time: a hidden, throttled tab may stop redrawing, and must not keep beating newer feed data.
       if (same) return false;
       pageShop = { countryId, at, items: map };
       return true;

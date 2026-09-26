@@ -188,8 +188,8 @@
   per Tampermonkey's docs), clicking focuses Torn. ⚙ Settings → **Send a test alert**.
 - **Travel page read on every page change**, not only at load (fix for Torn switching to the travel page
   without a reload; not confirmed that Torn does this — the fix is harmless either way).
-- **Still to check on a real landing (owner):** does Torn's shop update stock without a reload? That script
-  checks the page every 3 s, which suggests yes. If yes, the panel and instant alert follow it live.
+- **Answered (owner, 2026-09-26):** Torn's shop DOES update stock without a reload (Japan Xanax counts down as
+  it sells). So the panel and the instant alert follow the page live while the player is in the shop.
 - Not taken: its `data-tt-*` selectors (added by TornTools, per our own torn-pages.md notes), watch list UI.
 
 ## Ideas from Torn Travel Companion (GreasyFork 596950, MIT, read in full 2026-09-26) — v0.19.0, CODE DONE, NOT DEPLOYED
@@ -273,8 +273,8 @@ cost editor, category filter, company +5 slot, manual Tourism Day box, languages
   read the trip reports already do, no extra requests): list, item detail and "From the shop you're in · HH:MM TCT".
   Newest wins: page numbers are dated when they first appear/change, so a page left open stops overriding once
   the feed has something newer (`observeShop` / `withPage` in userscript/src/services/stockService.js).
-  **Not checked on the live site:** does Torn's shop redraw stock by itself without a reload? If it does, the panel
-  follows it live; if not, the player must reload the page. Check on the next landing.
+  **Answered (owner, 2026-09-26):** the shop updates stock live without a reload, so the panel follows it
+  while the player is in the shop.
 - **For the owner to decide (not changed):** this restock lasted ~1 min, so the +3 landing target would have got
   nothing, and even +1 only just caught the last 15. Earlier today's 1,429 restock lasted ~4–6 min. One case only —
   run `node scripts/landing-backtest.mjs 206` after a few more days and look at how fast Japan Xanax sells out now.
