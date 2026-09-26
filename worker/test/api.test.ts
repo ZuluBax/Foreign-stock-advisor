@@ -41,6 +41,15 @@ describe('public endpoints', () => {
     expect(res.status).toBe(404);
     expect((await res.json<any>()).error.code).toBe('not_found');
   });
+
+  it('a browser on a wrong address gets the friendly 404 page (the script still gets JSON)', async () => {
+    const res = await SELF.fetch('https://api.test/', { headers: { Accept: 'text/html,application/xhtml+xml' } });
+    expect(res.status).toBe(404);
+    expect(res.headers.get('Content-Type')).toContain('text/html');
+    expect(await res.text()).toContain('This page flew to Mexico');
+    const api = await SELF.fetch('https://api.test/api/nope', { headers: { Accept: 'application/json' } });
+    expect((await api.json<any>()).error.code).toBe('not_found');
+  });
 });
 
 describe('auth', () => {

@@ -166,6 +166,12 @@
   once the leave window passed; only the notification said go. Now inside the leave window (+1..+4 landing) the
   label is green "🟢 LEAVE NOW — best time to fly" with a green "Fly now" line (both paths). Checked on screen.
 
+## Funny error messages (v0.21.1, 2026-09-26) — owner request
+- Panel load errors show a Torn-style joke headline with the real reason underneath in small print
+  (`userscript/src/ui/oops.js`: 404 flew to Mexico, 5xx mugged abroad, 429 breather, 401 passport control,
+  no connection = lost signal). "Collecting data" stays plain. A browser on a wrong server address gets a
+  friendly 404 page (`notFoundPage` in worker/src/index.ts); the script still gets JSON.
+
 ## Free Premium for the faction until 31 Oct 2026 (v0.21.0, 2026-09-26) — LIVE (worker 3204eacb, GreasyFork 0.21.0)
 - Owner decision: every signed-in player is Premium until `FREE_PREMIUM_UNTIL` ("2026-10-31T23:59:59Z" in
   worker/wrangler.jsonc). Ends by itself. Panel: banner for players not signed in; plan says "free for everyone".

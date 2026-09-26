@@ -74,6 +74,9 @@ export default {
     const url = new URL(req.url);
     const handler = routes[`${req.method} ${url.pathname}`];
     try {
+      // A person who opens a wrong address in a browser gets a friendly page (owner request 2026-09-26);
+      // the userscript (JSON) still gets the plain error below.
+      if (!handler && req.method === 'GET' && (req.headers.get('Accept') ?? '').includes('text/html')) return notFoundPage();
       if (!handler) throw new HttpError(404, 'not_found', 'No such endpoint.');
       return await handler(req, env, ctx);
     } catch (err) {
@@ -97,3 +100,30 @@ export default {
     );
   },
 } satisfies ExportedHandler<Env>;
+
+/** Friendly 404 for browsers. Self-contained: no scripts, no outside files. */
+function notFoundPage(): Response {
+  const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>404 — Lost abroad</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #14161b; color: #e8e8ea;
+         font: 16px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; padding: 16px; box-sizing: border-box; }
+  main { max-width: 440px; text-align: center; }
+  .plane { font-size: 64px; display: inline-block; animation: fly 4s ease-in-out infinite; }
+  @keyframes fly { 0%, 100% { transform: translate(-12px, 0) rotate(-4deg); } 50% { transform: translate(12px, -8px) rotate(4deg); } }
+  @media (prefers-reduced-motion: reduce) { .plane { animation: none; } }
+  h1 { font-size: 28px; margin: 8px 0; }
+  p { color: #a9acb5; margin: 8px 0; }
+  .tag { display: inline-block; margin-top: 12px; padding: 4px 10px; border-radius: 999px; background: #232733; color: #5b9dff; font-size: 13px; }
+</style></head>
+<body><main>
+  <div class="plane" aria-hidden="true">✈️</div>
+  <h1>404 — Lost abroad</h1>
+  <p>This page flew to Mexico, bought 29 plushies, and never came back.</p>
+  <p>Nothing to see here: the Foreign Stock Flight Advisor lives in your Torn tab, not at this address.</p>
+  <span class="tag">Torn Foreign Stock Flight Advisor</span>
+</main></body></html>`;
+  return new Response(html, { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+}

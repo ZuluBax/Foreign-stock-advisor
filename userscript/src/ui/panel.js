@@ -12,6 +12,7 @@ import { flagEl } from './flags.js';
 import { tctDateWithLocal } from '../util/time.js';
 import { DESTINATIONS, TRAVEL_METHODS, getDestination, flightMinutesFor } from '../config/destinations.js';
 import { FEE_OPTIONS, feeFor } from '../util/profit.js';
+import { oops, oopsBox } from './oops.js';
 
 // Torn API ToS requires this disclosure wherever a key is requested.
 const TOS_ROWS = [
@@ -447,7 +448,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     try {
       allCountries = await stock.all();
     } catch (err) {
-      error = err.status === 503 ? 'Collecting data — check back in a minute.' : `Couldn't load stock: ${err.message}`;
+      error = err.status === 503 ? 'Collecting data — check back in a minute.' : oops(err, "Couldn't load stock");
     }
     if (isPremium() && stock.predictions) {
       try {
@@ -483,7 +484,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
         h('button', { class: 'btn secondary', onclick: () => { showBest = false; render(); } }, '← Back'),
         h('span', { class: 'section-title' }, '✈ Best trips')),
       h('div', { class: 'row' }, methodSel),
-      error ? h('div', { class: 'status unknown', role: 'alert' }, error) : null,
+      oopsBox(error),
       allCountries === null
         ? h('div', { class: 'status unknown' }, 'Loading…')
         : bestTripsView({
@@ -553,7 +554,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
         : null,
       controls(),
       h('button', { class: 'btn secondary best-btn', onclick: openBest }, '✈ Best trips right now'),
-      error ? h('div', { class: 'status unknown', role: 'alert' }, error) : null,
+      oopsBox(error),
       itemList({
         country,
         loading: country === null && loadingCountry,
@@ -618,7 +619,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       // Ignore a slow answer for an item the player has already clicked away from.
       if (`${state.destinationId}:${state.itemId}` === wanted) detail = d;
     } catch (err) {
-      error = `Couldn't load item details: ${err.message}`;
+      error = oops(err, "Couldn't load item details");
     }
     render();
   }
@@ -632,7 +633,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       freePremiumUntil = await stock.freePremiumUntil?.().catch(() => null) ?? null;
       error = null;
     } catch (err) {
-      error = err.status === 503 ? 'Collecting data — check back in a minute.' : `Couldn't load stock: ${err.message}`;
+      error = err.status === 503 ? 'Collecting data — check back in a minute.' : oops(err, "Couldn't load stock");
     }
     loadingCountry = false;
     render();

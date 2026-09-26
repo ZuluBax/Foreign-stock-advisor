@@ -10,7 +10,7 @@ GreasyFork: https://greasyfork.org/en/scripts/597089-torn-foreign-stock-flight-a
 
 Full product spec: `docs/spec.md` (the original brief). **Where things stand and what's next: `TODO.md`.**
 
-## What it does (v0.21.0)
+## What it does (v0.21.1)
 
 | Feature | Plan |
 |---|---|
