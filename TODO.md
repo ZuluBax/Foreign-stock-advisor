@@ -166,7 +166,7 @@
   once the leave window passed; only the notification said go. Now inside the leave window (+1..+4 landing) the
   label is green "🟢 LEAVE NOW — best time to fly" with a green "Fly now" line (both paths). Checked on screen.
 
-## Free Premium for the faction until 31 Oct 2026 (v0.21.0, 2026-09-26) — CODE DONE, NOT DEPLOYED
+## Free Premium for the faction until 31 Oct 2026 (v0.21.0, 2026-09-26) — LIVE (worker 3204eacb, GreasyFork 0.21.0)
 - Owner decision: every signed-in player is Premium until `FREE_PREMIUM_UNTIL` ("2026-10-31T23:59:59Z" in
   worker/wrangler.jsonc). Ends by itself. Panel: banner for players not signed in; plan says "free for everyone".
   Trip reports (automatic on landing) replace asking players for manual logs.
@@ -176,7 +176,8 @@
   30 s list) — about 10x fewer item reads. Rough ceiling now ~30 players with the panel open all day on the free
   plan (D1 and Workers' 100k requests/day). If the faction push goes past that: Workers Paid, $5/month (owner
   decision). Watch `npx wrangler d1 info tfsfa` (rows_read_24h) after sharing.
-- Market averages (v0.19): first 5 identical to market_value to the dollar. If still identical after ~1 h of
+- Market averages (v0.19): 15 of 15 identical to market_value to the dollar (19:23 TCT). **Owner 2026-09-26: keep
+  them for now.** Re-check in a few days (📊 Admin → Market prices); if still identical, suggest switching off. Was: if still identical after ~1 h of
   batches, switch them off (30 Torn calls/hour for nothing).
 
 ## Ideas from Travel Stock Alert (GreasyFork 572795, MIT, read in full 2026-09-26) — v0.20.0, script only
