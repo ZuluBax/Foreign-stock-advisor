@@ -876,6 +876,35 @@ describe('panel', () => {
       expect(lastShadow.querySelector('.best-row')).toBeNull(); // back on the main view
     });
 
+    it('free players: hides items that will sell out before you land, shows the chance for the rest', async () => {
+      const MEX2 = { ...MEXICO, items: [...MEXICO.items, { id: 3, name: 'Xanax', qty: 40, price: 100, marketPrice: 9000 }] };
+      const stock = withAll({
+        all: vi.fn(async () => [MEX2]),
+        shelfLives: vi.fn(async () => ({ shelves: [
+          { country: 'mex', itemId: 1, lives: [90, 120, 100, 110, 95, 130], lastRestockAt: NOW - 5 * MIN },
+          { country: 'mex', itemId: 3, lives: [2, 1.5, 3, 2, 1.6, 2.2], lastRestockAt: NOW - MIN },
+        ] })),
+      });
+      mount(stock);
+      await flush();
+      button('✈ Best trips right now').click();
+      await flush();
+      expect(stock.shelfLives).toHaveBeenCalled();
+      expect(text()).toContain('Mexico — Plushie');
+      expect(text()).toMatch(/✅ \d+% chance of stock when you land/);
+      expect(text()).not.toContain('Xanax'); // sells out in ~2 min: gone before a 26-min flight lands
+    });
+
+    it('says so when sell-out speed could not be checked', async () => {
+      const stock = withAll({ shelfLives: vi.fn(async () => { throw new Error('offline'); }) });
+      mount(stock);
+      await flush();
+      button('✈ Best trips right now').click();
+      await flush();
+      expect(text()).toContain("Couldn't check sell-out speed: offline");
+      expect(text()).toContain('? Not enough sell-out history yet');
+    });
+
     it('Premium adds a sold-out item predicted to restock just before you land', async () => {
       prefs.setToken('tok');
       const user = { tornUserId: 1, subscriptionStatus: 'premium', subscriptionExpiresAt: NOW + 86_400_000, isTester: false };

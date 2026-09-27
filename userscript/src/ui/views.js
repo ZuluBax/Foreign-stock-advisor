@@ -140,13 +140,22 @@ export function itemList({ country, loading = false, filter, selectedId, onSelec
   return h('div', {}, meta, chips, list);
 }
 
+/** Best trips: will it still be there when you land (see stockCheck in util/bestTrips.js)? */
+function landingStockLine(r) {
+  if (r.stockCheck === 'likely') {
+    return h('div', { class: 'small chance chance-ok' }, '✅ ', h('strong', {}, pct(r.landingChance)), ` chance of stock when you land ${tctWithLocal(r.arriveAt)}`);
+  }
+  if (r.stockCheck === 'steady') return h('div', { class: 'small chance chance-ok' }, '✅ Has not sold out since our records began');
+  return h('div', { class: 'small warn' }, '? Not enough sell-out history yet to check it lasts until you land');
+}
+
 /**
  * "Best trips right now" list. rows come from util/bestTrips.js; picking one opens that item.
  * premium: whether sold-out items predicted to restock on landing are included.
  */
-export function bestTripsView({ rows, premium, predictionsError = null, hasCapacity, methodLabel, feeLabel = null, getDestination, onPick }) {
+export function bestTripsView({ rows, premium, predictionsError = null, livesError = null, hasCapacity, methodLabel, feeLabel = null, getDestination, onPick }) {
   const list = rows.length === 0
-    ? h('div', { class: 'small pad' }, 'Nothing profitable to buy right now. Check again in a few minutes.')
+    ? h('div', { class: 'small pad' }, 'Nothing profitable should still be in stock when you land. Check again in a few minutes.')
     : h('div', { class: 'best', role: 'list' }, rows.map((r, i) => h('button', { class: 'best-row', role: 'listitem', onclick: () => onPick(r) },
         h('div', { class: 'best-top' },
           h('span', { class: 'rank' }, `${i + 1}.`),
@@ -157,10 +166,12 @@ export function bestTripsView({ rows, premium, predictionsError = null, hasCapac
           h('span', { class: 'small' }, ` · ${perHourText(r)} · fly ${formatDuration(r.flightMinutes)}`)),
         r.kind === 'restock'
           ? h('div', { class: 'small warn' }, `⭐ Sold out now — restock ≈ ${tctWithLocal(r.restockAt)} · ${r.confidence.toLowerCase()} confidence`)
-          : h('div', { class: `small${r.lowStock ? ' warn' : ''}` }, r.lowStock ? `Only ${fmtQty(r.qty)} left — may sell out before you land` : `${fmtQty(r.qty)} in stock now`))));
+          : h('div', { class: `small${r.lowStock ? ' warn' : ''}` }, r.lowStock ? `Only ${fmtQty(r.qty)} left — may sell out before you land` : `${fmtQty(r.qty)} in stock now`),
+        landingStockLine(r))));
   return h('div', { class: 'detail' },
-    h('div', { class: 'small' }, `If you leave now, flying ${methodLabel}${feeLabel ? `, selling with ${feeLabel}` : ''}. Ranked by profit per hour there and back.`),
+    h('div', { class: 'small' }, `Leave now, flying ${methodLabel}${feeLabel ? `, selling with ${feeLabel}` : ''}: the 10 best items likely still in stock when you land, ranked by profit per hour there and back.`),
     list,
+    livesError ? h('div', { class: 'small error' }, `Couldn't check sell-out speed: ${livesError}`) : null,
     hasCapacity ? null : h('div', { class: 'small' }, 'Tip: open a foreign shop once (or enter how many you carry on any item) to see profit per trip.'),
     premium
       ? (predictionsError ? h('div', { class: 'small error' }, `Couldn't load restock predictions: ${predictionsError}`) : null)

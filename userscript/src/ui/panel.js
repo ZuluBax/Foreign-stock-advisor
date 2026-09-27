@@ -104,6 +104,8 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
   let freePremiumUntil = null; // end of the free-Premium period while it is on (from /api/stock)
   let bestPredictions = null; // Map "country:itemId" -> { prediction, confidence }
   let bestPredictionsError = null;
+  let bestLives = null; // Map "country:itemId" -> { lives, lastRestockAt } (free: sell-out speed)
+  let bestLivesError = null;
   const settingsBtn = h('button', {
     class: 'icon-btn',
     'aria-label': 'Settings',
@@ -450,6 +452,17 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     } catch (err) {
       error = err.status === 503 ? 'Collecting data — check back in a minute.' : oops(err, "Couldn't load stock");
     }
+    // Free for everyone: without it every row is "not checked", so an error is shown, not hidden.
+    if (stock.shelfLives) {
+      try {
+        const res = await stock.shelfLives();
+        bestLives = new Map((res?.shelves ?? []).map((x) => [`${x.country}:${x.itemId}`, x]));
+        bestLivesError = null;
+      } catch (err) {
+        bestLives = null;
+        bestLivesError = err.message;
+      }
+    }
     if (isPremium() && stock.predictions) {
       try {
         const res = await stock.predictions();
@@ -488,10 +501,11 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       allCountries === null
         ? h('div', { class: 'status unknown' }, 'Loading…')
         : bestTripsView({
-            rows: bestTrips({ countries: allCountries, predictions: premium ? bestPredictions : null, method: state.travelMethod, capacity: state.capacity ?? null, now: t, flightMinutesFor, fee: feeFor(state.tripFee) }),
+            rows: bestTrips({ countries: allCountries, predictions: premium ? bestPredictions : null, shelfLives: bestLives, method: state.travelMethod, capacity: state.capacity ?? null, now: t, flightMinutesFor, fee: feeFor(state.tripFee) }),
             feeLabel: (FEE_OPTIONS.find((o) => o.id === state.tripFee) ?? FEE_OPTIONS[0]).label.replace('10% (anonymous)', '10% anonymous fee'),
             premium,
             predictionsError: bestPredictionsError,
+            livesError: bestLivesError,
             hasCapacity: Number.isInteger(state.capacity),
             methodLabel: TRAVEL_METHODS[state.travelMethod]?.label ?? state.travelMethod,
             getDestination,

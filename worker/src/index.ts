@@ -8,6 +8,7 @@ import { setTesterPlan } from './routes/tester';
 import { getAccuracy } from './routes/accuracy';
 import { getAdminSummary } from './routes/admin';
 import { getAllPredictions } from './routes/predictions';
+import { getShelfLives } from './routes/shelfLives';
 import { paymentInfo } from './collector/payments';
 import { reportTrip } from './routes/trips';
 
@@ -31,6 +32,9 @@ const routes: Record<string, Handler> = {
 
   // Every empty shelf's restock prediction in one call (Premium) — for the panel's Best trips list.
   'GET /api/predictions': async (req, env) => getAllPredictions(env, req),
+
+  // How long stock lasts after each shelf's restocks (free) — Best trips' "still in stock when you land".
+  'GET /api/shelf-lives': async (_req, env) => getShelfLives(env),
 
   'POST /api/auth/validate': async (req, env) => {
     if (env.AUTH_LIMITER) {

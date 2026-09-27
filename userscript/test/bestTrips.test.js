@@ -69,11 +69,60 @@ describe('bestTrips', () => {
     expect(rows).toEqual([]);
   });
 
-  it('returns at most the top 5', () => {
-    const items = Array.from({ length: 9 }, (_, i) => item(i + 1, `I${i}`, 100, 100, 200 + i * 100));
+  it('returns at most the top 10', () => {
+    const items = Array.from({ length: 14 }, (_, i) => item(i + 1, `I${i}`, 100, 100, 200 + i * 100));
     const rows = run([{ id: 'mex', items }]);
-    expect(rows).toHaveLength(5);
-    expect(rows[0].name).toBe('I8');
+    expect(rows).toHaveLength(10);
+    expect(rows[0].name).toBe('I13');
+  });
+});
+
+describe('bestTrips: still in stock when you land (leave now)', () => {
+  // Lives: minutes stock lasted after each recent restock, oldest first.
+  const quick = [2, 1.5, 3, 2, 1.6, 2.2]; // sells out in ~2 min (Japan Xanax on a busy day)
+  const slow = [90, 120, 100, 110, 95, 130]; // lasts 1.5–2 h
+  const lives = (entries) => new Map(entries);
+
+  it('drops an in-stock item that will likely sell out while you fly; keeps one that lasts', () => {
+    const shelfLives = lives([
+      ['mex:1', { lives: quick, lastRestockAt: NOW - 1 * MIN }],
+      ['mex:2', { lives: slow, lastRestockAt: NOW - 10 * MIN }], // 36 min in by landing: well within
+    ]);
+    const rows = run([{ id: 'mex', items: [item(1, 'Gone soon', 50, 100, 9000), item(2, 'Lasts', 50, 100, 600)] }], { shelfLives });
+    expect(rows.map((r) => r.name)).toEqual(['Lasts']);
+    expect(rows[0]).toMatchObject({ stockCheck: 'likely', arriveAt: NOW + 26 * MIN });
+    expect(rows[0].landingChance).toBeGreaterThanOrEqual(0.7);
+  });
+
+  it('counts how far into the current restock we already are', () => {
+    // 80 min in now + 26 min flying = 106 min: under half the recent lives got that far.
+    const shelfLives = lives([['mex:2', { lives: slow, lastRestockAt: NOW - 80 * MIN }]]);
+    expect(run([{ id: 'mex', items: [item(2, 'Late in life', 50, 100, 600)] }], { shelfLives })).toEqual([]);
+  });
+
+  it('a shelf with no sell-out on record is steady; one with too little history is listed last as unknown', () => {
+    const shelfLives = lives([['mex:3', { lives: [30, 40], lastRestockAt: NOW - 5 * MIN }]]);
+    const rows = run([{ id: 'mex', items: [item(3, 'New shelf', 50, 100, 9000), item(4, 'Never runs out', 50, 100, 600)] }], { shelfLives });
+    expect(rows.map((r) => [r.name, r.stockCheck])).toEqual([['Never runs out', 'steady'], ['New shelf', 'unknown']]);
+  });
+
+  it('when sell-out data could not be loaded, nothing is dropped but nothing is marked checked', () => {
+    const rows = run([{ id: 'mex', items: [item(1, 'A', 50, 100, 600)] }]);
+    expect(rows[0]).toMatchObject({ stockCheck: 'unknown', landingChance: null });
+  });
+
+  it('Premium: drops a predicted restock that sells out faster than the minutes you land after it', () => {
+    const arrive = NOW + 26 * MIN;
+    const predictions = new Map([
+      ['mex:1', { prediction: { earliest: arrive - 15 * MIN, optimal: arrive - 3 * MIN, latest: arrive + 5 * MIN }, confidence: 'HIGH' }],
+      ['mex:2', { prediction: { earliest: arrive - 15 * MIN, optimal: arrive - 3 * MIN, latest: arrive + 5 * MIN }, confidence: 'HIGH' }],
+    ]);
+    const shelfLives = lives([
+      ['mex:1', { lives: quick, lastRestockAt: NOW - 3 * 60 * MIN }],
+      ['mex:2', { lives: slow, lastRestockAt: NOW - 3 * 60 * MIN }],
+    ]);
+    const rows = run([{ id: 'mex', items: [item(1, 'Fast', 0, 100, 900), item(2, 'Slow', 0, 100, 600)] }], { predictions, shelfLives });
+    expect(rows.map((r) => [r.name, r.kind, r.stockCheck])).toEqual([['Slow', 'restock', 'likely']]);
   });
 });
 

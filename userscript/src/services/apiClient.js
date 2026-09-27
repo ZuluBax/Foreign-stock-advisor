@@ -76,6 +76,8 @@ export function createApiClient({ baseUrl, transport, getToken, timeoutMs = 10_0
       request('GET', `/api/item?country=${encodeURIComponent(country)}&item=${encodeURIComponent(itemId)}${lite ? '&lite=1' : ''}`, undefined, { auth: 'optional' }),
     /** Premium: restock predictions for every empty shelf, for the Best trips list. */
     predictions: () => request('GET', '/api/predictions', undefined, { auth: true }),
+    /** Every shelf's recent stock lives + last restock (public), for Best trips' landing chance. */
+    shelfLives: () => request('GET', '/api/shelf-lives'),
     /** A landing abroad (only when the player's "share trip reports" switch is on). */
     reportTrip: (report) => request('POST', '/api/trips', report, { auth: true }),
     /** Whole-site accuracy of every model (public). */

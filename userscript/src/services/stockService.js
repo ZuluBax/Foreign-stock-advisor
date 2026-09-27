@@ -101,6 +101,10 @@ export function createStockService({ api, now = () => Date.now(), ttlMs = 60_000
     predictions() {
       return api.predictions ? cached('predictions', () => api.predictions(), 5 * 60_000) : Promise.resolve(null);
     },
+    /** How long stock lasted after every shelf's recent restocks (free); the server shares one answer for 5 min. */
+    shelfLives() {
+      return api.shelfLives ? cached('shelfLives', () => api.shelfLives(), 5 * 60_000) : Promise.resolve(null);
+    },
     /** Full /api/item payload (lite: no price history — for background alerts). */
     item(countryId, itemId, { lite = false } = {}) {
       return cached(`item:${countryId}:${itemId}${lite ? ':lite' : ''}`, () => api.item(countryId, itemId, { lite }), lite ? ttlMs : itemTtlMs)

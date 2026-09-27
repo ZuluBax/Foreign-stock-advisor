@@ -166,6 +166,16 @@
   once the leave window passed; only the notification said go. Now inside the leave window (+1..+4 landing) the
   label is green "🟢 LEAVE NOW — best time to fly" with a green "Fly now" line (both paths). Checked on screen.
 
+## Best trips: still in stock when you land, top 10 (v0.22.0, 2026-09-27) — owner request — DEPLOYING
+- Best trips now lists the 10 most profitable items (profit/hour) that should still be on the shelf when you land
+  if you leave now. In-stock AND predicted-restock rows need chanceStillStocked ≥ 70% (MIN_LANDING_CHANCE in
+  userscript/src/util/bestTrips.js), from each shelf's recent stock lives. Why: Japan Xanax sold out in ~1.5 min
+  after some restocks (26–27 Sep), so "in stock now" sent people to empty shelves.
+- Owner decisions: 70% cut-off (the item card's green band); shelves with too little history are shown flagged "?"
+  after all checked rows; the sell-out check is free for everyone (new public GET /api/shelf-lives, 5-min shared
+  cache, ≤ ~60k D1 reads/day). Shelves with no sell-out on record count as "steady" (never run out).
+- Watch: "steady" is only as good as our history (records began 2026-09-23).
+
 ## Funny error messages (v0.21.1, 2026-09-26) — owner request — LIVE (worker 1c8c0633, GreasyFork 0.21.1)
 - Panel load errors show a Torn-style joke headline with the real reason underneath in small print
   (`userscript/src/ui/oops.js`: 404 flew to Mexico, 5xx mugged abroad, 429 breather, 401 passport control,
