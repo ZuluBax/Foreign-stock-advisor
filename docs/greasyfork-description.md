@@ -31,6 +31,7 @@ A small floating panel on Torn. **Informational only:** it never flies, buys, se
 - **When to leave Torn** so you land on time — for your travel method
 - **Best trips include sold-out items** predicted to restock around when you land
 - **"Time to leave" alerts** for your starred items
+- **"Restock soon" alerts** when you're already abroad: 10 minutes before a starred item's predicted restock, so you can get your cash ready
 - **Confidence** for each prediction, based on how often we've actually been right
 - **Historical accuracy** — every prediction is checked against what really happened, and the results are shown in the panel
 

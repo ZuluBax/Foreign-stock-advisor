@@ -83,6 +83,9 @@ describe('trip log flight lookups', () => {
     expect(log.flightInto('mex')).toBeNull();
     log.recordLanding({ countryName: 'Japan', capacity: 29, items: [{ id: 206, qty: 0, price: 1 }] });
     expect(log.currentFlight()).toBeNull(); // the landing closes it
+    expect(log.abroadIn()).toBe('jap');
+    clock.t = T0 + 105 * MIN + 7 * 60 * MIN;
+    expect(log.abroadIn()).toBeNull(); // a trip home that was never logged doesn't leave you "abroad" forever
   });
 
   it('fills in facts learned later about the same flight, without duplicating it', () => {

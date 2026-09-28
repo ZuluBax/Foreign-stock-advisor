@@ -6,6 +6,9 @@
 //                        shelf (lite item call; every 5 min in the last 20 min before leaving), never
 //                        every minute, to keep D1 reads low. One per empty spell. Sent at the time
 //                        that lands LANDING_WINDOW.aimMin (1) min after the predicted restock (flight.ts).
+//   ⏰ restock soon    — Premium: already standing in that country (owner, 2026-09-28): HEADS_UP_MIN before
+//                        the predicted restock, so there's time to get the cash ready. Replaces "time to
+//                        leave" for that country — you're already there.
 
 import { planFlight, nextReachableRestock } from '../../../prediction-engine/src/flight.ts';
 import { tctWithLocal } from '../util/time.js';
@@ -23,6 +26,7 @@ const FORGET_SENT_AFTER_MS = 2 * 86_400_000;
 // feed (~1 min behind, can still say 0 for a moment) would otherwise both report the same restock.
 const RESTOCK_QUIET_MS = 10 * 60_000;
 export const MAX_WATCHES = 10;
+export const HEADS_UP_MIN = 10;
 
 function emptyState() {
   return { seen: {}, sent: {}, preds: {}, restockAt: {} };
@@ -37,8 +41,9 @@ function emptyState() {
  * @param {(countryId: string, method: string) => number} deps.flightMinutesFor
  * @param {(countryId: string) => { name: string } | null} deps.getDestination
  * @param {() => boolean} [deps.inAir]  true while the player's flight is in the air
+ * @param {() => string | null} [deps.abroadIn]  the country the player is standing in, if abroad
  */
-export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor, getDestination, inAir = () => false, now = () => Date.now(), tabId = Math.random().toString(36).slice(2) }) {
+export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor, getDestination, inAir = () => false, abroadIn = () => null, now = () => Date.now(), tabId = Math.random().toString(36).slice(2) }) {
   function load() {
     const s = storage.get(STATE_KEY, null);
     return s && typeof s === 'object' ? { ...emptyState(), ...s } : emptyState();
@@ -56,9 +61,14 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
    * The leave window is only 3 min wide (land 1–4 min after the restock), so a 30-min-old prediction
    * is too stale near departure: refresh every 5 min once the leave time is under 20 min away.
    */
-  function refreshAfterMs(p, flightMinutes) {
+  function refreshAfterMs(p, flightMinutes, here) {
     if (!p?.prediction) return PREDICTION_REFRESH_MS;
     const t = now();
+    if (here) {
+      // Abroad: the "restock soon" alert time is what has to stay fresh.
+      const alertAt = p.prediction.optimal - HEADS_UP_MIN * 60_000;
+      return alertAt - t < NEAR_DEPARTURE_MS ? NEAR_DEPARTURE_REFRESH_MS : PREDICTION_REFRESH_MS;
+    }
     const later = nextReachableRestock({ prediction: p.prediction, cycle: p.cycle ?? null, flightMinutes, now: t });
     const leaveAt = later ? later.departOptimal : planFlight({ prediction: p.prediction, flightMinutes, now: t }).departOptimal;
     return leaveAt !== null && leaveAt > t && leaveAt - t < NEAR_DEPARTURE_MS ? NEAR_DEPARTURE_REFRESH_MS : PREDICTION_REFRESH_MS;
@@ -78,6 +88,7 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
     // In the air nothing can be bought, so a "restocked" alert is noise (owner, 2026-09-28). The shelf is
     // still tracked (st.seen), so a restock that happened mid-flight doesn't alert late after landing.
     const flying = inAir();
+    const standingIn = flying ? null : abroadIn();
     // One fresh stock read per check; every country() below reuses it. The panel refreshes on its
     // own 30 s timer too — a copy it fetched in the last 20 s is fresh enough here.
     try {
@@ -113,18 +124,29 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
         continue;
       }
       const flightMinutes = flightMinutesFor(w.country, method);
+      const here = w.country === standingIn;
       let p = st.preds[key];
-      if (!p || now() - p.fetchedAt > refreshAfterMs(p, flightMinutes)) {
+      if (!p || now() - p.fetchedAt > refreshAfterMs(p, flightMinutes, here)) {
         try {
           const d = await stock.item(w.country, w.itemId, { lite: true });
           // leaveSent survives a refresh: the new prediction can move a few minutes, and that must
           // not produce a second "leave" alert for the same empty spell.
-          p = st.preds[key] = { fetchedAt: now(), prediction: d?.prediction ?? null, cycle: d?.stats?.cycle ?? null, leaveSent: p?.leaveSent ?? false };
+          p = st.preds[key] = { fetchedAt: now(), prediction: d?.prediction ?? null, cycle: d?.stats?.cycle ?? null, leaveSent: p?.leaveSent ?? false, soonSent: p?.soonSent ?? false };
         } catch {
           continue;
         }
       }
-      if (!p.prediction || p.leaveSent) continue; // Free users (or no history yet): restock alerts only
+      if (!p.prediction) continue; // Free users (or no history yet): restock alerts only
+      if (here) {
+        const minsLeft = Math.round((p.prediction.optimal - now()) / 60_000);
+        // A restock later than guessed still gets its heads-up; one far past the guess isn't "soon" any more.
+        if (!p.soonSent && minsLeft <= HEADS_UP_MIN && minsLeft >= -HEADS_UP_MIN) {
+          p.soonSent = true;
+          notify(`⏰ ${row.name} restock soon — ${place}`, `${minsLeft > 0 ? `Predicted in about ${minsLeft} min` : 'Due now'} (≈ ${tctWithLocal(p.prediction.optimal)}). Get your cash ready.`);
+        }
+        continue;
+      }
+      if (p.leaveSent) continue;
       const plan = planFlight({ prediction: p.prediction, flightMinutes, now: now() });
       if (plan.state === 'FLIGHT_WINDOW_OPEN' && now() >= plan.departOptimal) {
         p.leaveSent = true;

@@ -54,7 +54,7 @@ function start() {
   const api = createApiClient({ baseUrl: __API_BASE__, transport: gmTransport(), getToken: prefs.getToken });
   const stock = createStockService({ api });
   const trips = createTripLog(gmStorage());
-  const alerter = createAlerter({ stock, prefs, storage: gmStorage(), notify, flightMinutesFor, getDestination, inAir: () => isInAir(trips.currentFlight(), Date.now()) });
+  const alerter = createAlerter({ stock, prefs, storage: gmStorage(), notify, flightMinutesFor, getDestination, inAir: () => isInAir(trips.currentFlight(), Date.now()), abroadIn: () => trips.abroadIn() });
   const panel = mountPanel({ prefs, stock, api, trips, version: __VERSION__, pda: { key: pdaKey(), active: inPda() }, notify });
   // Trip reports that failed to send last time get another go on every page load.
   const reporter = createTripReporter({ api, prefs, storage: gmStorage() });

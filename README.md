@@ -10,13 +10,13 @@ GreasyFork: https://greasyfork.org/en/scripts/597089-torn-foreign-stock-flight-a
 
 Full product spec: `docs/spec.md` (the original brief). **Where things stand and what's next: `TODO.md`.**
 
-## What it does (v0.22.1)
+## What it does (v0.23.0)
 
 | Feature | Plan |
 |---|---|
 | Stock, prices, profit per item / per trip, "best trips right now" | Free |
 | Restock prediction + "leave at" time, confidence, measured accuracy | Premium (Beta) |
-| ⭐ Watch list: "restocked" alerts (free; instant from the shop page when you are in it) and "time to leave" alerts (Premium). Alerts stay until clicked; test button in ⚙ Settings | Free / Premium |
+| ⭐ Watch list: "restocked" alerts (free; instant from the shop page when you are in it), "time to leave" alerts (Premium) and, when already standing in that country, "restock soon" 10 min before the predicted restock (Premium). Alerts stay until clicked; test button in ⚙ Settings | Free / Premium |
 | Learns the player's real flight times from Torn's Travel Agency page | Free |
 | ✈ In the air: landing time; with Premium, early / on time / late vs the restock. While flying abroad the panel shows only the landing country (no Best trips) and "restocked" alerts pause | Free / Premium |
 | Cash to take for a full load (top of the likely price) | Free |

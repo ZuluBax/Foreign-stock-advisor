@@ -11,6 +11,9 @@ const SAME_LANDING_MS = 30 * 60_000; // reloading the shop within 30 min is the 
 const SAME_FLIGHT_MS = 2 * 60_000; // arrival estimates for one flight drift by seconds
 const SHOW_AFTER_LANDING_MS = 10 * 60_000; // keep the in-air box a little after landing ("Landed 18:37")
 const LANDING_MATCH_MS = 60 * 60_000; // shop opened up to an hour after landing still belongs to that flight
+// Going home isn't always logged (the flight page may never be seen), so a landing stops counting as
+// "still abroad" after this long. Waiting abroad for a restock rarely takes more than ~2–3 h.
+const ABROAD_MAX_MS = 6 * 60 * 60_000;
 
 const countryIdFor = (name) => DESTINATIONS.find((d) => d.name.toLowerCase() === String(name ?? '').toLowerCase())?.id ?? null;
 
@@ -73,6 +76,13 @@ export function createTripLog(storage, now = () => Date.now()) {
       const last = load().at(-1);
       if (!last || last.type !== 'flight') return null; // a landing logged after it means it's over
       return now() - last.arrivalAt <= SHOW_AFTER_LANDING_MS ? last : null;
+    },
+
+    /** The country the player is standing in: landed there (shop page seen), no flight logged since. */
+    abroadIn() {
+      const last = load().at(-1);
+      if (!last || last.type !== 'landed' || !last.countryId) return null;
+      return now() - last.at <= ABROAD_MAX_MS ? last.countryId : null;
     },
 
     /** The latest flight, if it brought the player to countryId and landed up to an hour ago. */

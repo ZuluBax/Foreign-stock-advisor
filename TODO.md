@@ -166,6 +166,14 @@
   once the leave window passed; only the notification said go. Now inside the leave window (+1..+4 landing) the
   label is green "🟢 LEAVE NOW — best time to fly" with a green "Fly now" line (both paths). Checked on screen.
 
+## "Restock soon" alert when already abroad (v0.23.0, 2026-09-28) — owner request — GreasyFork upload pending (with 0.22.x)
+- Owner: once landed in Japan, an alert ~10 min before the restock gives time to get the cash to buy. Premium
+  (needs the prediction), watched items only, only for the country you're standing in, once per empty spell.
+  `HEADS_UP_MIN` in alerts.js. "Time to leave" is skipped for that country (you're already there).
+- "Standing in" = the last trip-log entry is a landing there (shop page seen), under 6 h old (`abroadIn` in
+  tripLog.js). The 6 h cap is because a trip home isn't always logged.
+- Aims at the prediction's middle; restocks can come ~5 min either side, so the alert can arrive ~5–15 min ahead.
+
 ## While flying: no restock alerts, only the landing country (v0.22.1, 2026-09-28) — owner bug report — GreasyFork upload pending (with 0.22.0)
 - Owner: "restocked" alerts while in the air are wasted (nothing can be bought). Now paused while the flight is in
   the air (`inAir` in alerts.js); the shelf is still tracked, so a mid-flight restock does not alert late after landing.

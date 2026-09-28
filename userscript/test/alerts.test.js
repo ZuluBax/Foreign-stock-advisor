@@ -26,12 +26,12 @@ function world() {
   };
 }
 
-function setup({ t = 1_000 * MIN, sharedStorage = memStorage(), tabId = 'tab1', w = world(), inAir } = {}) {
+function setup({ t = 1_000 * MIN, sharedStorage = memStorage(), tabId = 'tab1', w = world(), inAir, abroadIn } = {}) {
   const prefs = createPrefsStore(sharedStorage);
   prefs.update({ watches: [{ country: 'jap', itemId: 206, name: 'Xanax' }], travelMethod: 'standard' });
   const clock = { t };
   const notify = vi.fn();
-  const alerter = createAlerter({ stock: w.stock, prefs, storage: sharedStorage, notify, flightMinutesFor, getDestination, inAir, now: () => clock.t, tabId });
+  const alerter = createAlerter({ stock: w.stock, prefs, storage: sharedStorage, notify, flightMinutesFor, getDestination, inAir, abroadIn, now: () => clock.t, tabId });
   return { alerter, notify, clock, w, sharedStorage };
 }
 
@@ -189,6 +189,34 @@ describe('alerts', () => {
     }
     expect(w.stock.item).toHaveBeenCalledTimes(1);
     expect(w.stock.item).toHaveBeenCalledWith('jap', 206, { lite: true });
+  });
+
+  it('standing in Japan: one "restock soon" alert 10 min before the predicted restock, no "time to leave" (owner, 2026-09-28)', async () => {
+    const w = world();
+    const t0 = 1_000 * MIN;
+    w.setPrediction({ model: 'empty-conditional', asOf: t0, optimal: t0 + 30 * MIN, earliest: t0 + 25 * MIN, latest: t0 + 35 * MIN, sampleSize: 20 });
+    const { alerter, notify, clock } = setup({ t: t0, w, abroadIn: () => 'jap' });
+    await alerter.check();
+    clock.t = t0 + 19 * MIN;
+    await alerter.check();
+    expect(notify).not.toHaveBeenCalled();
+    clock.t = t0 + 20 * MIN;
+    await alerter.check();
+    clock.t = t0 + 25 * MIN;
+    await alerter.check();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls[0][0]).toBe('⏰ Xanax restock soon — Japan');
+    expect(notify.mock.calls[0][1]).toContain('Predicted in about 10 min');
+    expect(notify.mock.calls[0][1]).toContain('Get your cash ready.');
+  });
+
+  it('"restock soon" is only for the country you are standing in', async () => {
+    const w = world();
+    const t0 = 1_000 * MIN;
+    w.setPrediction({ model: 'empty-conditional', asOf: t0, optimal: t0 + 10 * MIN, earliest: t0 + 5 * MIN, latest: t0 + 15 * MIN, sampleSize: 20 });
+    const { alerter, notify } = setup({ t: t0, w, abroadIn: () => 'uk' });
+    await alerter.check();
+    expect(notify.mock.calls.map((c) => c[0])).not.toContain('⏰ Xanax restock soon — Japan');
   });
 
   it('Free users (no prediction) still get restock alerts, never "time to leave"', async () => {
