@@ -11,7 +11,7 @@ import { flightMinutesFor, getDestination, DESTINATIONS, setLearnedFlightTimes }
 import { parseAbroadShop, parseDestinationCities, parseFlight, parseTravelAgency } from './torn/pages.js';
 import { createTripLog } from './services/tripLog.js';
 import { createTripReporter, buildTripReport } from './services/tripReporter.js';
-import { learnCities, resolveFlight, HOME } from './services/flightTracker.js';
+import { learnCities, resolveFlight, isInAir, HOME } from './services/flightTracker.js';
 import { pdaKey, inPda } from './services/pda.js';
 
 /* global __API_BASE__, __VERSION__ */
@@ -54,7 +54,7 @@ function start() {
   const api = createApiClient({ baseUrl: __API_BASE__, transport: gmTransport(), getToken: prefs.getToken });
   const stock = createStockService({ api });
   const trips = createTripLog(gmStorage());
-  const alerter = createAlerter({ stock, prefs, storage: gmStorage(), notify, flightMinutesFor, getDestination });
+  const alerter = createAlerter({ stock, prefs, storage: gmStorage(), notify, flightMinutesFor, getDestination, inAir: () => isInAir(trips.currentFlight(), Date.now()) });
   const panel = mountPanel({ prefs, stock, api, trips, version: __VERSION__, pda: { key: pdaKey(), active: inPda() }, notify });
   // Trip reports that failed to send last time get another go on every page load.
   const reporter = createTripReporter({ api, prefs, storage: gmStorage() });

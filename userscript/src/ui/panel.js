@@ -4,7 +4,7 @@
 import { PANEL_CSS } from './styles.js';
 import { h } from './dom.js';
 import { itemList, itemDetail, adminView, accuracyLine, tripsView, bestTripsView, inAirView } from './views.js';
-import { flightCheck } from '../services/flightTracker.js';
+import { flightCheck, flyingAbroadTo } from '../services/flightTracker.js';
 import { bestTrips } from '../util/bestTrips.js';
 import { MAX_WATCHES } from '../services/alerts.js';
 import { recorderLateMinutes } from '../services/recorderWatch.js';
@@ -197,16 +197,21 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
 
   window.addEventListener('resize', applyPanelState);
 
-  function controls() {
+  function controls(lockedTo) {
+    const methodSel = h('select', { 'aria-label': 'Travel method', onchange: (e) => { state = prefs.update({ travelMethod: e.target.value }); render(); } },
+      Object.entries(TRAVEL_METHODS).map(([k, m]) => h('option', { value: k, selected: k === state.travelMethod }, m.label)));
+    methodSel.value = state.travelMethod;
+    // Flying abroad: only the country you land in matters, so no country picker until you land.
+    if (lockedTo) {
+      return h('div', { class: 'row' }, h('span', { class: 'flag-slot' }, flagEl(lockedTo, 20)),
+        h('span', { class: 'locked-dest' }, getDestination(lockedTo)?.name ?? lockedTo), methodSel);
+    }
     const destSel = h('select', { 'aria-label': 'Destination', onchange: (e) => { state = prefs.update({ destinationId: e.target.value }); country = null; detail = null; refresh(); } },
       // <option> can't hold images, so the flag sits next to the select instead of emoji letters.
       DESTINATIONS.map((d) => h('option', { value: d.id, selected: d.id === state.destinationId }, d.name)));
-    const methodSel = h('select', { 'aria-label': 'Travel method', onchange: (e) => { state = prefs.update({ travelMethod: e.target.value }); render(); } },
-      Object.entries(TRAVEL_METHODS).map(([k, m]) => h('option', { value: k, selected: k === state.travelMethod }, m.label)));
-    // Set the chosen values explicitly too: some DOM implementations (seen in happy-dom) pick the
+    // Set the chosen value explicitly too: some DOM implementations (seen in happy-dom) pick the
     // wrong option from the "selected" attribute alone.
     destSel.value = state.destinationId;
-    methodSel.value = state.travelMethod;
     return h('div', { class: 'row' }, h('span', { class: 'flag-slot' }, flagEl(state.destinationId, 20)), destSel, methodSel);
   }
 
@@ -533,6 +538,19 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     const flightMinutes = flightMinutesFor(state.destinationId, state.travelMethod);
     settingsBtn.setAttribute('aria-pressed', String(showSettings));
     settingsBtn.classList.toggle('on', showSettings);
+    // While flying abroad (owner, 2026-09-28): show only the landing country; Best trips (every
+    // country) is closed. Flights home, or to a city we can't place yet, stay unlocked.
+    const lockedTo = flyingAbroadTo(trips?.currentFlight?.(), t);
+    if (lockedTo) {
+      showBest = false;
+      if (state.destinationId !== lockedTo) {
+        state = prefs.update({ destinationId: lockedTo });
+        country = null;
+        detail = null;
+        refresh(); // draws again with the landing country
+        return;
+      }
+    }
     if (showBest && !showSettings) {
       body.replaceChildren(...bestSection(t).filter(Boolean));
       return;
@@ -566,8 +584,10 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       freePremiumUntil && !isPremium()
         ? h('div', { class: 'promo', role: 'status' }, `⭐ Premium is free for everyone until ${tctDateWithLocal(freePremiumUntil)} — sign in under ⚙ → Account to turn it on.`)
         : null,
-      controls(),
-      h('button', { class: 'btn secondary best-btn', onclick: openBest }, '✈ Best trips right now'),
+      controls(lockedTo),
+      lockedTo
+        ? h('div', { class: 'small' }, 'Other countries are hidden until you land.')
+        : h('button', { class: 'btn secondary best-btn', onclick: openBest }, '✈ Best trips right now'),
       oopsBox(error),
       itemList({
         country,

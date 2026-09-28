@@ -36,8 +36,9 @@ function emptyState() {
  * @param {(title: string, text: string) => void} deps.notify
  * @param {(countryId: string, method: string) => number} deps.flightMinutesFor
  * @param {(countryId: string) => { name: string } | null} deps.getDestination
+ * @param {() => boolean} [deps.inAir]  true while the player's flight is in the air
  */
-export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor, getDestination, now = () => Date.now(), tabId = Math.random().toString(36).slice(2) }) {
+export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor, getDestination, inAir = () => false, now = () => Date.now(), tabId = Math.random().toString(36).slice(2) }) {
   function load() {
     const s = storage.get(STATE_KEY, null);
     return s && typeof s === 'object' ? { ...emptyState(), ...s } : emptyState();
@@ -74,6 +75,9 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
     if (!watches.length || !takeLock()) return;
     const st = load();
     const method = prefs.load().travelMethod;
+    // In the air nothing can be bought, so a "restocked" alert is noise (owner, 2026-09-28). The shelf is
+    // still tracked (st.seen), so a restock that happened mid-flight doesn't alert late after landing.
+    const flying = inAir();
     // One fresh stock read per check; every country() below reuses it. The panel refreshes on its
     // own 30 s timer too — a copy it fetched in the last 20 s is fresh enough here.
     try {
@@ -99,7 +103,7 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
       const qty = row.blip ? 0 : row.qty;
       const prevQty = st.seen[key];
       st.seen[key] = qty;
-      if (prevQty === 0 && qty > 0 && !recentlyAlerted(st, key) && once(st, `restock:${key}:${country.updatedAt}`)) {
+      if (prevQty === 0 && qty > 0 && !flying && !recentlyAlerted(st, key) && once(st, `restock:${key}:${country.updatedAt}`)) {
         st.restockAt[key] = now();
         notify(`🟢 ${row.name} restocked — ${place}`, `${row.qty.toLocaleString('en-US')} in stock at $${row.price.toLocaleString('en-US')}.`);
       }

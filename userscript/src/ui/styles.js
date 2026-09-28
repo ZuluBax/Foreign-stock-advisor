@@ -40,6 +40,7 @@ export const PANEL_CSS = `
 }
 .head { flex: 0 0 auto; }
 .row { display: flex; gap: 6px; }
+.locked-dest { flex: 1; align-self: center; font-weight: 600; }
 select, input {
   flex: 1; min-width: 0; background: var(--bg-2); color: var(--text); border: 1px solid var(--line);
   border-radius: 6px; padding: 5px 6px; font: inherit;

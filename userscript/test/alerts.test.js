@@ -26,12 +26,12 @@ function world() {
   };
 }
 
-function setup({ t = 1_000 * MIN, sharedStorage = memStorage(), tabId = 'tab1', w = world() } = {}) {
+function setup({ t = 1_000 * MIN, sharedStorage = memStorage(), tabId = 'tab1', w = world(), inAir } = {}) {
   const prefs = createPrefsStore(sharedStorage);
   prefs.update({ watches: [{ country: 'jap', itemId: 206, name: 'Xanax' }], travelMethod: 'standard' });
   const clock = { t };
   const notify = vi.fn();
-  const alerter = createAlerter({ stock: w.stock, prefs, storage: sharedStorage, notify, flightMinutesFor, getDestination, now: () => clock.t, tabId });
+  const alerter = createAlerter({ stock: w.stock, prefs, storage: sharedStorage, notify, flightMinutesFor, getDestination, inAir, now: () => clock.t, tabId });
   return { alerter, notify, clock, w, sharedStorage };
 }
 
@@ -47,6 +47,27 @@ describe('alerts', () => {
     expect(notify).toHaveBeenCalledTimes(1);
     expect(notify.mock.calls[0][0]).toBe('🟢 Xanax restocked — Japan');
     expect(notify.mock.calls[0][1]).toContain('250 in stock at $830,000');
+  });
+
+  it('sends no "restocked" alert while flying, and none late after landing (owner, 2026-09-28)', async () => {
+    let flying = true;
+    const { alerter, notify, clock, w } = setup({ inAir: () => flying });
+    await alerter.check();
+    w.setQty(250);
+    clock.t += MIN;
+    await alerter.check(); // restocked mid-flight: nothing can be bought, so no alert
+    expect(notify).not.toHaveBeenCalled();
+    flying = false;
+    clock.t += MIN;
+    await alerter.check(); // landed: that restock is old news
+    expect(notify).not.toHaveBeenCalled();
+    w.setQty(0);
+    clock.t += 20 * MIN;
+    await alerter.check();
+    w.setQty(300);
+    clock.t += MIN;
+    await alerter.check(); // a new restock after landing alerts as normal
+    expect(notify).toHaveBeenCalledTimes(1);
   });
 
   it('asks for fresh stock at the start of every check (no cached copy can delay a restock alert)', async () => {

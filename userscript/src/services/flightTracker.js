@@ -51,6 +51,17 @@ export function resolveFlight({ flight, cities, lastPick, now }) {
   return { countryId, method, departedAt };
 }
 
+/** Still in the air: currentFlight() also returns a flight for a few minutes after it lands. */
+export const isInAir = (flight, now) => Boolean(flight) && now < flight.arrivalAt;
+
+/**
+ * The country a flight abroad lands in, while it's still in the air; else null (flying home, or a
+ * city we can't place yet). While flying there, only that country matters (owner, 2026-09-28).
+ */
+export function flyingAbroadTo(flight, now) {
+  return isInAir(flight, now) && flight.countryId && flight.countryId !== HOME ? flight.countryId : null;
+}
+
 /**
  * How the landing lines up with the shelf, for the in-air box:
  *   { kind: 'inStock', qty }                  — stocked right now (may sell out before landing)

@@ -708,6 +708,27 @@ describe('panel', () => {
       expect(text()).toContain("Open Torn's Travel Agency once so the app learns which country Beijing is in.");
     });
 
+    it('while flying abroad shows only the landing country: no country picker, no Best trips (owner, 2026-09-28)', async () => {
+      prefs.update({ destinationId: 'mex' });
+      mount(fakeStock(), { trips: flying(toJapan(63)) });
+      await flush();
+      expect(prefs.load().destinationId).toBe('jap');
+      expect(lastShadow.querySelector('select[aria-label="Destination"]')).toBeNull();
+      expect(lastShadow.querySelector('.locked-dest').textContent).toBe('Japan');
+      expect(text()).toContain('Other countries are hidden until you land.');
+      expect(text()).not.toContain('✈ Best trips right now');
+    });
+
+    it('unlocks the countries once landed, and never locks a flight home', async () => {
+      mount(fakeStock(), { trips: flying(toJapan(-2)) }); // landed 2 min ago
+      await flush();
+      expect(lastShadow.querySelector('select[aria-label="Destination"]')).not.toBeNull();
+      expect(text()).toContain('✈ Best trips right now');
+      mount(fakeStock(), { trips: flying({ type: 'flight', from: 'Tokyo', to: 'Torn', countryId: 'torn', arrivalAt: NOW + 60 * MIN }) });
+      await flush();
+      expect(lastShadow.querySelector('select[aria-label="Destination"]')).not.toBeNull();
+    });
+
     it('shows nothing when not flying', async () => {
       mount(fakeStock(), { trips: flying(null) });
       await flush();

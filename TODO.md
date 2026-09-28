@@ -166,6 +166,14 @@
   once the leave window passed; only the notification said go. Now inside the leave window (+1..+4 landing) the
   label is green "🟢 LEAVE NOW — best time to fly" with a green "Fly now" line (both paths). Checked on screen.
 
+## While flying: no restock alerts, only the landing country (v0.22.1, 2026-09-28) — owner bug report — GreasyFork upload pending (with 0.22.0)
+- Owner: "restocked" alerts while in the air are wasted (nothing can be bought). Now paused while the flight is in
+  the air (`inAir` in alerts.js); the shelf is still tracked, so a mid-flight restock does not alert late after landing.
+  "Time to leave" alerts are unchanged (owner: "only get a notification to fly out").
+- Flying abroad: the panel locks to the landing country (no country picker, no Best trips) until landing time
+  (`flyingAbroadTo` in flightTracker.js). Flights home and flights to a not-yet-known city stay unlocked.
+- Limit: we only know about a flight once Torn's travel page has been seen during it (same as the ✈ in-air box).
+
 ## Best trips: still in stock when you land, top 10 (v0.22.0, 2026-09-27) — owner request — worker LIVE (d59e8287), GreasyFork upload pending
 - Best trips now lists the 10 most profitable items (profit/hour) that should still be on the shelf when you land
   if you leave now. In-stock AND predicted-restock rows need chanceStillStocked ≥ 70% (MIN_LANDING_CHANCE in
