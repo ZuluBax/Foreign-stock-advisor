@@ -156,3 +156,67 @@ export function realRestocks<T extends KnownRestock>(restocks: T[]): T[] {
   const m = median(waits);
   return restocks.filter((r) => r.emptyMs === null || r.emptyMs >= ODD_SPELL.below * m);
 }
+
+// ---- Landing aim per shelf (owner decision 2026-09-29) -------------------------------------------
+// Replaces the fixed "land +1 min after the predicted restock". Guesses made 1–2 h ahead miss both ways
+// (Japan Xanax, 97 guesses: 36% within 5 min, 27% 5+ min early, 37% 5+ min late), so landing +1 got stock
+// only 41% of the time; 49% landed before the restock and stood abroad with cash. For each shelf we replay
+// its own scored guesses: "had the player landed N min after this guess, was there stock?" and aim for the
+// N that worked most often. Owner cap: never more than +5 (every extra minute abroad risks a mugging).
+export const LANDING_AIM = {
+  minMin: 1,
+  maxMin: 5,
+  /** Fewer checked guesses than this and the shelf uses the fallback, LANDING_WINDOW.aimMin (too little to judge). */
+  minCases: 15,
+  /** Only guesses made this far ahead: players can't fly on a guess made 5 minutes before. */
+  minLeadMin: 20,
+  /** Buying takes a moment: landing in the stock's last minute counts as sold out (landing-backtest.mjs). */
+  buyMin: 1,
+} as const;
+
+export interface LandingAim {
+  /** Land this many minutes after the (shifted) predicted restock. */
+  minutes: number;
+  /** Share of this shelf's past guesses where landing then found stock (0–1). */
+  chance: number;
+  /** How many past guesses that was measured on. */
+  cases: number;
+}
+
+/** Minutes each restock's stock lasted, keyed by the restock time (same pairing as landing-backtest.mjs). */
+export function lifeByRestock(restocks: KnownRestock[]): Map<number, number> {
+  const out = new Map<number, number>();
+  for (let i = 0; i + 1 < restocks.length; i++) {
+    const next = restocks[i + 1]!;
+    if (next.emptyMs === null) continue; // sell-out not seen
+    const minutes = (next.at - next.emptyMs - restocks[i]!.at) / 60_000;
+    if (minutes > 0 && minutes < 24 * 60) out.set(Math.round(restocks[i]!.at), minutes);
+  }
+  return out;
+}
+
+/**
+ * The landing offset (LANDING_AIM.minMin..maxMin) with the most stock found, replaying this shelf's scored
+ * guesses of `model`. shiftMs = the bias shift applied to the live prediction (the log holds raw guesses).
+ * Rows need madeAt. Null when there are too few usable guesses: callers then use LANDING_WINDOW.aimMin.
+ * Ties go to the earlier landing (less time abroad with cash).
+ */
+export function bestLandingAim(rows: (ScoredRow & { madeAt?: number })[], model: string, restocks: KnownRestock[], shiftMs = 0): LandingAim | null {
+  const lives = lifeByRestock(restocks);
+  const cases: { late: number; life: number }[] = [];
+  for (const r of rows) {
+    if (r.model !== model || r.madeAt === undefined) continue;
+    const optimal = r.actual - r.errorS * 1000;
+    if (optimal - r.madeAt < LANDING_AIM.minLeadMin * 60_000) continue;
+    const life = lives.get(Math.round(r.actual));
+    if (life === undefined) continue;
+    cases.push({ late: (r.errorS * 1000 - shiftMs) / 60_000, life });
+  }
+  if (cases.length < LANDING_AIM.minCases) return null;
+  let best: LandingAim | null = null;
+  for (let m = LANDING_AIM.minMin; m <= LANDING_AIM.maxMin; m++) {
+    const got = cases.filter((c) => m >= c.late && m <= c.late + c.life - LANDING_AIM.buyMin).length;
+    if (!best || got > best.chance * cases.length) best = { minutes: m, chance: got / cases.length, cases: cases.length };
+  }
+  return best;
+}

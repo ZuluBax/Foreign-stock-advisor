@@ -20,6 +20,7 @@ import {
   applyBiasShift,
   biasShiftItems,
   biasShiftMs,
+  bestLandingAim,
   trackRecord,
   scoredOnRealSpells,
 } from '../../../prediction-engine/src/index.ts';
@@ -50,18 +51,18 @@ export async function getAllPredictions(env: Env, req: Request, now = Date.now()
   const [statsRows, scoredRows] = await env.DB.batch([
     env.DB.prepare('SELECT country, torn_item_id, restocks_json FROM shelf_stats'),
     env.DB.prepare(
-      `SELECT country, torn_item_id, model, error_s, earliest_at, latest_at, actual_at FROM prediction_log
+      `SELECT country, torn_item_id, model, error_s, earliest_at, latest_at, actual_at, made_at FROM prediction_log
        WHERE outcome = 'scored' ORDER BY id DESC LIMIT ?`,
     ).bind(TRACK_SAMPLE),
   ]);
   const restocksByKey = new Map(
     (statsRows!.results as { country: string; torn_item_id: number; restocks_json: string }[]).map((r) => [`${r.country}:${r.torn_item_id}`, r.restocks_json]),
   );
-  const scoredByKey = new Map<string, { model: string; errorS: number; earliest: number; latest: number; actual: number }[]>();
-  for (const r of scoredRows!.results as { country: string; torn_item_id: number; model: string; error_s: number; earliest_at: number; latest_at: number; actual_at: number }[]) {
+  const scoredByKey = new Map<string, { model: string; errorS: number; earliest: number; latest: number; actual: number; madeAt: number }[]>();
+  for (const r of scoredRows!.results as { country: string; torn_item_id: number; model: string; error_s: number; earliest_at: number; latest_at: number; actual_at: number; made_at: number }[]) {
     const key = `${r.country}:${r.torn_item_id}`;
     const list = scoredByKey.get(key) ?? [];
-    list.push({ model: r.model, errorS: r.error_s, earliest: r.earliest_at, latest: r.latest_at, actual: r.actual_at });
+    list.push({ model: r.model, errorS: r.error_s, earliest: r.earliest_at, latest: r.latest_at, actual: r.actual_at, madeAt: r.made_at });
     scoredByKey.set(key, list);
   }
 
@@ -77,6 +78,10 @@ export async function getAllPredictions(env: Env, req: Request, now = Date.now()
     if (!prediction) continue;
     // Same per-shelf shift as /api/item (rows are newest first here too).
     if (shiftItems.has(Number(idStr))) prediction = applyBiasShift(prediction, biasShiftMs(scored, choice.model), now);
+    // Same per-shelf landing aim as /api/item. This sample spans every shelf, so a quiet shelf may have
+    // too few rows here and use the +5 fallback while its item card shows a measured aim.
+    const aim = bestLandingAim(scored, choice.model, restocks, (prediction as { biasShiftMs?: number }).biasShiftMs ?? 0);
+    if (aim) prediction = { ...prediction, aim };
     const c = measuredConfidence(tracks.find((t) => t.model === choice.model) ?? null, prediction);
     shelves.push({ country, itemId: Number(idStr), prediction, confidence: c.confidence });
   }

@@ -61,7 +61,7 @@ describe('bestTrips', () => {
       confidence,
     });
     const predictions = new Map([
-      ['mex:1', at(-5)], // we'd land 5 min after: the stock may be going
+      ['mex:1', at(-6)], // we'd land 6 min after: past the +5 cap, the stock may be going
       ['mex:2', at(0)], // we'd land right on it: never wait abroad with cash
       ['mex:3', at(-2, 'LOW')],
     ]);

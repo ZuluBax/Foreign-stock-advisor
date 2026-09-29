@@ -7,7 +7,7 @@
 //   🚨 time to leave   — Premium: needs a prediction, fetched at most every 30 min per watched empty
 //                        shelf (lite item call; every 5 min in the last 20 min before leaving), never
 //                        every minute, to keep D1 reads low. One per empty spell. Sent at the time
-//                        that lands LANDING_WINDOW.aimMin (1) min after the predicted restock (flight.ts).
+//                        that lands at the shelf's measured aim (+1..+5) after the predicted restock (landingWindow).
 //   ⏰ restock soon    — Premium: already standing in that country (owner, 2026-09-28): HEADS_UP_MIN before
 //                        the predicted restock, so there's time to get the cash ready. Replaces "time to
 //                        leave" for that country — you're already there.

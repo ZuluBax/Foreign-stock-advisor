@@ -16,6 +16,7 @@ import {
   applyBiasShift,
   biasShiftItems,
   biasShiftMs,
+  bestLandingAim,
   trackRecord,
   runsToSnapshots,
   restockCycle,
@@ -123,7 +124,7 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
     // Restock history: the same compact summary the recorder scores predictions from.
     env.DB.prepare('SELECT restocks_json FROM shelf_stats WHERE country = ? AND torn_item_id = ?').bind(country, itemId),
     env.DB.prepare(
-      `SELECT model, error_s, earliest_at, latest_at, actual_at FROM prediction_log
+      `SELECT model, error_s, earliest_at, latest_at, actual_at, made_at FROM prediction_log
        WHERE country = ? AND torn_item_id = ? AND outcome = 'scored' ORDER BY id DESC LIMIT ?`,
     ).bind(country, itemId, ACCURACY_SAMPLE),
   ]);
@@ -140,8 +141,8 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
   const emptyMins = restocks.filter((r) => r.emptyMs !== null).map((r) => r.emptyMs! / 60_000);
   // Every model's track record on THIS shelf; the one that has actually worked best here is used.
   // Scores against an odd restock (false 0 / restock we couldn't see) are left out: see scoredOnRealSpells.
-  const scored = scoredOnRealSpells((accRows!.results as { model: string; error_s: number; earliest_at: number; latest_at: number; actual_at: number }[]).map((r) => ({
-    model: r.model, errorS: r.error_s, earliest: r.earliest_at, latest: r.latest_at, actual: r.actual_at,
+  const scored = scoredOnRealSpells((accRows!.results as { model: string; error_s: number; earliest_at: number; latest_at: number; actual_at: number; made_at: number }[]).map((r) => ({
+    model: r.model, errorS: r.error_s, earliest: r.earliest_at, latest: r.latest_at, actual: r.actual_at, madeAt: r.made_at,
   })), restocks);
   const tracks = trackRecord(scored);
   const choice = chooseModel(tracks, Object.keys(SUMMARY_MODELS));
@@ -166,6 +167,9 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
     prediction = SUMMARY_MODELS[choice.model]!(summary, now, DEFAULT_CONFIG);
     // Xanax (by default): move the guess by this shelf's usual miss. See BIAS_SHIFT in accuracy.ts.
     if (prediction && biasShiftItems(env.BIAS_SHIFT_ITEMS).has(itemId)) prediction = applyBiasShift(prediction, biasShiftMs(scored, choice.model), now);
+    // Where to land for the best measured chance of stock (+1..+5, owner 2026-09-29). None = the +5 fallback.
+    const aim = prediction ? bestLandingAim(scored, choice.model, restocks, (prediction as { biasShiftMs?: number }).biasShiftMs ?? 0) : null;
+    if (prediction && aim) prediction = { ...prediction, aim };
     const c = measuredConfidence(chosenTrack, prediction);
     confidence = { label: c.confidence, reasons: c.reasons, measured: c.measured };
   }

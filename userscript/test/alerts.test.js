@@ -155,17 +155,18 @@ describe('alerts', () => {
   it('sends "time to leave" once when the flight window opens (Premium prediction)', async () => {
     const w = world();
     const t0 = 1_000 * MIN;
-    // Japan standard flight = 213 min. Restock predicted at t0 + 218 min -> window t0 + 6..9 min (land
-    // 1–4 min after it); the alert goes at +6 (land 1 min after: owner rule since 2026-09-26).
+    // Japan standard flight = 213 min. Restock predicted at t0 + 218 min -> window t0 + 6..10 min (land
+    // 1–5 min after it); no measured aim here, so the alert goes at +10 (the +5 fallback, 2026-09-29).
     w.setPrediction({ model: 'empty-conditional', asOf: t0, optimal: t0 + 218 * MIN, earliest: t0 + 215 * MIN, latest: t0 + 221 * MIN, sampleSize: 20 });
     const { alerter, notify, clock } = setup({ t: t0, w });
     await alerter.check();
     clock.t = t0 + 5 * MIN;
     await alerter.check();
     expect(notify).not.toHaveBeenCalled();
-    clock.t = t0 + 6 * MIN;
-    await alerter.check();
     clock.t = t0 + 9 * MIN;
+    await alerter.check();
+    expect(notify).not.toHaveBeenCalled();
+    clock.t = t0 + 10 * MIN;
     await alerter.check();
     expect(notify).toHaveBeenCalledTimes(1);
     expect(notify.mock.calls[0][0]).toBe('🚨 Time to leave for Japan — Xanax');
@@ -278,7 +279,7 @@ describe('alerts on long flights', () => {
   it('when the predicted restock is out of reach, alerts for a later one using the usual restock gap', async () => {
     const t0 = 1_000 * MIN;
     // Japan standard flight 213 min, but the restock is predicted in only 100 min: can't make it.
-    // Restocks here come every ~118 min, so the one after is ~218 min out: leave at +8 to land 3 min after.
+    // Restocks here come every ~118 min, so the one after is ~218 min out: leave at +10 to land 5 min after.
     const prediction = { model: 'empty-conditional', asOf: t0, optimal: t0 + 100 * MIN, earliest: t0 + 95 * MIN, latest: t0 + 105 * MIN, sampleSize: 20 };
     const w = {
       stock: {
@@ -291,7 +292,7 @@ describe('alerts on long flights', () => {
     clock.t = t0 + 2 * MIN;
     await alerter.check();
     expect(notify).not.toHaveBeenCalled(); // the old rule said go here: we'd land 16 min early
-    clock.t = t0 + 8 * MIN;
+    clock.t = t0 + 10 * MIN;
     await alerter.check();
     expect(notify).toHaveBeenCalledTimes(1);
     expect(notify.mock.calls[0][0]).toBe('🚨 Time to leave for Japan — Xanax');

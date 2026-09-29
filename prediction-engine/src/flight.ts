@@ -11,11 +11,27 @@ import type { Prediction } from './types.ts';
  * restocked 2,334 at ~13:32 TCT (Tourism Day, double carry) and was gone by 13:33:12 — +3 would have
  * landed to an empty shelf. Known trade-off: the 2026-09-24 backtest (252 predictions made 20+ min ahead)
  * got stock 46% at +1 vs 55% at +3, because a late restock leaves +1 standing abroad; +3 had slack.
+ * Since 2026-09-29 (owner: "change to 1" = aim where stock was found most often, capped at +5) each shelf's
+ * aim comes with its prediction (p.aim, bestLandingAim in accuracy.ts). aimMin here is the fallback for
+ * shelves with too little history: +5. Walk-forward backtest that day (3,424 guesses made 20+ min ahead):
+ * got stock +1 39% / per-shelf with +5 fallback 52%; landed before the restock 49% -> 33%; sold out 13% -> 15%.
+ * Use landingWindow(p), not these numbers.
  */
-export const LANDING_WINDOW = { afterMin: 1, aimMin: 1, byMin: 4 } as const;
-const LAND_AFTER_MS = LANDING_WINDOW.afterMin * 60_000;
-const LAND_AIM_MS = LANDING_WINDOW.aimMin * 60_000;
-const LAND_BY_MS = LANDING_WINDOW.byMin * 60_000;
+export const LANDING_WINDOW = { afterMin: 1, aimMin: 5, byMin: 4 } as const;
+
+/**
+ * Where to land for this prediction, in minutes after its optimal: aim at the shelf's measured best
+ * (else +1), anywhere from +1 up to +4 (or the aim, when it's later) still counts as "go".
+ */
+export function landingWindow(p: Pick<Prediction, 'aim'> | null | undefined): { afterMin: number; aimMin: number; byMin: number } {
+  const measured = p?.aim?.minutes;
+  const aimMin = Number.isFinite(measured) ? Math.min(5, Math.max(LANDING_WINDOW.afterMin, Math.round(measured!))) : LANDING_WINDOW.aimMin;
+  return { afterMin: LANDING_WINDOW.afterMin, aimMin, byMin: Math.max(LANDING_WINDOW.byMin, aimMin) };
+}
+const windowMs = (p: Pick<Prediction, 'aim'> | null | undefined) => {
+  const w = landingWindow(p);
+  return { after: w.afterMin * 60_000, aim: w.aimMin * 60_000, by: w.byMin * 60_000 };
+};
 
 export type FlightState ='WAIT' | 'FLIGHT_WINDOW_OPEN' | 'LATE' | 'LOW_CONFIDENCE' | 'IN_STOCK';
 export type Confidence = 'HIGH' | 'MEDIUM' | 'LOW';
@@ -67,6 +83,7 @@ export function planFlight(opts: {
   const flightMs = flightMinutes * 60_000;
   const { confidence, reasons } = opts.confidence ?? confidenceFor(p);
   const base = { flightMinutes, arriveIfLeaveNow: now + flightMs, confidence, reasons };
+  const { after: LAND_AFTER_MS, aim: LAND_AIM_MS, by: LAND_BY_MS } = windowMs(p);
 
   if (opts.inStock) {
     return { ...base, state: 'IN_STOCK', departEarliest: null, departOptimal: null, departLatest: null, expectedArrival: null, minutesUntilDeparture: null, lateRisk: false };
@@ -153,6 +170,7 @@ export function nextReachableRestock(opts: { prediction: Prediction | null; cycl
   const { prediction: p, cycle, flightMinutes, now } = opts;
   if (!p || !cycle) return null;
   const flightMs = flightMinutes * 60_000;
+  const { after: LAND_AFTER_MS, aim: LAND_AIM_MS, by: LAND_BY_MS } = windowMs(p);
   if (p.optimal + LAND_BY_MS - flightMs >= now) return null; // can still land in the predicted restock's landing window
   const MAX_AHEAD = 3;
   for (let k = 1; k <= MAX_AHEAD; k++) {

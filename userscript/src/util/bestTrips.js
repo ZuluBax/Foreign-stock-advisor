@@ -18,7 +18,7 @@
 //   'unknown' — too little history to say; listed after every checked row (owner decision 2026-09-27)
 
 import { profitAfterFee } from './profit.js';
-import { LANDING_WINDOW } from '../../../prediction-engine/src/flight.ts';
+import { landingWindow } from '../../../prediction-engine/src/flight.ts';
 import { chanceStillStocked } from '../../../prediction-engine/src/depletion.ts';
 
 /** Same line as the item card's green "chance of stock" band. */
@@ -65,7 +65,8 @@ export function bestTrips({ countries, predictions = null, shelfLives = null, me
         const p = predictions?.get(key);
         if (!p?.prediction || p.confidence === 'LOW') continue;
         const landMin = (arrive - p.prediction.optimal) / 60_000; // minutes after the predicted restock
-        if (landMin < LANDING_WINDOW.afterMin || landMin > LANDING_WINDOW.byMin) continue; // not a "leave now" trip
+        const win = landingWindow(p.prediction); // this shelf's own landing window (measured aim)
+        if (landMin < win.afterMin || landMin > win.byMin) continue; // not a "leave now" trip
         kind = 'restock';
         units = cap; // flying for the restock: plan for a full load
         restockAt = p.prediction.optimal;

@@ -81,13 +81,13 @@ describe('panel', () => {
     expect(text()).toContain('Updated 2m ago');
   });
 
-  it('says the chance of stock if you land 1 min after the restock, from how long recent restocks lasted', async () => {
-    // Newest first in the text; the newest life (1 min) did not last past +1 and weighs the most.
+  it('says the chance of stock if you land 5 min after the restock (the fallback aim), from how long recent restocks lasted', async () => {
+    // Newest first in the text; the newest life (1 min) did not last past +5 and weighs the most.
     mount(fakeStock({ detail: xanaxDetail({ stats: { ...xanaxDetail().stats, shelfLives: [15, 12, 5, 6, 1] } }) }));
     await flush();
-    expect(text()).toMatch(/Chance of stock if you land 1 min after the restock: \d+%/);
+    expect(text()).toMatch(/Chance of stock if you land 5 min after the restock: \d+%/);
     expect(text()).toContain('(stock lasted 1, 6, 5, 12, 15 min after the last restocks, newest first)');
-    expect(text()).not.toContain('Chance of stock if you land 1 min after the restock: 100%');
+    expect(text()).not.toContain('Chance of stock if you land 5 min after the restock: 100%');
   });
 
   it('in stock now: the chance there is still some when you land if you leave now', async () => {
@@ -122,11 +122,20 @@ describe('panel', () => {
     expect(text()).toContain('Predicted restock: approximately 12:43 TCT');
     expect(text()).toContain('Restock likely between: 12:33 – 12:53 TCT');
     expect(text()).toContain('WAIT');
-    expect(text()).toContain('Leave at 09:11 TCT');
-    expect(text()).toContain('Leave between 09:11 – 09:14 TCT to land 1–4 min after the restock.');
+    expect(text()).toContain('Leave at 09:15 TCT'); // no measured aim: the +5 fallback
+    expect(text()).toContain('Leave between 09:11 – 09:15 TCT to land 1–5 min after the restock.');
     expect(text()).toContain('BETA');
     // Product rule: never promise.
     expect(text()).not.toMatch(/WILL (spawn|restock)/i);
+  });
+
+  it("uses the shelf's measured landing aim for Leave at, and says why (owner 2026-09-29)", async () => {
+    const base = xanaxDetail();
+    mount(fakeStock({ detail: { ...base, prediction: { ...base.prediction, aim: { minutes: 3, chance: 0.58, cases: 40 } } } }));
+    await flush();
+    expect(text()).toContain('🎯 Aiming to land 3 min after the restock: that found stock 58% of the time in 40 past guesses here.');
+    expect(text()).toContain('Leave at 09:13 TCT'); // 2 min earlier than the +5 fallback
+    expect(text()).toContain('to land 1–4 min after the restock.');
   });
 
   it('says when the server moved the guess by the shelf usual miss', async () => {
@@ -146,7 +155,7 @@ describe('panel', () => {
     const sel = lastShadow.querySelector('[aria-label="Travel method"]');
     sel.value = 'business'; // 213 * 0.3 = 64 min
     sel.dispatchEvent(new Event('change'));
-    expect(text()).toContain('Leave at 11:40 TCT');
+    expect(text()).toContain('Leave at 11:44 TCT');
   });
 
   it('says "not enough history" instead of guessing', async () => {
@@ -1006,7 +1015,7 @@ describe('panel', () => {
 
   it('offers a later restock when the predicted one is out of reach on a long flight', async () => {
     // Japan standard flight 3h45m, restock predicted at 04:00 (in 1h): out of reach. Restocks come every
-    // ~2h10m, so the next reachable one is two gaps later (08:20), leaving at 04:50 to land 3 min after it (3h33m flight).
+    // ~2h10m, so the next reachable one is two gaps later (08:20), leaving at 04:52 to land 5 min after it (3h33m flight).
     const optimal = NOW + 60 * MIN;
     const detail = xanaxDetail({
       prediction: { model: 'empty-conditional', asOf: NOW, optimal, earliest: optimal - 10 * MIN, latest: optimal + 10 * MIN, sampleSize: 30 },
@@ -1016,7 +1025,7 @@ describe('panel', () => {
     await flush();
     expect(text()).toContain('⏳ WAIT — for a later restock');
     expect(text()).toContain('Too late for that one. Next chance: restock ≈ 08:20 TCT');
-    expect(text()).toContain('Leave at 04:48 TCT (in 1h 48m)');
+    expect(text()).toContain('Leave at 04:52 TCT (in 1h 52m)');
     expect(text()).toContain('Less certain: 3 restocks ahead, using the usual 2h 10m gap between restocks here.');
     expect(text()).not.toContain('🔴 LATE');
   });
@@ -1068,7 +1077,7 @@ describe('panel', () => {
     await flush();
     expect(text()).toContain('LOW CONFIDENCE'); // stays honest about the confidence
     expect(text()).toContain('Too late for that one. Next chance: restock ≈ 08:20 TCT');
-    expect(text()).toContain('Leave at 04:48 TCT');
+    expect(text()).toContain('Leave at 04:52 TCT');
   });
 
   it('never renders null / undefined / NaN', async () => {

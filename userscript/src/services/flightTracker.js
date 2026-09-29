@@ -2,7 +2,7 @@
 // landing time lines up with the restock guess there. Pure functions; main.js and the panel wire them up.
 
 import { DESTINATIONS } from '../config/destinations.js';
-import { LANDING_WINDOW } from '../../../prediction-engine/src/flight.ts';
+import { landingWindow } from '../../../prediction-engine/src/flight.ts';
 
 export const HOME = 'torn';
 // A Travel Agency pick only explains a flight if it was made shortly before that flight left.
@@ -69,13 +69,14 @@ export function flyingAbroadTo(flight, now) {
  *   { kind: 'early'|'onTime'|'late', restockAt, offsetMin, restocksAhead }
  * The restock compared is whichever projected restock (the predicted one, or up to 3 typical gaps
  * after it) is nearest the landing — a long flight can only be aiming at a later one.
- * onTime = landing inside the owner's window, 1–4 min after the restock (LANDING_WINDOW).
+ * onTime = landing inside this shelf's landing window (landingWindow: +1–4, or up to its measured aim).
  */
 export function flightCheck({ arrivalAt, prediction, cycle, qty }) {
   if (qty > 0) return { kind: 'inStock', qty };
   if (!prediction || !Number.isFinite(prediction.optimal)) return { kind: 'none' };
   const gapMs = cycle?.medianMinutes > 0 ? cycle.medianMinutes * 60_000 : null;
-  const aim = LANDING_WINDOW.aimMin * 60_000;
+  const win = landingWindow(prediction);
+  const aim = win.aimMin * 60_000;
   let best = { k: 0, at: prediction.optimal };
   if (gapMs) {
     for (let k = 1; k <= MAX_RESTOCKS_AHEAD; k++) {
@@ -84,6 +85,6 @@ export function flightCheck({ arrivalAt, prediction, cycle, qty }) {
     }
   }
   const offsetMin = (arrivalAt - best.at) / 60_000;
-  const kind = offsetMin < LANDING_WINDOW.afterMin ? 'early' : offsetMin <= LANDING_WINDOW.byMin ? 'onTime' : 'late';
+  const kind = offsetMin < win.afterMin ? 'early' : offsetMin <= win.byMin ? 'onTime' : 'late';
   return { kind, restockAt: best.at, offsetMin, restocksAhead: best.k };
 }

@@ -39,6 +39,8 @@ export interface Prediction {
   latest: number;
   /** Samples the model used; 0 means it could not predict. */
   sampleSize: number;
+  /** Where to land relative to optimal, measured per shelf by the server (bestLandingAim). Missing = +1. */
+  aim?: { minutes: number; chance: number; cases: number };
 }
 
 export interface EngineConfig {

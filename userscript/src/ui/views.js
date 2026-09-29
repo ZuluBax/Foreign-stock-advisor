@@ -2,14 +2,15 @@
 
 import { h, fmtMoney, fmtQty } from './dom.js';
 import { formatTct, formatAge, formatDuration, tctWithLocal, tctRangeWithLocal } from '../util/time.js';
-import { planFlight, nextReachableRestock, LANDING_WINDOW } from '../../../prediction-engine/src/flight.ts';
+import { planFlight, nextReachableRestock, landingWindow } from '../../../prediction-engine/src/flight.ts';
 import { chanceStillStocked } from '../../../prediction-engine/src/depletion.ts';
 import { flagEl } from './flags.js';
 import { recorderLateMinutes } from '../services/recorderWatch.js';
 
 const PROMETHEUS_EVERY_MS = 15 * 60_000; // worker LEAN_SECONDARY_EVERY_MIN
 
-const LANDING_TEXT = `${LANDING_WINDOW.afterMin}–${LANDING_WINDOW.byMin} min after the restock`;
+// The landing window depends on the shelf (its measured aim, owner 2026-09-29): +1–4, or up to +5.
+const landingText = (p) => { const w = landingWindow(p); return `${w.afterMin}–${w.byMin} min after the restock`; };
 import { profitEach, profitPerTrip, parseCapacity, profitAfterFee, FEE_OPTIONS, feeFor, tripAfterFee, cashToTake } from '../util/profit.js';
 
 const perHourText = (r) => `${signedMoney(r.perHour)}/hour${r.perHourIsPerItem ? ' per item' : ''}`;
@@ -208,7 +209,7 @@ const STATE_TEXT = {
   IN_STOCK: ['🟢 IN STOCK NOW', 'in'],
 };
 
-/** The "go" line: shown only while leaving now lands inside LANDING_WINDOW. */
+/** The "go" line: shown only while leaving now lands inside the shelf's landing window. */
 function flyNow(arrival) {
   return h('div', { class: 'fly-now' }, h('strong', {}, 'Fly now'),
     ` — you'd land ${tctWithLocal(arrival)}, just after the restock: your best chance of getting stock when you land.`);
@@ -316,7 +317,12 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
       Math.abs(prediction.biasShiftMs ?? 0) >= 60_000
         ? h('div', { class: 'small' }, `Moved ${Math.round(Math.abs(prediction.biasShiftMs) / 60_000)} min ${prediction.biasShiftMs < 0 ? 'earlier: restocks here have been coming early' : 'later: restocks here have been coming late'}.`)
         : null,
-      landingChance(stats?.shelfLives, LANDING_WINDOW.aimMin, 0, `if you land ${LANDING_WINDOW.aimMin} min after the restock`),
+      // Measured on this shelf: which landing time found stock most often (owner 2026-09-29). Shown so a
+      // "Leave at" later than +1 is never a surprise.
+      prediction.aim
+        ? h('div', { class: 'small' }, `🎯 Aiming to land ${prediction.aim.minutes} min after the restock: that found stock ${pct(prediction.aim.chance)} of the time in ${prediction.aim.cases} past guesses here.`)
+        : null,
+      landingChance(stats?.shelfLives, landingWindow(prediction).aimMin, 0, `if you land ${landingWindow(prediction).aimMin} min after the restock`),
     );
   } else if (stats?.sellOutSeen === false) {
     // We started watching after it sold out, so we don't know how long it has been empty.
@@ -337,7 +343,7 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
     // LEAVE NOW read as a contradiction (seen 2026-09-25).
     if (plan.state === 'LATE' && !later) leave.push(h('div', { class: 'small' }, 'You would probably land too long after the restock.'));
     // Once LATE the leave window is in the past: showing it only confuses (seen 2026-09-24).
-    if (plan.state !== 'LATE') leave.push(h('div', { class: 'small' }, `Leave between ${tctRangeWithLocal(plan.departEarliest, plan.departLatest)} to land ${LANDING_TEXT}.`));
+    if (plan.state !== 'LATE') leave.push(h('div', { class: 'small' }, `Leave between ${tctRangeWithLocal(plan.departEarliest, plan.departLatest)} to land ${landingText(prediction)}.`));
   }
   if (later) {
     const ahead = later.restocksAhead + 1;
@@ -346,7 +352,7 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
       laterOpen
         ? flyNow(plan.arriveIfLeaveNow)
         : h('div', {}, 'Leave at ', h('strong', {}, tctWithLocal(later.departOptimal)), ` (in ${formatDuration((later.departOptimal - now) / 60_000)})`),
-      h('div', { class: 'small' }, `Leave between ${tctRangeWithLocal(later.departEarliest, later.departLatest)} to land ${LANDING_TEXT}.`),
+      h('div', { class: 'small' }, `Leave between ${tctRangeWithLocal(later.departEarliest, later.departLatest)} to land ${landingText(prediction)}.`),
       h('div', { class: 'small warn' }, `Less certain: ${ahead} restocks ahead, using the usual ${formatDuration(stats.cycle.medianMinutes)} gap between restocks here.`)));
   }
 
