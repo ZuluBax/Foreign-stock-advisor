@@ -55,3 +55,25 @@ export async function loadRecentSightings(db: D1Database, now: number): Promise<
     .all<{ id: number; country: string; torn_item_id: number; empty_at: number; stocked_at: number }>();
   return results.map((r) => ({ id: r.id, country: r.country, itemId: r.torn_item_id, emptyAt: r.empty_at, stockedAt: r.stocked_at }));
 }
+
+// ---- Admin review of unused sightings (2026-09-29) ------------------------------------------------
+/** A recorded restock this close to an unused sighting means the feed saw it (just didn't agree enough). */
+export const NEAR_FEED_RESTOCK_MS = 10 * 60_000;
+
+export type SightingVerdict =
+  | { kind: 'waiting' } // young enough that the feed may not have reported the restock yet
+  | { kind: 'too-wide' } // the player's bracket is wider than we trust
+  | { kind: 'near-feed'; offMin: number } // the feed recorded a restock this many minutes away
+  | { kind: 'no-feed-restock'; nearestMin: number | null }; // possibly a restock bought out between feed reports
+
+/** Why an unused sighting wasn't used. restockTimes = the shelf's recorded restocks (ms). */
+export function classifySighting(s: Pick<RecentSighting, 'emptyAt' | 'stockedAt'>, restockTimes: number[], now: number): SightingVerdict {
+  if (now - s.stockedAt < SIGHTING.lookbackMs) return { kind: 'waiting' };
+  if (s.stockedAt - s.emptyAt > SIGHTING.maxWidthMs) return { kind: 'too-wide' };
+  const mid = sightingRestockAt(s as RecentSighting);
+  let nearest: number | null = null;
+  for (const t of restockTimes) if (nearest === null || Math.abs(t - mid) < Math.abs(nearest - mid)) nearest = t;
+  const offMin = nearest === null ? null : Math.round((Math.abs(nearest - mid) / 60_000) * 10) / 10;
+  if (nearest !== null && Math.abs(nearest - mid) <= NEAR_FEED_RESTOCK_MS) return { kind: 'near-feed', offMin: offMin! };
+  return { kind: 'no-feed-restock', nearestMin: offMin };
+}

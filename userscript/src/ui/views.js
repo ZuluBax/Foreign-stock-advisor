@@ -6,6 +6,7 @@ import { planFlight, nextReachableRestock, landingWindow } from '../../../predic
 import { chanceStillStocked } from '../../../prediction-engine/src/depletion.ts';
 import { flagEl } from './flags.js';
 import { recorderLateMinutes } from '../services/recorderWatch.js';
+import { getDestination } from '../config/destinations.js';
 
 const PROMETHEUS_EVERY_MS = 15 * 60_000; // worker LEAN_SECONDARY_EVERY_MIN
 
@@ -422,8 +423,37 @@ export function adminView(summary, now) {
     h('div', { class: 'section-title' }, 'Predictions'),
     h('div', { class: 'small' }, `${fmtQty(pred.open ?? 0)} waiting · ${fmtQty(pred.scored ?? 0)} checked · ${fmtQty(pred.unverifiable ?? 0)} unverifiable (data gap)`),
     accTable,
+    ...sightingsAdmin(summary.sightings),
     ...marketAdmin(summary.market, now),
   );
+}
+
+// Why a player's restock sighting wasn't used (server: classifySighting). "No feed restock nearby" is the
+// one to look at: possibly a restock bought out between feed reports (owner review, 2026-09-29).
+const SIGHTING_VERDICT = {
+  'waiting': () => 'waiting for the feed',
+  'too-wide': () => 'times too far apart',
+  'near-feed': (v) => `feed restock ${v.offMin} min away`,
+  'no-feed-restock': (v) => `⚠️ no feed restock nearby${v.nearestMin !== null ? ` (closest ${formatDuration(Math.round(v.nearestMin))})` : ''}: missed restock?`,
+};
+
+function sightingsAdmin(sg) {
+  if (!sg) return [];
+  return [
+    h('div', { class: 'section-title' }, 'Restock sightings'),
+    h('div', { class: 'small' }, `${fmtQty(sg.total)} from players (last 28 days) · ${fmtQty(sg.used)} sharpened a restock time · ${fmtQty(sg.unused)} unused`),
+    sg.newestUnused.length
+      ? h('table', { class: 'tos sightings' },
+          h('tr', {}, ['Seen (TCT)', 'Shelf', 'Qty', 'Player', 'Why unused'].map((t) => h('td', {}, t))),
+          sg.newestUnused.map((x) => h('tr', { class: x.verdict.kind === 'no-feed-restock' ? 'warn' : null }, [
+            `${formatTct(x.emptyAt)}–${formatTct(x.stockedAt)}`,
+            `${getDestination(x.country)?.name ?? x.country} · ${x.name}`,
+            fmtQty(x.qty),
+            String(x.tornUserId),
+            (SIGHTING_VERDICT[x.verdict.kind] ?? (() => x.verdict.kind))(x.verdict),
+          ].map((t) => h('td', {}, t)))))
+      : h('div', { class: 'small' }, 'No unused sightings.'),
+  ];
 }
 
 // Item Market average vs Torn market value (added 2026-09-26): Torn doesn't document how average_price is

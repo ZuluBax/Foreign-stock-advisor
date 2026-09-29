@@ -7,10 +7,12 @@ import { emptyState, parseRestocks, type CollectorState } from '../collector/fee
 import { loadHealth } from '../collector/health';
 import { loadMarket } from '../collector/market';
 import { loadPayments, paymentsEnabled } from '../collector/payments';
+import { classifySighting } from '../collector/sightings';
 import { median } from '../../../prediction-engine/src/index.ts';
 
 const DAY_MS = 86_400_000;
 const ACCURACY_SAMPLE = 5_000; // newest scored predictions used for the accuracy table
+const UNUSED_SIGHTINGS_SHOWN = 20;
 
 export { isAdmin };
 
@@ -34,7 +36,7 @@ export async function getAdminSummary(env: Env, user: AuthedUser, now = Date.now
   if (!user.isAdmin) throw new HttpError(403, 'not_admin', 'Admins only.');
   const dayStart = Date.parse(new Date(now).toISOString().slice(0, 10));
 
-  const [users, subs, states, shelves, scored, outcomes, runs] = await env.DB.batch([
+  const [users, subs, states, shelves, scored, outcomes, runs, sightingCounts, unusedSightings] = await env.DB.batch([
     env.DB.prepare('SELECT COUNT(*) AS n FROM users'),
     env.DB.prepare(
       `SELECT COUNT(DISTINCT user_id) AS premium, COUNT(DISTINCT CASE WHEN expires_at <= ?2 THEN user_id END) AS expiring
@@ -46,6 +48,12 @@ export async function getAdminSummary(env: Env, user: AuthedUser, now = Date.now
     env.DB.prepare(`SELECT outcome, COUNT(*) AS n FROM prediction_log GROUP BY outcome`),
     // MAX(id) reads one row; COUNT(*) would read the whole table.
     env.DB.prepare('SELECT MAX(id) AS n FROM feed_runs'),
+    // Players' restock sightings (kept 28 days, so the table stays small).
+    env.DB.prepare('SELECT COUNT(*) AS total, COALESCE(SUM(used), 0) AS used FROM restock_sightings'),
+    env.DB.prepare(
+      `SELECT s.country, s.torn_item_id, s.empty_at, s.stocked_at, s.qty, u.torn_user_id FROM restock_sightings s
+       JOIN users u ON u.id = s.user_id WHERE s.used = 0 ORDER BY s.stocked_at DESC LIMIT ?`,
+    ).bind(UNUSED_SIGHTINGS_SHOWN),
   ]);
 
   const totalUsers = (users!.results[0] as { n: number }).n;
@@ -74,8 +82,10 @@ export async function getAdminSummary(env: Env, user: AuthedUser, now = Date.now
 
   let restocksToday = 0;
   const depth = { atLeast1: 0, atLeast5: 0, atLeast20: 0 };
-  for (const r of shelves!.results as { restocks_json: string }[]) {
+  const restockTimes = new Map<string, number[]>(); // for judging unused sightings
+  for (const r of shelves!.results as { country: string; torn_item_id: number; restocks_json: string }[]) {
     const list = parseRestocks(r.restocks_json);
+    restockTimes.set(`${r.country}:${r.torn_item_id}`, list.map((x) => x.at));
     restocksToday += list.filter((x) => x.at >= dayStart).length;
     const withEmpty = list.filter((x) => x.emptyMs !== null).length;
     if (withEmpty >= 1) depth.atLeast1++;
@@ -107,6 +117,22 @@ export async function getAdminSummary(env: Env, user: AuthedUser, now = Date.now
         const [country, model] = k.split('|');
         return { country, model, ...accuracyOf(errs) };
       }),
+      // Unused sightings, newest first, with why each wasn't used: "no feed restock nearby" ones may be
+      // restocks bought out between feed reports (owner review, 2026-09-29).
+      sightings: (() => {
+        const c = sightingCounts!.results[0] as { total: number; used: number };
+        const unused = (unusedSightings!.results as { country: string; torn_item_id: number; empty_at: number; stocked_at: number; qty: number; torn_user_id: number }[]).map((r) => ({
+          country: r.country,
+          itemId: r.torn_item_id,
+          name: names[r.torn_item_id] ?? `Item ${r.torn_item_id}`,
+          emptyAt: r.empty_at,
+          stockedAt: r.stocked_at,
+          qty: r.qty,
+          tornUserId: r.torn_user_id,
+          verdict: classifySighting({ emptyAt: r.empty_at, stockedAt: r.stocked_at }, restockTimes.get(`${r.country}:${r.torn_item_id}`) ?? [], now),
+        }));
+        return { total: c.total, used: c.used, unused: c.total - c.used, newestUnused: unused };
+      })(),
       health: await loadHealth(env.DB),
       market: await (async () => {
         const m = await loadMarket(env.DB);

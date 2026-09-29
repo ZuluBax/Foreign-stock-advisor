@@ -337,6 +337,21 @@ describe('panel', () => {
     expect([...stuck.querySelectorAll('.small')].find((d) => /last run/.test(d.textContent)).className).toContain('error');
   });
 
+  it('admin: lists unused restock sightings and flags possible missed restocks', () => {
+    const base = { users: { total: 1, free: 1, premium: 0, expiringIn7Days: 0 }, data: { restocksToday: 0, feedRowsRecorded: 0, shelvesWithHistory: { atLeast1: 0, atLeast5: 0, atLeast20: 0 } }, predictions: {}, accuracy: [], xanaxAccuracy: [], health: { open: {}, events: [] }, recorder: [] };
+    const row = (kind, extra = {}) => ({ country: 'jap', itemId: 206, name: 'Xanax', emptyAt: NOW - 60 * MIN, stockedAt: NOW - 59 * MIN, qty: 900, tornUserId: 555, verdict: { kind, ...extra } });
+    const sightings = { total: 5, used: 2, unused: 3, newestUnused: [row('waiting'), row('no-feed-restock', { nearestMin: 140 }), row('near-feed', { offMin: 6 })] };
+    const el = adminView({ ...base, sightings }, NOW);
+    expect(el.textContent).toContain('5 from players (last 28 days) · 2 sharpened a restock time · 3 unused');
+    const rows = [...el.querySelectorAll('.sightings tr')].slice(1);
+    expect(rows[0].textContent).toContain('Japan · Xanax');
+    expect(rows[0].textContent).toContain('waiting for the feed');
+    expect(rows[1].className).toBe('warn');
+    expect(rows[1].textContent).toContain('⚠️ no feed restock nearby (closest 2h 20m): missed restock?');
+    expect(rows[2].textContent).toContain('feed restock 6 min away');
+    expect(adminView({ ...base, sightings: { total: 0, used: 0, unused: 0, newestUnused: [] } }, NOW).textContent).toContain('No unused sightings.');
+  });
+
   it('admin: compares Item Market averages with Torn market values', () => {
     const base = { users: { total: 1, free: 1, premium: 0, expiringIn7Days: 0 }, data: { restocksToday: 0, feedRowsRecorded: 0, shelvesWithHistory: { atLeast1: 0, atLeast5: 0, atLeast20: 0 } }, predictions: {}, accuracy: [], xanaxAccuracy: [], health: { open: {}, events: [] }, recorder: [] };
     const market = { fetchedAt: NOW - 20 * MIN, items: 90, error: null, avgError: null, averages: [{ id: 206, name: 'Xanax', average: 861000, marketValue: 840000, at: NOW }] };

@@ -2,7 +2,7 @@ import { SELF, env, fetchMock } from 'cloudflare:test';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { collectFeeds } from '../src/collector/feeds';
 import { deleteOldTripReports } from '../src/collector/retention';
-import { matchSighting, sightingRestockAt, type RecentSighting } from '../src/collector/sightings';
+import { classifySighting, matchSighting, sightingRestockAt, type RecentSighting } from '../src/collector/sightings';
 
 const MIN = 60_000;
 const SEC = 1_000;
@@ -38,6 +38,18 @@ describe('matchSighting (owner rule: only when the feed saw the same restock)', 
   it('picks the tightest of several players', () => {
     const list = [s(10 * MIN, 11 * MIN, { id: 1 }), s(10.5 * MIN, 10.6 * MIN, { id: 2 })];
     expect(matchSighting(list, 'jap', 206, prevUpdate, feedT)!.id).toBe(2);
+  });
+});
+
+describe('classifySighting (admin review of unused sightings)', () => {
+  const now = 1_000 * MIN;
+  it('waits while young, then says too wide / near a feed restock / no feed restock nearby', () => {
+    expect(classifySighting({ emptyAt: now - 10 * MIN, stockedAt: now - 9.9 * MIN }, [], now)).toEqual({ kind: 'waiting' });
+    expect(classifySighting({ emptyAt: now - 60 * MIN, stockedAt: now - 50 * MIN }, [], now)).toEqual({ kind: 'too-wide' });
+    const s = { emptyAt: now - 60 * MIN - 5 * SEC, stockedAt: now - 60 * MIN + 5 * SEC }; // middle: now - 60 min
+    expect(classifySighting(s, [now - 200 * MIN, now - 66 * MIN], now)).toEqual({ kind: 'near-feed', offMin: 6 });
+    expect(classifySighting(s, [now - 200 * MIN], now)).toEqual({ kind: 'no-feed-restock', nearestMin: 140 });
+    expect(classifySighting(s, [], now)).toEqual({ kind: 'no-feed-restock', nearestMin: null });
   });
 });
 

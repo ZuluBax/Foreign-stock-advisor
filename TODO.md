@@ -174,8 +174,11 @@
 - Best trips reads a 2,000-row sample across all shelves, so a quiet shelf may show +5 there while its item card
   shows a measured aim. Harmless for now; fix by caching aims if players notice.
 - Sightings: script re-reads an open shop every 15 s (SHOP_RECHECK_MS in main.js) so "still 0" stays fresh.
-  Trust rule (owner): used only when the feed saw the same restock. **Next:** an admin view of UNUSED sightings —
-  they may be restocks bought out between feed reports (the suspected cause of 30+ min "late" misses). Not built.
+  Trust rule (owner): used only when the feed saw the same restock.
+- **v0.25.1 (worker 84748596): admin view of unused sightings** — 📊 Admin → Restock sightings: counts + newest 20
+  unused, each with why (classifySighting in collector/sightings.ts): waiting for the feed (<30 min old), times too
+  far apart (>5 min), feed restock N min away (<=10), or ⚠️ no feed restock nearby = possible restock bought out
+  between feed reports (the suspected cause of 30+ min "late" misses). 0 sightings so far: needs players on 0.25.x.
 - Sell-out sightings (stock -> 0) would sharpen shelf lives the same way. Not built.
 - Privacy wording updated in the panel (TOS box + switch label) and docs/greasyfork-description.md: paste on upload.
 
