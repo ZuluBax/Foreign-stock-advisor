@@ -28,6 +28,7 @@ import { checkHealth } from './health';
 import { refreshMarketIfDue } from './market';
 import { checkPaymentsIfDue } from './payments';
 import { deleteOldTripReports, retentionDue } from './retention';
+import { loadRecentSightings, matchSighting, sightingRestockAt, type RecentSighting } from './sightings';
 
 export interface FeedSighting {
   country: string;
@@ -238,6 +239,8 @@ async function store(env: Env, provider: string, stockHistory: 'always' | 'full-
   const snapshotDue = !full && slot !== state.snapshotSlot;
   const writes: D1PreparedStatement[] = [];
   let seen = 0;
+  // Players' restock sightings, read only in a run that has a restock (most runs have none).
+  let sightings: RecentSighting[] | undefined;
 
   for (const c of countries) {
     const prevUpdate = state.countries[c.country];
@@ -264,7 +267,9 @@ async function store(env: Env, provider: string, stockHistory: 'always' | 'full-
         }
       }
       if (scoring && prev && emptinessChanged && prevUpdate !== undefined) {
-        writes.push(...onTransition(db, state, key, s, prev[0], prevUpdate, now));
+        // A failed read only means no sharpening this time; the restock is still recorded from the feed.
+        if (s.qty > 0 && sightings === undefined) sightings = await loadRecentSightings(db, now).catch(() => []);
+        writes.push(...onTransition(db, state, key, s, prev[0], prevUpdate, now, sightings ?? []));
       }
       // A feed used only for its published predictions doesn't need shelf memory (saves CPU/JSON).
       if (recordStock || scoring) {
@@ -342,7 +347,7 @@ function cheapestAbroad(shelves: CollectorState['shelves']): Record<string, numb
 }
 
 /** A shelf just went empty or got restocked: track the spell, record the restock, score predictions. */
-function onTransition(db: D1Database, state: CollectorState, key: string, s: FeedSighting, prevQty: number, prevUpdate: number, now: number): D1PreparedStatement[] {
+function onTransition(db: D1Database, state: CollectorState, key: string, s: FeedSighting, prevQty: number, prevUpdate: number, now: number, sightings: RecentSighting[] = []): D1PreparedStatement[] {
   if (prevQty > 0 && s.qty === 0) {
     // Emptying again after a blip: the spell the blip interrupted carries on (keeps its start and logs).
     if (state.blips[key]) {
@@ -363,7 +368,9 @@ function onTransition(db: D1Database, state: CollectorState, key: string, s: Fee
     return [];
   }
   delete state.blips[key];
-  const at = prevUpdate + Math.round(gap / 2);
+  // A player saw this restock on the shop page (and the feed agrees): their tighter time wins.
+  const seen = status === 'UNCONFIRMED' ? null : matchSighting(sightings, s.country, s.tornItemId, prevUpdate, s.t);
+  const at = seen ? sightingRestockAt(seen) : prevUpdate + Math.round(gap / 2);
   const emptySince = state.spells[key] ?? null;
   delete state.spells[key];
   delete state.lastLogged[key];
@@ -378,6 +385,7 @@ function onTransition(db: D1Database, state: CollectorState, key: string, s: Fee
     );
     return out;
   }
+  if (seen) out.push(db.prepare('UPDATE restock_sightings SET used = 1 WHERE id = ?').bind(seen.id));
   out.push(
     db.prepare(
       `UPDATE prediction_log SET outcome = 'scored', actual_at = ?1, error_s = CAST((?1 - optimal_at) / 1000 AS INTEGER), resolved_at = ?2

@@ -11,10 +11,13 @@ import { flightMinutesFor, getDestination, DESTINATIONS, setLearnedFlightTimes }
 import { parseAbroadShop, parseDestinationCities, parseFlight, parseTravelAgency } from './torn/pages.js';
 import { createTripLog } from './services/tripLog.js';
 import { createTripReporter, buildTripReport } from './services/tripReporter.js';
+import { createSightingWatcher, createSightingReporter } from './services/sightings.js';
 import { learnCities, resolveFlight, isInAir, HOME } from './services/flightTracker.js';
 import { pdaKey, inPda } from './services/pda.js';
 
 /* global __API_BASE__, __VERSION__ */
+
+const SHOP_RECHECK_MS = 15_000;
 
 /* global GM_notification */
 /**
@@ -59,7 +62,9 @@ function start() {
   // Trip reports that failed to send last time get another go on every page load.
   const reporter = createTripReporter({ api, prefs, storage: gmStorage() });
   reporter.flush().catch(() => {});
-  watchTravelPage({ prefs, trips, panel, reporter, stock, alerter });
+  const sightings = { watcher: createSightingWatcher(), reporter: createSightingReporter({ api, prefs, storage: gmStorage() }) };
+  sightings.reporter.flush().catch(() => {});
+  watchTravelPage({ prefs, trips, panel, reporter, stock, alerter, sightings });
   setInterval(() => alerter.check().catch(() => {}), CHECK_EVERY_MS);
   // Admins only (checked inside): warns once if the server's stock recorder stops.
   const recorderWatch = createRecorderWatch({ stock, prefs, storage: gmStorage(), notify });
@@ -70,7 +75,7 @@ function start() {
  * Only on Torn's travel page, which the player opened themselves: read what's shown (abroad shop or
  * in-flight progress) once Torn has drawn it. Read-only — nothing is clicked or fetched.
  */
-function watchTravelPage({ prefs, trips, panel, reporter, stock, alerter }) {
+function watchTravelPage({ prefs, trips, panel, reporter, stock, alerter, sightings }) {
   let timer = null;
   const read = () => {
     // Checked on every read, not once at load: if Torn ever switches to the travel page without a full
@@ -89,6 +94,8 @@ function watchTravelPage({ prefs, trips, panel, reporter, stock, alerter }) {
       const shopChanged = here ? stock.observeShop(here.id, shop.items) : false;
       // A watched item restocking on the page you're looking at: alert now, not a minute later.
       if (here && shopChanged) alerter.onShopPage(here.id, shop.items);
+      // Any shelf going 0 -> stock here is a restock seen live: share it (switch-gated) to sharpen predictions.
+      if (here) for (const seen of sightings.watcher.observe(here.id, shop.items, Date.now())) sightings.reporter.send(seen).catch(() => {});
       if (Object.keys(patch).length) {
         prefs.update(patch);
         panel.reloadPrefs();
@@ -150,6 +157,11 @@ function watchTravelPage({ prefs, trips, panel, reporter, stock, alerter }) {
   });
   observer.observe(document.body, { childList: true, subtree: true });
   setTimeout(read, 1500);
+  // Re-read an open shop regularly even when nothing changes: "still 0 at 10:56:50" is what makes a
+  // restock sighting tight (a page with no changes fires no mutations to read on).
+  setInterval(() => {
+    if (/[?&]sid=travel\b/.test(location.search) && parseAbroadShop(document)) read();
+  }, SHOP_RECHECK_MS);
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });

@@ -58,7 +58,7 @@ Every Xanax adds another 15 days — e.g. **6 Xanax = 90 days**.
 | | |
 |---|---|
 | **Key access level** | Public Only is enough. |
-| **What we store** | Your Torn player ID and whether you have Premium. If **Share trip reports** is on: when you landed abroad, your flight type and times, and what that shop showed. |
+| **What we store** | Your Torn player ID and whether you have Premium. If **Share trip reports** is on: when you landed abroad, your flight type and times, what that shop showed, and restocks you saw happen on the shop page. |
 | **Your key** | Checked with Torn once, then stored only as a one-way scrambled code (a hash). The real key is never kept. |
 | **Torn PDA** | "Sign in with your Torn PDA key" sends the key PDA gave the script (it may have more access than we need) — used the same way, only to confirm who you are. On PDA, your settings and sign-in are saved in torn.com's page storage, which other scripts you install can read. |
 | **Data sharing** | Nobody. Your data is not sold or shared. |
@@ -80,7 +80,10 @@ one small **trip report** each time you open a foreign shop after landing:
 - when you opened the shop
 - the items in that shop, with their stock and price at that moment
 
-It is linked to your Torn player ID, so the same landing isn't counted twice.
+and one tiny **restock sighting** when a shelf goes from 0 to in stock while that shop page is open:
+- which country and item, the stock shown, and the two times around it ("0 at 10:56:50, in stock at 10:57:05")
+
+It is linked to your Torn player ID, so the same landing or restock isn't counted twice.
 
 **❌ What is never sent or collected:**
 - Your browsing. The script does not record which pages you visit, on Torn or anywhere else.
@@ -92,8 +95,8 @@ It is linked to your Torn player ID, so the same landing isn't counted twice.
 - Your trip history list, watch list and settings — these stay in your browser.
 
 **💾 Is it saved?**
-- **Trip reports:** yes, on our server, so predictions can be checked against real landings — and
-  **deleted automatically after 28 days**. Want yours gone sooner? Message **LordZulu [3954550]** in Torn.
+- **Trip reports and restock sightings:** yes, on our server, so predictions can be checked against real
+  landings and restock times made more exact — and **deleted automatically after 28 days**. Want yours gone sooner? Message **LordZulu [3954550]** in Torn.
 - **Turned off?** Nothing is sent from then on.
 - **Our server host (Cloudflare)** keeps short technical logs of requests to our server (which can include
   your IP address) for **3 days** to help fix problems. We don't copy or keep them anywhere else.

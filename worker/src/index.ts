@@ -11,6 +11,7 @@ import { getAllPredictions } from './routes/predictions';
 import { getShelfLives } from './routes/shelfLives';
 import { paymentInfo } from './collector/payments';
 import { reportTrip } from './routes/trips';
+import { reportSighting } from './routes/sightings';
 
 type Handler = (req: Request, env: Env, ctx: ExecutionContext) => Promise<Response>;
 
@@ -69,6 +70,9 @@ const routes: Record<string, Handler> = {
 
   // The player's userscript reports a landing abroad (their "share trip reports" switch is on).
   'POST /api/trips': async (req, env) => reportTrip(env, await authenticate(env, req), await readJsonObject(req)),
+
+  // A restock seen live on a player's open shop page (same 'Share trip reports' switch as trips).
+  'POST /api/sightings': async (req, env) => reportSighting(env, await authenticate(env, req), await readJsonObject(req)),
 
   'POST /api/tester/plan': async (req, env) => setTesterPlan(env, await authenticate(env, req), await readJsonObject(req)),
 };

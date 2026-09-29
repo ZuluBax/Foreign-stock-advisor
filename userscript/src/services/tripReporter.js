@@ -3,6 +3,8 @@
 // in the browser (tripLog) AND sent here. A report that fails to send is kept and retried on the next
 // landing or page load, briefly — the server refuses reports older than 6 hours anyway.
 
+import { createSendQueue } from './sendQueue.js';
+
 const PENDING_KEY = 'tfsfa.pendingTrips.v1';
 const MAX_PENDING = 10;
 const MAX_PENDING_AGE_MS = 6 * 3_600_000; // matches the server's MAX_AGE_MS
@@ -20,40 +22,5 @@ export function buildTripReport({ countryId, shop, flight, seenAt }) {
 }
 
 export function createTripReporter({ api, prefs, storage, now = () => Date.now() }) {
-  const pending = () => {
-    const v = storage.get(PENDING_KEY, []);
-    return (Array.isArray(v) ? v : []).filter((r) => now() - r.seenAt < MAX_PENDING_AGE_MS);
-  };
-  const enabled = () => prefs.load().shareTrips !== false && Boolean(prefs.getToken());
-  let flushing = false;
-
-  async function flush() {
-    if (flushing || !enabled()) return;
-    flushing = true;
-    try {
-      const left = [];
-      for (const r of pending()) {
-        try {
-          await api.reportTrip(r);
-        } catch (err) {
-          // 4xx other than 429 = the server will never take it (bad/old report): drop it.
-          if (!err?.status || err.status >= 500 || err.status === 429) left.push(r);
-        }
-      }
-      storage.set(PENDING_KEY, left.slice(-MAX_PENDING));
-    } finally {
-      flushing = false;
-    }
-  }
-
-  return {
-    flush,
-    /** Queue a report and try to send everything waiting. Does nothing while sharing is off. */
-    async send(report) {
-      if (prefs.load().shareTrips === false) return;
-      storage.set(PENDING_KEY, [...pending(), report].slice(-MAX_PENDING));
-      await flush();
-    },
-    pendingCount: () => pending().length,
-  };
+  return createSendQueue({ key: PENDING_KEY, max: MAX_PENDING, maxAgeMs: MAX_PENDING_AGE_MS, timeOf: (r) => r.seenAt, post: (r) => api.reportTrip(r), prefs, storage, now });
 }

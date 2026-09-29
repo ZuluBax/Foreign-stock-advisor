@@ -166,6 +166,19 @@
   once the leave window passed; only the notification said go. Now inside the leave window (+1..+4 landing) the
   label is green "🟢 LEAVE NOW — best time to fly" with a green "Fly now" line (both paths). Checked on screen.
 
+## Per-shelf landing aim + player restock sightings (v0.25.0, 2026-09-29) — owner request — worker LIVE (e0d1d6d4), migration 0007 applied, GreasyFork upload pending
+- Owner picked "land where stock was found most often" (cap +5 min) and "learn from players' shop pages".
+  Details and numbers: docs/prediction-model.md. Walk-forward: got stock 39% -> 52% (all shelves), Xanax 41% -> 45%.
+- Live aims on 2026-09-29 (Xanax): Japan +1 (35%, 46 guesses, after the −4 min bias shift), South Africa +5 (30%, 23);
+  Canada and UK too few guesses -> +5 fallback. Chances are low: the guesses themselves are the limit.
+- Best trips reads a 2,000-row sample across all shelves, so a quiet shelf may show +5 there while its item card
+  shows a measured aim. Harmless for now; fix by caching aims if players notice.
+- Sightings: script re-reads an open shop every 15 s (SHOP_RECHECK_MS in main.js) so "still 0" stays fresh.
+  Trust rule (owner): used only when the feed saw the same restock. **Next:** an admin view of UNUSED sightings —
+  they may be restocks bought out between feed reports (the suspected cause of 30+ min "late" misses). Not built.
+- Sell-out sightings (stock -> 0) would sharpen shelf lives the same way. Not built.
+- Privacy wording updated in the panel (TOS box + switch label) and docs/greasyfork-description.md: paste on upload.
+
 ## "Restocked" alerts only in the country you're in (v0.24.2, 2026-09-29) — owner bug report — GreasyFork upload pending
 - Owner: in Torn (not flying) a "restocked" alert is useless: the shelf is sold out again before you could land.
   Now 🟢 restocked only fires for a watched item in the country you're standing in (`abroadIn`); in Torn you get

@@ -16,7 +16,7 @@ import { oops, oopsBox } from './oops.js';
 
 // Torn API ToS requires this disclosure wherever a key is requested.
 const TOS_ROWS = [
-  ['Data storage', 'Your Torn user ID and subscription status. Your key is stored only as a one-way hash. If "Share trip reports" is on: when you landed abroad and what the shop showed, deleted after 28 days (you can turn this off in ⚙ Settings).'],
+  ['Data storage', 'Your Torn user ID and subscription status. Your key is stored only as a one-way hash. If "Share trip reports" is on: when you landed abroad, what the shop showed, and restocks you saw happen on the shop page, deleted after 28 days (you can turn this off in ⚙ Settings).'],
   ['Data sharing', 'Nobody. Your data is not sold or shared.'],
   ['Purpose of use', 'Confirm who you are so your settings and any Premium access follow you. Trip reports are used only to check and improve restock predictions.'],
   ['Key storage', 'Hashed on our server; not kept in your browser after sign-in.'],
@@ -407,7 +407,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
           type: 'checkbox', checked: state.shareTrips !== false, 'aria-label': 'Share trip reports',
           onchange: (e) => { state = prefs.update({ shareTrips: e.target.checked }); render(); },
         }),
-        ' Share trip reports (when you landed + what the shop showed) to help improve predictions. Needs sign-in.'),
+        ' Share trip reports (when you landed, what the shop showed, and restocks you see happen there) to help improve predictions. Needs sign-in.'),
       tripsView(list.slice(-10).reverse(), getDestination),
       list.length ? h('button', { class: 'btn secondary', onclick: () => { trips.clear(); render(); } }, 'Clear history') : null);
   }

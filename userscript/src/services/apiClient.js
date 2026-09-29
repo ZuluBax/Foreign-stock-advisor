@@ -80,6 +80,8 @@ export function createApiClient({ baseUrl, transport, getToken, timeoutMs = 10_0
     shelfLives: () => request('GET', '/api/shelf-lives'),
     /** A landing abroad (only when the player's "share trip reports" switch is on). */
     reportTrip: (report) => request('POST', '/api/trips', report, { auth: true }),
+    /** A restock seen live on the open shop page (same switch as trip reports). */
+    reportSighting: (sighting) => request('POST', '/api/sightings', sighting, { auth: true }),
     /** Whole-site accuracy of every model (public). */
     accuracy: () => request('GET', '/api/accuracy'),
   };

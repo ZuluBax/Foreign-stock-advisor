@@ -65,6 +65,23 @@ node scripts/export-d1.mjs && npm run benchmark -- --data data/d1   # from the W
 Each item needs at least 3 confirmed restocks before it's scored. Expect about 1–2 weeks of
 recording before the numbers mean much.
 
+## Landing aim per shelf (2026-09-29)
+
+Guesses made 1–2 h ahead miss both ways, so a fixed "land +1" found stock only ~40% of the time and left ~half
+of players standing abroad before the restock. `bestLandingAim` replays each shelf's own scored guesses (made
+20+ min ahead) against how long each restock's stock lasted and picks the landing offset (+1..+5, owner cap) that
+found stock most often; fewer than 15 usable guesses = +5 fallback. Walk-forward check
+(`node scripts/landing-backtest.mjs`, 3,424 guesses): got stock 39% -> 52%, landed before the restock 49% -> 33%,
+sold out 13% -> 15%. Xanax alone (95 guesses): 41% -> 45%. A fixed +5 scored about the same overall (52%); the
+per-shelf aim is kept because it can move a shelf earlier once its own history shows that works.
+
+## Restock sightings (2026-09-29)
+
+The feed brackets a restock between two reports and records the middle. Players' open shop pages update live,
+so the script sends "0 at X, in stock at Y" (`POST /api/sightings`). The recorder uses the tightest sighting
+that overlaps the feed's own bracket (±3/+1 min slack, ≤5 min wide, narrower than the feed's) as the restock
+time; sightings matching no feed restock are stored unused — possibly restocks bought out between reports.
+
 ## Next
 
 - Ensemble weighted by measured per-item performance, once enough is scored.

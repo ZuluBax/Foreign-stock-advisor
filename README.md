@@ -10,7 +10,7 @@ GreasyFork: https://greasyfork.org/en/scripts/597089-torn-foreign-stock-flight-a
 
 Full product spec: `docs/spec.md` (the original brief). **Where things stand and what's next: `TODO.md`.**
 
-## What it does (v0.24.2)
+## What it does (v0.25.0)
 
 | Feature | Plan |
 |---|---|
@@ -28,8 +28,13 @@ Full product spec: `docs/spec.md` (the original brief). **Where things stand and
 | Trip reports sent on landing (switch in ⚙ Settings, on by default) | Free |
 | Admin section; desktop alert if the server's stock recorder stops | Admins only |
 
-- **Landing rule (owner, 2026-09-24; aim +1 since 2026-09-26):** land 1–4 min after the restock, "Leave at" aims +1. Early = standing abroad with
-  cash (mugged); late = empty shelf. `LANDING_WINDOW` in `prediction-engine/src/flight.ts`.
+- **Landing rule (owner 2026-09-24, per-shelf aim since 2026-09-29):** "Leave at" aims for the landing time (+1..+5 min
+  after the predicted restock) that found stock most often on that shelf's own past guesses (`bestLandingAim` in
+  `prediction-engine/src/accuracy.ts`); +5 when a shelf has too little history. Early = standing abroad with cash
+  (mugged); late = empty shelf. Window and fallback: `landingWindow` / `LANDING_WINDOW` in `prediction-engine/src/flight.ts`.
+- **Restock sightings** (2026-09-29): a shelf going 0 -> stock on a player's open shop page is sent to the server
+  (same "Share trip reports" switch). The recorder uses it for the restock time only when the feed saw the same
+  restock (`worker/src/collector/sightings.ts`); the rest are kept for review. Deleted after 28 days.
 - **Long flights** (flight longer than the gap between restocks, e.g. Japan by Airstrip) need a
   "two restocks ahead" guess. These are the least reliable; the panel labels them "less certain".
 - **Xanax guesses are shifted** by each shelf's usual miss (`BIAS_SHIFT_ITEMS`), shown in the panel
@@ -52,7 +57,7 @@ Full product spec: `docs/spec.md` (the original brief). **Where things stand and
 | `docs/` | `deployment.md` (ops), `prediction-model.md`, `torn-pages.md` (observed Torn layouts), `greasyfork-description.md` |
 
 API routes: `GET /api/health`, `/api/config`, `/api/stock`, `/api/item`, `/api/accuracy`,
-`/api/predictions`, `/api/user`, `/api/admin/summary`; `POST /api/auth/validate`, `/api/tester/plan`.
+`/api/predictions`, `/api/user`, `/api/admin/summary`; `POST /api/auth/validate`, `/api/tester/plan`, `/api/trips`, `/api/sightings`.
 
 Scripts:
 

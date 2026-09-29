@@ -1,4 +1,5 @@
 // Data retention (owner decision 2026-09-25): trip reports are deleted automatically after 28 days.
+// Restock sightings (2026-09-29) are shared under the same switch and kept for the same 28 days.
 // Players are told this in the panel's key/privacy box and the GreasyFork description — keep them in
 // sync if this changes.
 
@@ -11,9 +12,12 @@ export const RETENTION_MINUTE_OF_DAY = 3 * 60 + 11;
 
 export const retentionDue = (now: number) => Math.floor(now / 60_000) % 1440 === RETENTION_MINUTE_OF_DAY;
 
-/** Deletes trip reports older than the retention period. Returns how many were removed. */
+/** Deletes trip reports and restock sightings older than the retention period. Returns how many were removed. */
 export async function deleteOldTripReports(env: Env, now = Date.now()): Promise<number> {
   const cutoff = now - TRIP_REPORT_RETENTION_DAYS * 86_400_000;
-  const res = await env.DB.prepare('DELETE FROM trip_reports WHERE created_at < ?').bind(cutoff).run();
-  return res.meta?.changes ?? 0;
+  const [trips, sightings] = await env.DB.batch([
+    env.DB.prepare('DELETE FROM trip_reports WHERE created_at < ?').bind(cutoff),
+    env.DB.prepare('DELETE FROM restock_sightings WHERE created_at < ?').bind(cutoff),
+  ]);
+  return (trips!.meta?.changes ?? 0) + (sightings!.meta?.changes ?? 0);
 }
