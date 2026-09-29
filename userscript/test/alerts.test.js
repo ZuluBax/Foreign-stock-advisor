@@ -37,7 +37,7 @@ function setup({ t = 1_000 * MIN, sharedStorage = memStorage(), tabId = 'tab1', 
 
 describe('alerts', () => {
   it('sends one "restocked" alert when a watched empty shelf restocks', async () => {
-    const { alerter, notify, clock, w } = setup();
+    const { alerter, notify, clock, w } = setup({ abroadIn: () => 'jap' });
     await alerter.check(); // first sighting: empty, no alert
     w.setQty(250);
     clock.t += MIN;
@@ -51,7 +51,7 @@ describe('alerts', () => {
 
   it('sends no "restocked" alert while flying, and none late after landing (owner, 2026-09-28)', async () => {
     let flying = true;
-    const { alerter, notify, clock, w } = setup({ inAir: () => flying });
+    const { alerter, notify, clock, w } = setup({ inAir: () => flying, abroadIn: () => 'jap' }) // lands in Japan;
     await alerter.check();
     w.setQty(250);
     clock.t += MIN;
@@ -70,6 +70,17 @@ describe('alerts', () => {
     expect(notify).toHaveBeenCalledTimes(1);
   });
 
+  it('no "restocked" alert in Torn or in another country: you could not get there in time (owner, 2026-09-29)', async () => {
+    for (const where of [null, 'uk']) {
+      const { alerter, notify, clock, w } = setup({ abroadIn: () => where });
+      await alerter.check();
+      w.setQty(250);
+      clock.t += MIN;
+      await alerter.check();
+      expect(notify).not.toHaveBeenCalled();
+    }
+  });
+
   it('asks for fresh stock at the start of every check (no cached copy can delay a restock alert)', async () => {
     const { alerter, w } = setup();
     w.stock.refresh = vi.fn(async () => {});
@@ -83,7 +94,7 @@ describe('alerts', () => {
   });
 
   it('does not call a blip (a few units flagged by the server) a restock', async () => {
-    const { alerter, notify, clock, w } = setup();
+    const { alerter, notify, clock, w } = setup({ abroadIn: () => 'jap' });
     await alerter.check();
     w.setQty(1, true);
     clock.t += MIN;
@@ -112,7 +123,7 @@ describe('alerts', () => {
     });
 
     it('the feed catching up a minute later (even after a stale 0) does not alert again', async () => {
-      const { alerter, notify, clock, w } = setup();
+      const { alerter, notify, clock, w } = setup({ abroadIn: () => 'jap' });
       await alerter.check(); // feed: empty
       alerter.onShopPage('jap', page(2334)); // page: restocked -> alert
       clock.t += 30_000;
@@ -231,8 +242,8 @@ describe('alerts', () => {
     expect(notify.mock.calls.map((c) => c[0])).not.toContain('⏰ Xanax restock soon — Japan');
   });
 
-  it('Free users (no prediction) still get restock alerts, never "time to leave"', async () => {
-    const { alerter, notify, clock, w } = setup();
+  it('Free users (no prediction) get restock alerts in the country they are in, never "time to leave"', async () => {
+    const { alerter, notify, clock, w } = setup({ abroadIn: () => 'jap' });
     await alerter.check();
     w.setQty(5);
     clock.t += MIN;
@@ -243,8 +254,8 @@ describe('alerts', () => {
   it('with two Torn tabs open, only one alert is sent', async () => {
     const shared = memStorage();
     const w = world();
-    const a = setup({ sharedStorage: shared, tabId: 'A', w });
-    const b = setup({ sharedStorage: shared, tabId: 'B', w });
+    const a = setup({ sharedStorage: shared, tabId: 'A', w, abroadIn: () => 'jap' });
+    const b = setup({ sharedStorage: shared, tabId: 'B', w, abroadIn: () => 'jap' });
     b.clock.t = a.clock.t;
     await a.alerter.check();
     w.setQty(100);

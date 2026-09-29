@@ -16,7 +16,7 @@ A small floating panel on Torn. **Informational only:** it never flies, buys, se
 - **Works in Torn PDA** (phone app) — sign in with one tap using the key you already gave Torn PDA
 - **Profit per trip** — reads your carry limit automatically when you're in a foreign shop
 - **✈ Best trips right now** — the 10 most profitable items (profit per hour) likely still in stock when you land if you leave now, checked against how fast each shelf sells out
-- **Restock alerts** — star up to 10 items and get a notification when they come back (while a Torn tab is open). Standing in the shop? The alert comes the moment the page shows the restock. Alerts stay on screen until you click them — send a test one from ⚙ Settings
+- **Restock alerts** — star up to 10 items and get a notification when they come back while you're in that country (while a Torn tab is open). From Torn the shelf would be empty again before you landed, so there you get "time to leave" alerts instead (Premium). Standing in the shop? The alert comes the moment the page shows the restock. Alerts stay on screen until you click them — send a test one from ⚙ Settings
 - **Trip history** — your trips are logged automatically
 - **✈ In the air** — while you fly, see when you land (with Premium: whether you'll land early, on time or late for the restock)
 - **Cash to take** — how much money to carry for a full load, at the highest likely price

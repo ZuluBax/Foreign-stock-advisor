@@ -1,7 +1,9 @@
 // Watched-item alerts. Runs in every Torn tab, but a shared lock in GM storage means only one tab
 // checks per cycle and each alert is sent once. Only our own Worker is contacted.
 //
-//   🟢 restocked       — free: from the all-countries stock list the panel already uses (cheap).
+//   🟢 restocked       — free: from the all-countries stock list the panel already uses (cheap). Only for
+//                        the country you're standing in (owner, 2026-09-29): from Torn or anywhere else,
+//                        the shelf is usually sold out again before you could get there.
 //   🚨 time to leave   — Premium: needs a prediction, fetched at most every 30 min per watched empty
 //                        shelf (lite item call; every 5 min in the last 20 min before leaving), never
 //                        every minute, to keep D1 reads low. One per empty spell. Sent at the time
@@ -115,7 +117,8 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
       const qty = row.blip ? 0 : row.qty;
       const prevQty = st.seen[key];
       st.seen[key] = qty;
-      if (prevQty === 0 && qty > 0 && !flying && !recentlyAlerted(st, key) && once(st, `restock:${key}:${country.updatedAt}`)) {
+      const here = w.country === standingIn; // never true while flying
+      if (prevQty === 0 && qty > 0 && here && !recentlyAlerted(st, key) && once(st, `restock:${key}:${country.updatedAt}`)) {
         st.restockAt[key] = now();
         notify(`🟢 ${row.name} restocked — ${place}`, `${row.qty.toLocaleString('en-US')} in stock at $${row.price.toLocaleString('en-US')}.`);
       }
@@ -128,7 +131,6 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
       // also skips the prediction fetch, saving server reads for the whole flight.
       if (flying) continue;
       const flightMinutes = flightMinutesFor(w.country, method);
-      const here = w.country === standingIn;
       let p = st.preds[key];
       if (!p || now() - p.fetchedAt > refreshAfterMs(p, flightMinutes, here)) {
         try {

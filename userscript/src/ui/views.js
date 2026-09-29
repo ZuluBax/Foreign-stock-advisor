@@ -358,7 +358,7 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
         ? h('button', {
             class: `watch${watched ? ' on' : ''}`,
             'aria-pressed': String(watched),
-            title: watched ? 'Stop alerts for this item' : 'Alert me when this restocks (and, with Premium, when to leave)',
+            title: watched ? 'Stop alerts for this item' : "Alert me when this restocks while I'm in this country (and, with Premium, when to leave)",
             onclick: onToggleWatch,
           }, watched ? '★ Watching' : '☆ Watch')
         : null),

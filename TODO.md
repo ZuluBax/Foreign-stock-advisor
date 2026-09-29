@@ -166,6 +166,13 @@
   once the leave window passed; only the notification said go. Now inside the leave window (+1..+4 landing) the
   label is green "🟢 LEAVE NOW — best time to fly" with a green "Fly now" line (both paths). Checked on screen.
 
+## "Restocked" alerts only in the country you're in (v0.24.2, 2026-09-29) — owner bug report — GreasyFork upload pending
+- Owner: in Torn (not flying) a "restocked" alert is useless: the shelf is sold out again before you could land.
+  Now 🟢 restocked only fires for a watched item in the country you're standing in (`abroadIn`); in Torn you get
+  only "time to leave" (Premium). Also none for another country when you're abroad.
+- Trade-off: Free players in Torn now get no alerts at all (time to leave is Premium). Fine while Premium is free
+  for everyone (to 31 Oct 2026); revisit when that ends.
+
 ## Item categories filter (v0.24.0, 2026-09-29) — owner request — worker LIVE (64e1e69e), GreasyFork upload pending (with 0.22–0.23)
 - Chips under the stock filter: All + only the categories that country sells. Owner's list: Plushies, Flowers,
   Drugs, Weapons, Temporary, Defensive, Other. Saved pick in prefs `category`; a pick the country doesn't sell = All.
