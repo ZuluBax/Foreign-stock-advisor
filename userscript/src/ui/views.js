@@ -75,6 +75,17 @@ function checkLine(check, itemName, premiumRequired) {
   }
 }
 
+// Item categories (owner, 2026-09-28); ids match the Worker's itemCategory().
+export const CATEGORIES = [
+  ['plushie', 'Plushies'],
+  ['flower', 'Flowers'],
+  ['drug', 'Drugs'],
+  ['weapon', 'Weapons'],
+  ['temporary', 'Temporary'],
+  ['defensive', 'Defensive'],
+  ['other', 'Other'],
+];
+
 export const FILTERS = [
   ['all', 'All'],
   ['in', 'In stock'],
@@ -100,9 +111,14 @@ export function bestInStockId(items, capacity = null, fee = 0) {
 }
 
 /** Item list for one country. */
-export function itemList({ country, loading = false, filter, selectedId, onSelect, onFilter, now, watched = new Set(), sort = 'name', onSort = null, capacity = null, fee = 0 }) {
+export function itemList({ country, loading = false, filter, category = 'all', onCategory = null, selectedId, onSelect, onFilter, now, watched = new Set(), sort = 'name', onSort = null, capacity = null, fee = 0 }) {
   if (!country) return h('div', { class: 'status unknown' }, loading ? 'Loading…' : 'No data for this country yet.');
-  const items = country.items.filter((i) => filter === 'in' ? i.qty > 0 : filter === 'out' ? i.qty === 0 : true);
+  // Only the categories this country sells get a chip. A saved pick the country doesn't sell counts as All.
+  const present = CATEGORIES.filter(([id]) => country.items.some((i) => i.category === id));
+  const cat = present.some(([id]) => id === category) ? category : 'all';
+  const items = country.items
+    .filter((i) => filter === 'in' ? i.qty > 0 : filter === 'out' ? i.qty === 0 : true)
+    .filter((i) => cat === 'all' || i.category === cat);
   const byProfit = sort === 'profit';
   // Worked out from every item, not just the filtered ones, so the 💰 never moves when filtering.
   const bestId = bestInStockId(country.items, capacity, fee);
@@ -120,6 +136,11 @@ export function itemList({ country, loading = false, filter, selectedId, onSelec
     onSort
       ? h('button', { class: `chip sort${byProfit ? ' on' : ''}`, 'aria-pressed': String(byProfit), title: 'Sort by profit per item (Torn market value − price abroad)', onclick: () => onSort(byProfit ? 'name' : 'profit') }, byProfit ? 'Sort: Profit' : 'Sort: Name')
       : null);
+  // No chips before the server knows categories (older server, or its first hourly Torn read pending).
+  const catChips = onCategory && present.length
+    ? h('div', { class: 'chips cats', role: 'group', 'aria-label': 'Item category' },
+        [['all', 'All'], ...present].map(([id, label]) => h('button', { class: `chip${cat === id ? ' on' : ''}`, 'aria-pressed': String(cat === id), onclick: () => onCategory(id) }, label)))
+    : null;
   const list = h('div', { class: 'list', role: 'list' },
     items.length === 0
       ? h('div', { class: 'small pad' }, 'Nothing matches this filter.')
@@ -137,7 +158,7 @@ export function itemList({ country, loading = false, filter, selectedId, onSelec
         byProfit
           ? h('span', { class: `price ${(profitEach(i.marketPrice, i.price) ?? 0) >= 0 ? 'gain' : 'loss'}` }, profitEach(i.marketPrice, i.price) === null ? '–' : signedMoney(profitEach(i.marketPrice, i.price)))
           : h('span', { class: 'price' }, fmtMoney(i.price)))));
-  return h('div', {}, meta, chips, list);
+  return h('div', {}, meta, chips, catChips, list);
 }
 
 /** Best trips: will it still be there when you land (see stockCheck in util/bestTrips.js)? */

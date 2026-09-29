@@ -13,6 +13,8 @@ export const DEFAULT_PREFS = Object.freeze({
   itemId: 206, // Torn item id (Xanax)
   travelMethod: 'standard',
   filter: 'all',
+  /** Item category chip: 'all' or an id from CATEGORIES in ui/views.js. */
+  category: 'all',
   /** Watched shelves for alerts: [{ country, itemId, name }] */
   watches: [],
   /** How many items the player can carry per trip (they enter it; we don't guess). */

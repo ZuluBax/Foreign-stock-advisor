@@ -10,11 +10,12 @@ GreasyFork: https://greasyfork.org/en/scripts/597089-torn-foreign-stock-flight-a
 
 Full product spec: `docs/spec.md` (the original brief). **Where things stand and what's next: `TODO.md`.**
 
-## What it does (v0.23.0)
+## What it does (v0.24.0)
 
 | Feature | Plan |
 |---|---|
 | Stock, prices, profit per item / per trip, "best trips right now" | Free |
+| Category filter per country: Plushies, Flowers, Drugs, Weapons, Temporary, Defensive, Other (from Torn's item types) | Free |
 | Restock prediction + "leave at" time, confidence, measured accuracy | Premium (Beta) |
 | ⭐ Watch list: "restocked" alerts (free; instant from the shop page when you are in it), "time to leave" alerts (Premium) and, when already standing in that country, "restock soon" 10 min before the predicted restock (Premium). Alerts stay until clicked; test button in ⚙ Settings | Free / Premium |
 | Learns the player's real flight times from Torn's Travel Agency page | Free |

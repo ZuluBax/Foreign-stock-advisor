@@ -166,6 +166,14 @@
   once the leave window passed; only the notification said go. Now inside the leave window (+1..+4 landing) the
   label is green "🟢 LEAVE NOW — best time to fly" with a green "Fly now" line (both paths). Checked on screen.
 
+## Item categories filter (v0.24.0, 2026-09-29) — owner request — worker LIVE (64e1e69e), GreasyFork upload pending (with 0.22–0.23)
+- Chips under the stock filter: All + only the categories that country sells. Owner's list: Plushies, Flowers,
+  Drugs, Weapons, Temporary, Defensive, Other. Saved pick in prefs `category`; a pick the country doesn't sell = All.
+- Source: the hourly Torn /torn/items call the Worker already makes (no extra Torn calls). Mapping checked against
+  Torn's OpenAPI spec 2026-09-28: type Weapon + sub_type Temporary = Temporary, other Weapon = Weapons,
+  Armor = Defensive, Plushie/Flower/Drug as named, everything else = Other. `itemCategory` in worker/src/collector/market.ts.
+- Needs TORN_MARKET_KEY (already set). Without categories the chip row simply doesn't show.
+
 ## "Restock soon" alert when already abroad (v0.23.0, 2026-09-28) — owner request — GreasyFork upload pending (with 0.22.x)
 - Owner: once landed in Japan, an alert ~10 min before the restock gives time to get the cash to buy. Premium
   (needs the prediction), watched items only, only for the country you're standing in, once per empty spell.

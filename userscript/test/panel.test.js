@@ -670,6 +670,38 @@ describe('panel', () => {
     });
   });
 
+  describe('item categories (owner, 2026-09-28)', () => {
+    const withCategories = () => {
+      const stock = fakeStock();
+      const orig = stock.country;
+      stock.country = vi.fn(async (id) => {
+        const c = await orig(id);
+        return c && { ...c, items: c.items.map((i, n) => ({ ...i, category: n === 0 ? 'drug' : 'plushie' })) };
+      });
+      return stock;
+    };
+    const rows = () => [...lastShadow.querySelectorAll('.item-row .name')].map((e) => e.textContent);
+
+    it('shows a chip per category the country sells, and filters the list', async () => {
+      mount(withCategories());
+      await flush();
+      const chips = [...lastShadow.querySelectorAll('.chips.cats .chip')].map((b) => b.textContent);
+      expect(chips).toEqual(['All', 'Plushies', 'Drugs']); // Torn's order, only what Japan sells
+      const all = rows().length;
+      [...lastShadow.querySelectorAll('.chips.cats .chip')].find((b) => b.textContent === 'Drugs').click();
+      await flush();
+      expect(rows()).toHaveLength(1);
+      expect(prefs.load().category).toBe('drug');
+      expect(all).toBeGreaterThan(1);
+    });
+
+    it('shows no category chips when the server sends no categories', async () => {
+      mount(fakeStock());
+      await flush();
+      expect(lastShadow.querySelector('.chips.cats')).toBeNull();
+    });
+  });
+
   describe('flight tracker (✈ in the air)', () => {
     const flying = (flight) => ({ entries: () => [], clear: vi.fn(), currentFlight: () => flight });
     const toJapan = (arrivalMin) => ({ type: 'flight', from: 'Torn', to: 'Tokyo', countryId: 'jap', arrivalAt: NOW + arrivalMin * MIN });

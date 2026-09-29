@@ -70,13 +70,13 @@ export async function getStock(env: Env, url: URL, now = Date.now()): Promise<Re
   const state = await loadState(env);
   if (!state) noData();
 
-  const byCountry = new Map<string, { id: number; name: string; qty: number; price: number; marketPrice: number | null; blip?: true }[]>();
+  const byCountry = new Map<string, { id: number; name: string; qty: number; price: number; marketPrice: number | null; category: string | null; blip?: true }[]>();
   for (const [key, [qty, price]] of Object.entries(state.shelves)) {
     const [country, idStr] = key.split(':');
     if (!country || (only && country !== only)) continue;
     const id = Number(idStr);
     // blip: a few units between restocks (see BLIP in the engine) — alerts must not call it a restock.
-    const row = { id, name: state.names[id] ?? `Item ${id}`, qty, price, marketPrice: marketPriceOf(state.market, id, now), ...(state.blips?.[key] ? { blip: true as const } : {}) };
+    const row = { id, name: state.names[id] ?? `Item ${id}`, qty, price, marketPrice: marketPriceOf(state.market, id, now), category: state.market?.categories?.[id] ?? null, ...(state.blips?.[key] ? { blip: true as const } : {}) };
     byCountry.set(country, [...(byCountry.get(country) ?? []), row]);
   }
   const countries = [...byCountry].map(([id, items]) => {

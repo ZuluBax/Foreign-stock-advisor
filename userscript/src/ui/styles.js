@@ -78,6 +78,7 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .warn { color: var(--warn); }
 .pad { padding: 6px 2px; }
 .chips { display: flex; gap: 4px; margin: 6px 0; }
+.chips.cats { flex-wrap: wrap; margin-top: 0; }
 .chip {
   all: unset; cursor: pointer; font-size: 11px; padding: 2px 8px; border-radius: 999px;
   border: 1px solid var(--line); color: var(--muted);

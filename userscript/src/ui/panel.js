@@ -599,6 +599,8 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
         selectedId: state.itemId,
         onSelect: selectItem,
         onFilter: (f) => { state = prefs.update({ filter: f }); render(); },
+        category: state.category ?? 'all',
+        onCategory: (c) => { state = prefs.update({ category: c }); render(); },
         now: t,
         capacity: state.capacity ?? null,
         fee: feeFor(state.tripFee),

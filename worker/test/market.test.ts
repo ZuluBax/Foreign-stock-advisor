@@ -1,6 +1,6 @@
 import { SELF, env, fetchMock } from 'cloudflare:test';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { AVG_MAX_AGE_MS, loadMarket, marketPriceFor, parseItemMarketAverage, parseMarketPrices, pickAverageBatch, refreshMarketIfDue } from '../src/collector/market';
+import { AVG_MAX_AGE_MS, itemCategory, loadMarket, marketPriceFor, parseItemMarketAverage, parseMarketPrices, pickAverageBatch, refreshMarketIfDue } from '../src/collector/market';
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 8, 23, 12, 7);
@@ -18,6 +18,27 @@ describe('market prices', () => {
   it('keeps positive prices for foreign items only', () => {
     expect(parseMarketPrices(tornItems(), new Set([206, 8]))).toEqual({ 206: 840000 });
     expect(() => parseMarketPrices({ nope: 1 }, new Set([206]))).toThrow();
+  });
+
+  it('maps Torn item types to the panel categories (owner list, 2026-09-28)', () => {
+    expect(itemCategory('Plushie', null)).toBe('plushie');
+    expect(itemCategory('Flower', null)).toBe('flower');
+    expect(itemCategory('Drug', null)).toBe('drug');
+    expect(itemCategory('Weapon', 'Rifle')).toBe('weapon');
+    expect(itemCategory('Weapon', 'Temporary')).toBe('temporary');
+    expect(itemCategory('Armor', null)).toBe('defensive');
+    expect(itemCategory('Medical', null)).toBe('other');
+    expect(itemCategory(undefined, undefined)).toBe('other');
+  });
+
+  it('stores categories from the same /torn/items call, and fills them in at once for an older row', async () => {
+    await env.DB.prepare("INSERT INTO collector_state (provider, state_json, updated_at) VALUES ('market', ?1, 1)")
+      .bind(JSON.stringify({ prices: { 206: 840000 }, fetchedAt: T0, lastAttemptAt: T0, error: null })).run();
+    const body = { items: [{ id: 206, name: 'Xanax', type: 'Drug', sub_type: null, value: { market_price: 840000 } }] };
+    const f = fetcherOf(body);
+    await refreshMarketIfDue(keyed, new Set([206]), T0 + MIN, f); // fetched an hour early: no categories yet
+    expect(f).toHaveBeenCalledTimes(1);
+    expect((await loadMarket(env.DB))!.categories).toEqual({ 206: 'drug' });
   });
 
   it('does nothing without the owner key (safe to deploy first)', async () => {

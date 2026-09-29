@@ -18,6 +18,28 @@ export interface MarketState {
   avg?: Record<string, { p: number; at: number }>;
   avgAttemptAt?: number;
   avgError?: string | null;
+  /** torn item id -> panel category (itemCategory). Missing on rows saved before 2026-09-28. */
+  categories?: Record<string, ItemCategory>;
+}
+
+// Panel filter categories (owner's list, 2026-09-28), from Torn API v2 /torn/items type + sub_type
+// (enums checked in Torn's OpenAPI spec, 2026-09-28): Weapon sub_type "Temporary" = Temporary,
+// other Weapons = Weapons, Armor = Defensive, anything not listed = Other.
+export type ItemCategory = 'plushie' | 'flower' | 'drug' | 'weapon' | 'temporary' | 'defensive' | 'other';
+const TYPE_TO_CATEGORY: Record<string, ItemCategory> = { Plushie: 'plushie', Flower: 'flower', Drug: 'drug', Armor: 'defensive' };
+
+export function itemCategory(type: unknown, subType: unknown): ItemCategory {
+  if (type === 'Weapon') return subType === 'Temporary' ? 'temporary' : 'weapon';
+  return TYPE_TO_CATEGORY[String(type)] ?? 'other';
+}
+
+/** Categories for the item ids we track abroad. */
+export function parseItemCategories(body: unknown, wanted: Set<number>): Record<string, ItemCategory> {
+  const out: Record<string, ItemCategory> = {};
+  for (const it of (body as any)?.items ?? []) {
+    if (Number.isInteger(it?.id) && wanted.has(it.id)) out[it.id] = itemCategory(it.type, it.sub_type);
+  }
+  return out;
 }
 
 // ---- Item Market averages (2026-09-26, idea from Torn Travel Companion) ------------------------------
@@ -87,7 +109,9 @@ export function parseMarketPrices(body: unknown, wanted: Set<number>): Record<st
 export async function refreshMarketIfDue(env: Env, wanted: Set<number>, now = Date.now(), fetcher: typeof fetch = fetch, buyPrices: Record<string, number> = {}) {
   if (!env.TORN_MARKET_KEY || wanted.size === 0) return { skipped: 'no key or no items' };
   const prev = await loadMarket(env.DB);
-  const due = !prev || (prev.error ? now - prev.lastAttemptAt >= RETRY_AFTER_FAILURE_MS : now - prev.fetchedAt >= REFRESH_MS);
+  // No categories yet (row saved before they existed): fetch now rather than wait up to an hour.
+  // After a failure the 15-min retry rule wins, so a broken key never means a Torn call every minute.
+  const due = !prev || (prev.error ? now - prev.lastAttemptAt >= RETRY_AFTER_FAILURE_MS : !prev.categories || now - prev.fetchedAt >= REFRESH_MS);
   const avgDue = !!prev && prev.fetchedAt > 0 && now - (prev.avgAttemptAt ?? 0) >= AVG_EVERY_MS && Object.keys(buyPrices).length > 0;
   if (!due && !avgDue) return { skipped: 'not due' };
   // One run does one kind of refresh; both write this same row, so never two at once.
@@ -103,6 +127,7 @@ export async function refreshMarketIfDue(env: Env, wanted: Set<number>, now = Da
     const body: any = await res.json();
     if (body?.error) throw new Error(`Torn API error ${body.error.code}: ${body.error.error}`);
     next.prices = parseMarketPrices(body, wanted);
+    next.categories = parseItemCategories(body, wanted);
     next.fetchedAt = now;
   } catch (err) {
     // Keep the last good prices; mark the error so the admin page shows it and we retry in 15 min.
