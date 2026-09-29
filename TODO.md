@@ -185,7 +185,8 @@
 ## While flying: no restock alerts, only the landing country (v0.22.1, 2026-09-28) — owner bug report — GreasyFork upload pending (with 0.22.0)
 - Owner: "restocked" alerts while in the air are wasted (nothing can be bought). Now paused while the flight is in
   the air (`inAir` in alerts.js); the shelf is still tracked, so a mid-flight restock does not alert late after landing.
-  "Time to leave" alerts are unchanged (owner: "only get a notification to fly out").
+  **v0.24.1 (2026-09-29, owner):** "time to leave" alerts pause while flying too (no one can take off mid-flight);
+  the prediction isn't fetched during the flight either.
 - Flying abroad: the panel locks to the landing country (no country picker, no Best trips) until landing time
   (`flyingAbroadTo` in flightTracker.js). Flights home and flights to a not-yet-known city stay unlocked.
 - Limit: we only know about a flight once Torn's travel page has been seen during it (same as the ✈ in-air box).

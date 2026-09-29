@@ -85,8 +85,9 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
     if (!watches.length || !takeLock()) return;
     const st = load();
     const method = prefs.load().travelMethod;
-    // In the air nothing can be bought, so a "restocked" alert is noise (owner, 2026-09-28). The shelf is
-    // still tracked (st.seen), so a restock that happened mid-flight doesn't alert late after landing.
+    // In the air nothing can be bought, so a "restocked" alert is noise (owner, 2026-09-28), and no one can
+    // leave, so "time to leave" waits too (2026-09-29). The shelf is still tracked (st.seen), so a restock
+    // that happened mid-flight doesn't alert late after landing.
     const flying = inAir();
     const standingIn = flying ? null : abroadIn();
     // One fresh stock read per check; every country() below reuses it. The panel refreshes on its
@@ -123,6 +124,9 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
         delete st.preds[key];
         continue;
       }
+      // No one can take off mid-flight, so "time to leave" waits too (owner, 2026-09-29). Skipping here
+      // also skips the prediction fetch, saving server reads for the whole flight.
+      if (flying) continue;
       const flightMinutes = flightMinutesFor(w.country, method);
       const here = w.country === standingIn;
       let p = st.preds[key];

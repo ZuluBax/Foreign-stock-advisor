@@ -161,6 +161,18 @@ describe('alerts', () => {
     expect(notify.mock.calls[0][1]).toContain('just after the predicted restock');
   });
 
+  it('sends no "time to leave" while flying, and asks the server nothing (owner, 2026-09-29)', async () => {
+    const w = world();
+    const t0 = 1_000 * MIN;
+    w.setPrediction({ model: 'empty-conditional', asOf: t0, optimal: t0 + 218 * MIN, earliest: t0 + 215 * MIN, latest: t0 + 221 * MIN, sampleSize: 20 });
+    const { alerter, notify, clock } = setup({ t: t0, w, inAir: () => true });
+    await alerter.check();
+    clock.t = t0 + 6 * MIN; // the leave moment from the test above
+    await alerter.check();
+    expect(notify).not.toHaveBeenCalled();
+    expect(w.stock.item).not.toHaveBeenCalled();
+  });
+
   it('re-checks the prediction every 5 min close to leave time, and still alerts only once', async () => {
     const w = world();
     const t0 = 1_000 * MIN;
