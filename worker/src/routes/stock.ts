@@ -5,6 +5,7 @@ import type { Env } from '../env';
 import { HttpError, json } from '../lib/http';
 import { emptyState, parseRestocks, type CollectorState } from '../collector/feeds';
 import { MARKET_ROW, marketPriceFor, type MarketState } from '../collector/market';
+import { HEALTH_ROW } from '../collector/health';
 import { authenticate, freePremiumUntil } from '../auth/sessions';
 import {
   DEFAULT_CONFIG,
@@ -36,9 +37,9 @@ const ACCURACY_SAMPLE = 400; // newest scored predictions for this shelf, all mo
 const COUNTRY_RE = /^[a-z]{3}$/;
 
 /** The recorder's current view of every shelf, plus hourly Torn market prices (profit). One query. */
-export async function loadState(env: Env): Promise<(CollectorState & { market: MarketState | null; recorderLastRunAt: number }) | null> {
-  const { results } = await env.DB.prepare('SELECT provider, state_json, updated_at FROM collector_state WHERE provider IN (?, ?)')
-    .bind(STOCK_SOURCE, MARKET_ROW)
+export async function loadState(env: Env): Promise<(CollectorState & { market: MarketState | null; recorderLastRunAt: number; recorderFeedFailingSince: number | null }) | null> {
+  const { results } = await env.DB.prepare('SELECT provider, state_json, updated_at FROM collector_state WHERE provider IN (?, ?, ?)')
+    .bind(STOCK_SOURCE, MARKET_ROW, HEALTH_ROW)
     .all<{ provider: string; state_json: string; updated_at: number }>();
   const parse = (p: string) => {
     const r = results.find((x) => x.provider === p);
@@ -54,7 +55,11 @@ export async function loadState(env: Env): Promise<(CollectorState & { market: M
   // When the recorder last saved: lets the admin's userscript notice a stopped cron (2026-09-24: it
   // stopped for 55 min with no alert, because the health check itself runs inside the cron).
   const recorderLastRunAt = results.find((x) => x.provider === STOCK_SOURCE)!.updated_at;
-  return { ...emptyState(), ...stock, market: parse(MARKET_ROW), recorderLastRunAt };
+  // The recorder saves its state every run, even when YATA has nothing new, so "nothing saved" means
+  // either the cron stopped or the YATA request itself failed. Only the cron needs a redeploy; a YATA
+  // outage (2026-10-02 12:52–13:02, and most nights ~03:00 UTC) just has to be waited out.
+  const failing = Number(parse(HEALTH_ROW)?.failingSince?.[STOCK_SOURCE]);
+  return { ...emptyState(), ...stock, market: parse(MARKET_ROW), recorderLastRunAt, recorderFeedFailingSince: Number.isFinite(failing) ? failing : null };
 }
 
 /** Market price for an item (fresh Item Market average, else Torn market value), or null when we have none. */
@@ -91,7 +96,7 @@ export async function getStock(env: Env, url: URL, now = Date.now()): Promise<Re
   });
   if (only && countries.length === 0) throw new HttpError(404, 'unknown_country', 'No data for that country.');
   return json(
-    { source: STOCK_SOURCE, generatedAt: now, countries, marketPricesAt: state.market?.fetchedAt || null, recorderLastRunAt: state.recorderLastRunAt, freePremiumUntil: (() => { const t = freePremiumUntil(env); return t !== null && now < t ? t : null; })() },
+    { source: STOCK_SOURCE, generatedAt: now, countries, marketPricesAt: state.market?.fetchedAt || null, recorderLastRunAt: state.recorderLastRunAt, recorderFeedFailingSince: state.recorderFeedFailingSince, freePremiumUntil: (() => { const t = freePremiumUntil(env); return t !== null && now < t ? t : null; })() },
     200,
     { 'Cache-Control': 'public, max-age=60' },
   );

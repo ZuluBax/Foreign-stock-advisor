@@ -44,6 +44,17 @@ describe('recorder watch (admins)', () => {
     expect(notify.mock.calls[1]).toEqual(['✅ Stock recorder running again', 'Gap: about 20 min of stock history missing.']);
   });
 
+  it('says "wait" rather than "redeploy" when YATA is failing (the 2026-10-02 12:52 gap: cron ran every minute)', async () => {
+    const { watch, notify, clock, stock } = setup();
+    stock.recorderFeedFailingSince = vi.fn(async () => T0 + MIN);
+    clock.t = T0 + 10 * MIN;
+    await watch.check();
+    expect(notify).toHaveBeenCalledTimes(1);
+    const [title, text] = notify.mock.calls[0];
+    expect(title).toBe('⚠️ YATA feed not answering');
+    expect(text).toMatch(/^No new stock for 10 min: YATA has been failing since \d\d:\d\d TCT\. Nothing to do, it usually comes back by itself\. Still down after an hour\?/);
+  });
+
   it('does nothing for players who are not admins (no requests either)', async () => {
     const { watch, notify, clock, stock } = setup({ isAdmin: false });
     clock.t = T0 + 30 * MIN;

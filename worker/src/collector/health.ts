@@ -5,6 +5,7 @@
 import type { Env } from '../env';
 import type { FeedResult } from './feeds';
 
+export const HEALTH_ROW = 'health';
 const FEED_DOWN_AFTER_MS = 10 * 60_000;
 const STALE_AFTER_MS = 30 * 60_000;
 const MISSED_RUNS_AFTER_MS = 10 * 60_000;

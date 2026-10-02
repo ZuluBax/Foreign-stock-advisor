@@ -166,7 +166,18 @@
   once the leave window passed; only the notification said go. Now inside the leave window (+1..+4 landing) the
   label is green "🟢 LEAVE NOW — best time to fly" with a green "Fly now" line (both paths). Checked on screen.
 
-## Per-shelf landing aim + player restock sightings (v0.25.0, 2026-09-29) — owner request — worker LIVE (e0d1d6d4), migration 0007 applied, GreasyFork upload pending
+## Recorder alert tells "YATA down" from "cron stopped" (v0.25.2, 2026-10-02) — owner bug report — worker LIVE (0ca53a64), GreasyFork upload pending
+- Alert "Last recorded 5 min ago, run triggers deploy" fired at ~12:57 UTC. Cloudflare cron history showed the cron ran every
+  minute (1–2 ms CPU); YATA was failing 12:52–13:02 UTC. A triggers deploy would not have helped.
+- The recorder saves its state every run even with no new reports, so "nothing saved" = cron stopped OR the YATA request failed.
+  `/api/stock` now returns `recorderFeedFailingSince` (health row `failingSince.yata`); the admin alert and banner say
+  "⚠️ YATA feed not answering … nothing to do" in that case (`recorderDownMessage` in userscript/src/services/recorderWatch.js).
+- Limit: if the cron stops during a YATA outage, failingSince stays frozen and the YATA wording sticks — the message says
+  "still down after an hour? run triggers deploy".
+- Also seen: YATA gaps of 10–40 min nearly every night ~03:00 UTC since 2026-09-25 (health events). Harmless, small history hole.
+- Cron history check (needs wrangler login): GraphQL `workersInvocationsScheduled` with the token from `npx wrangler auth token`.
+
+## Per-shelf landing aim + player restock sightings (v0.25.0, 2026-09-29) — owner request — worker LIVE (e0d1d6d4), migration 0007 applied, on GreasyFork
 - Owner picked "land where stock was found most often" (cap +5 min) and "learn from players' shop pages".
   Details and numbers: docs/prediction-model.md. Walk-forward: got stock 39% -> 52% (all shelves), Xanax 41% -> 45%.
 - Live aims on 2026-09-29 (Xanax): Japan +1 (35%, 46 guesses, after the −4 min bias shift), South Africa +5 (30%, 23);
@@ -182,14 +193,14 @@
 - Sell-out sightings (stock -> 0) would sharpen shelf lives the same way. Not built.
 - Privacy wording updated in the panel (TOS box + switch label) and docs/greasyfork-description.md: paste on upload.
 
-## "Restocked" alerts only in the country you're in (v0.24.2, 2026-09-29) — owner bug report — GreasyFork upload pending
+## "Restocked" alerts only in the country you're in (v0.24.2, 2026-09-29) — owner bug report — on GreasyFork
 - Owner: in Torn (not flying) a "restocked" alert is useless: the shelf is sold out again before you could land.
   Now 🟢 restocked only fires for a watched item in the country you're standing in (`abroadIn`); in Torn you get
   only "time to leave" (Premium). Also none for another country when you're abroad.
 - Trade-off: Free players in Torn now get no alerts at all (time to leave is Premium). Fine while Premium is free
   for everyone (to 31 Oct 2026); revisit when that ends.
 
-## Item categories filter (v0.24.0, 2026-09-29) — owner request — worker LIVE (64e1e69e), GreasyFork upload pending (with 0.22–0.23)
+## Item categories filter (v0.24.0, 2026-09-29) — owner request — worker LIVE (64e1e69e), on GreasyFork (with 0.22–0.23)
 - Chips under the stock filter: All + only the categories that country sells. Owner's list: Plushies, Flowers,
   Drugs, Weapons, Temporary, Defensive, Other. Saved pick in prefs `category`; a pick the country doesn't sell = All.
 - Source: the hourly Torn /torn/items call the Worker already makes (no extra Torn calls). Mapping checked against
@@ -197,7 +208,7 @@
   Armor = Defensive, Plushie/Flower/Drug as named, everything else = Other. `itemCategory` in worker/src/collector/market.ts.
 - Needs TORN_MARKET_KEY (already set). Without categories the chip row simply doesn't show.
 
-## "Restock soon" alert when already abroad (v0.23.0, 2026-09-28) — owner request — GreasyFork upload pending (with 0.22.x)
+## "Restock soon" alert when already abroad (v0.23.0, 2026-09-28) — owner request — on GreasyFork
 - Owner: once landed in Japan, an alert ~10 min before the restock gives time to get the cash to buy. Premium
   (needs the prediction), watched items only, only for the country you're standing in, once per empty spell.
   `HEADS_UP_MIN` in alerts.js. "Time to leave" is skipped for that country (you're already there).
@@ -205,7 +216,7 @@
   tripLog.js). The 6 h cap is because a trip home isn't always logged.
 - Aims at the prediction's middle; restocks can come ~5 min either side, so the alert can arrive ~5–15 min ahead.
 
-## While flying: no restock alerts, only the landing country (v0.22.1, 2026-09-28) — owner bug report — GreasyFork upload pending (with 0.22.0)
+## While flying: no restock alerts, only the landing country (v0.22.1, 2026-09-28) — owner bug report — on GreasyFork
 - Owner: "restocked" alerts while in the air are wasted (nothing can be bought). Now paused while the flight is in
   the air (`inAir` in alerts.js); the shelf is still tracked, so a mid-flight restock does not alert late after landing.
   **v0.24.1 (2026-09-29, owner):** "time to leave" alerts pause while flying too (no one can take off mid-flight);
@@ -214,7 +225,7 @@
   (`flyingAbroadTo` in flightTracker.js). Flights home and flights to a not-yet-known city stay unlocked.
 - Limit: we only know about a flight once Torn's travel page has been seen during it (same as the ✈ in-air box).
 
-## Best trips: still in stock when you land, top 10 (v0.22.0, 2026-09-27) — owner request — worker LIVE (d59e8287), GreasyFork upload pending
+## Best trips: still in stock when you land, top 10 (v0.22.0, 2026-09-27) — owner request — worker LIVE (d59e8287), on GreasyFork
 - Best trips now lists the 10 most profitable items (profit/hour) that should still be on the shelf when you land
   if you leave now. In-stock AND predicted-restock rows need chanceStillStocked ≥ 70% (MIN_LANDING_CHANCE in
   userscript/src/util/bestTrips.js), from each shelf's recent stock lives. Why: Japan Xanax sold out in ~1.5 min

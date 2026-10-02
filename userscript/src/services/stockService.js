@@ -92,6 +92,11 @@ export function createStockService({ api, now = () => Date.now(), ttlMs = 60_000
       const res = await cached('stock:all', () => api.stock());
       return Number.isFinite(res.recorderLastRunAt) ? res.recorderLastRunAt : null;
     },
+    /** Since when the recorder's YATA requests have been failing (same request); null when they work. */
+    async recorderFeedFailingSince() {
+      const res = await cached('stock:all', () => api.stock());
+      return Number.isFinite(res.recorderFeedFailingSince) ? res.recorderFeedFailingSince : null;
+    },
     /** Every country (same single request as country()). */
     async all() {
       const res = await cached('stock:all', () => api.stock());

@@ -311,7 +311,12 @@ describe('panel', () => {
     prefs.setToken('tok');
     mount(stock, { api: as(true) });
     await flush();
-    expect(lastShadow.querySelector('.recorder-down')?.textContent).toBe('⚠️ Recorder stopped — last recorded 12 min ago. Fix: in worker/ run "npx wrangler triggers deploy".');
+    expect(lastShadow.querySelector('.recorder-down')?.textContent).toBe('⚠️ Stock recorder stopped — Last recorded 12 min ago. Fix: in the worker folder run "npx wrangler triggers deploy".');
+
+    document.body.innerHTML = ''; // YATA failing, not our cron: no redeploy advice up front
+    mount({ ...stock, recorderFeedFailingSince: vi.fn(async () => NOW - 11 * MIN) }, { api: as(true) });
+    await flush();
+    expect(lastShadow.querySelector('.recorder-down')?.textContent).toMatch(/^⚠️ YATA feed not answering — No new stock for 12 min: YATA has been failing since \d\d:\d\d TCT\. Nothing to do/);
 
     document.body.innerHTML = '';
     mount(stock, { api: as(false) });

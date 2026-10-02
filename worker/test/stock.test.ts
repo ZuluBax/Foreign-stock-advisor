@@ -49,6 +49,15 @@ describe('GET /api/stock', () => {
     expect(jap.stale).toBe(false);
     expect(body.countries.find((c: any) => c.id === 'can').stale).toBe(true);
     expect(body.recorderLastRunAt).toBe(NOW); // the admin's "recorder stopped" check reads this
+    expect(body.recorderFeedFailingSince).toBeNull();
+  });
+
+  it('says since when YATA has been failing, so the admin alert can tell that apart from a stopped cron', async () => {
+    await seedState();
+    const health = { failingSince: { yata: NOW - 7 * MIN }, open: {}, events: [] };
+    await env.DB.prepare(`INSERT INTO collector_state (provider, state_json, updated_at) VALUES ('health', ?, ?)`).bind(JSON.stringify(health), NOW).run();
+    const body = await (await SELF.fetch('https://api.test/api/stock')).json<any>();
+    expect(body.recorderFeedFailingSince).toBe(NOW - 7 * MIN);
   });
 
   it('tells every panel when the free-Premium period ends, only while it is on', async () => {

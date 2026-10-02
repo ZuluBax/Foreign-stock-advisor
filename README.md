@@ -10,7 +10,7 @@ GreasyFork: https://greasyfork.org/en/scripts/597089-torn-foreign-stock-flight-a
 
 Full product spec: `docs/spec.md` (the original brief). **Where things stand and what's next: `TODO.md`.**
 
-## What it does (v0.25.1)
+## What it does (v0.25.2)
 
 | Feature | Plan |
 |---|---|
@@ -107,6 +107,7 @@ node scripts/dev-harness.mjs   # open http://127.0.0.1:5173, sign in with DEVdev
 
 | Symptom | What to do |
 |---|---|
+| Admin alert "⚠️ YATA feed not answering" | YATA is failing; our cron is fine. Wait: it usually comes back on its own (2026-10-02: 10 min; most nights ~03:00 UTC: 10–40 min). Still down after an hour? Run the triggers deploy below — the cron may have stopped too. |
 | Admin alert "⚠️ Stock recorder stopped" / red banner in the panel | In `worker/` run `npx wrangler triggers deploy`. Took ~5 min to recover on 2026-09-24. Cloudflare's cron history (GraphQL `workersInvocationsScheduled`) shows whether the cron ran at all. |
 | Health note "saved nothing between…" | Either the cron stopped, or it ran but YATA was down (runs of 1–2 ms CPU). The cron history tells which. |
 | Bad deploy | `npx wrangler rollback` in `worker/`, or redeploy an earlier git commit. |

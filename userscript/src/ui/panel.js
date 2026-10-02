@@ -7,7 +7,7 @@ import { itemList, itemDetail, adminView, accuracyLine, tripsView, bestTripsView
 import { flightCheck, flyingAbroadTo } from '../services/flightTracker.js';
 import { bestTrips } from '../util/bestTrips.js';
 import { MAX_WATCHES } from '../services/alerts.js';
-import { recorderLateMinutes } from '../services/recorderWatch.js';
+import { recorderLateMinutes, recorderDownMessage } from '../services/recorderWatch.js';
 import { flagEl } from './flags.js';
 import { tctDateWithLocal } from '../util/time.js';
 import { DESTINATIONS, TRAVEL_METHODS, getDestination, flightMinutesFor } from '../config/destinations.js';
@@ -101,6 +101,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
   let showBest = false;
   let allCountries = null;
   let recorderLastRunAt = null; // admins: banner when the server's recorder has stopped
+  let recorderFeedFailingSince = null; // ...and whether that is YATA failing rather than our cron
   let freePremiumUntil = null; // end of the free-Premium period while it is on (from /api/stock)
   let bestPredictions = null; // Map "country:itemId" -> { prediction, confidence }
   let bestPredictionsError = null;
@@ -578,7 +579,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     body.replaceChildren(...[
       inAirBox(t, selectedRow),
       recorderLate !== null
-        ? h('div', { class: 'recorder-down', role: 'alert' }, `⚠️ Recorder stopped — last recorded ${recorderLate} min ago. Fix: in worker/ run "npx wrangler triggers deploy".`)
+        ? h('div', { class: 'recorder-down', role: 'alert' }, (({ title, text }) => `${title} — ${text}`)(recorderDownMessage(recorderLate, recorderFeedFailingSince)))
         : null,
       // Free-Premium period (server's FREE_PREMIUM_UNTIL): tell players who aren't getting it yet.
       freePremiumUntil && !isPremium()
@@ -666,6 +667,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     try {
       country = await stock.country(state.destinationId);
       recorderLastRunAt = await stock.recorderLastRunAt?.().catch(() => null) ?? null;
+      recorderFeedFailingSince = await stock.recorderFeedFailingSince?.().catch(() => null) ?? null;
       freePremiumUntil = await stock.freePremiumUntil?.().catch(() => null) ?? null;
       error = null;
     } catch (err) {
