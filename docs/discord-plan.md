@@ -35,7 +35,8 @@ and gives them a **Verified** role (and a "Name [id]" nickname, depending on YAT
 ## Before any code: blockers
 1. **Data permission.** Stock comes from **YATA** and **Prometheus**, approved for the userscript.
    Showing it to thousands on Discord is a new use, and Prometheus is itself a Discord bot (partly a competitor).
-   → Message both owners and get a clear yes. **No yes, no bot.** Record the answer here with the date.
+   ✅ **Cleared 2026-10-15:** both the YATA and Prometheus owners said OK to use their data in the Discord
+   server/bot (owner's report). Still to confirm with YATA: using their bot to verify members here.
 2. **Torn rules.** Re-read Torn's rules on Discord bots and on sharing data built from API data.
    The bot is informational only: it never travels, buys or sells, and needs no Torn API key in v1.
 3. **Moderation plan.** Before opening to the public: server rules, Discord AutoMod, a FAQ channel,
@@ -120,7 +121,8 @@ after launch.
 4. **Later, maybe:** supporter role / donations if costs appear; per-player DMs; Torn key linking.
 
 ## Owner to-do (only you can do these)
-- [ ] Ask YATA and Prometheus owners about Discord use (blocker)
+- [x] Ask YATA and Prometheus owners about Discord use: OK from both (2026-10-15)
+- [ ] Confirm with YATA that their bot can verify members in this server
 - [ ] Check Torn's rules on bots and data sharing
 - [ ] Create the Discord server + application in the Discord Developer Portal
 - [ ] Add the YATA bot, set up `#verify`, the Verified role, and hide other channels from unverified members

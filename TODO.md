@@ -108,7 +108,7 @@
 
 ## Next
 - **Discord community server + bot** — plan agreed 2026-10-15, nothing built: `docs/discord-plan.md`.
-  Blocker first: YATA + Prometheus owners must OK Discord use of their data.
+  Data use OK'd by YATA + Prometheus owners (2026-10-15). Next: check Torn's bot rules, then build v1.
 - Collect ≥ 1–2 weeks, then read the benchmark and pick/weight models per item.
 - Ensemble weighted by measured accuracy per shelf; depletion model ("still in stock when I land?").
 - ~1 day in: pull real Xanax cycle counts per country and give dated estimates for LOW/MEDIUM/HIGH confidence.
