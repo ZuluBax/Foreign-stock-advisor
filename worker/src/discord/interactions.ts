@@ -6,6 +6,7 @@
 import type { Env } from '../env';
 import { HttpError, json } from '../lib/http';
 import { verifyDiscordSignature } from './verify';
+import { forgetCommand, settingsCommand, type CommandOption } from './settings';
 
 // https://discord.com/developers/docs/interactions/receiving-and-responding
 export const InteractionType = { PING: 1, APPLICATION_COMMAND: 2, AUTOCOMPLETE: 4 } as const;
@@ -18,7 +19,7 @@ const MAX_BODY_BYTES = 64 * 1024;
 
 interface Interaction {
   type: number;
-  data?: { name?: string };
+  data?: { name?: string; options?: CommandOption[] };
   /** Present in a server; absent in DMs. */
   member?: { roles?: string[]; user?: { id: string } };
   user?: { id: string };
@@ -51,7 +52,13 @@ export async function handleDiscordInteraction(req: Request, env: Env): Promise<
     if (verifiedRole && !(interaction.member.roles ?? []).includes(verifiedRole)) {
       return privateReply('Verify with the YATA bot in #verify first, then try again.');
     }
-    return privateReply(`\`/${interaction.data?.name ?? '?'}\` isn't ready yet. Coming soon!`);
+    const userId = interaction.member.user?.id;
+    if (!userId) throw new HttpError(400, 'no_user', 'Interaction has no user.');
+    const name = interaction.data?.name ?? '?';
+    const options = interaction.data?.options ?? [];
+    if (name === 'settings') return privateReply(await settingsCommand(env.DB, userId, options));
+    if (name === 'forget') return privateReply(await forgetCommand(env.DB, userId));
+    return privateReply(`\`/${name}\` isn't ready yet. Coming soon!`);
   }
 
   throw new HttpError(400, 'unknown_interaction', 'Unsupported interaction type.');

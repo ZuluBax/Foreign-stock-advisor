@@ -6,7 +6,10 @@ Status: **building v1** (2026-10-15). Owner decisions so far are marked ✅.
 1. ✅ **Front door** (2026-10-15): `POST /discord/interactions` in `worker/src/discord/`: Ed25519 signature check
    (401 on bad/missing), PING→PONG, DMs turned away, Verified-role gate (`DISCORD_VERIFIED_ROLE_ID`; unset = open
    while YATA is broken), every command answers "coming soon" privately. Tests: `worker/test/discord.test.ts`.
-2. ⬜ Player settings: `discord_settings` table, `/settings` (incl. travel book), `/forget`.
+2. ✅ **Player settings** (2026-10-15): migration 0008 `discord_settings`; `/settings` (travel, book, carry, fee;
+   no options = show), `/forget`. Command definitions live in `worker/src/discord/commands.ts` and reuse the
+   userscript's `TRAVEL_METHODS` / `FEE_OPTIONS` (worker tsconfig `allowJs`). `npm run release` now applies D1
+   migrations before deploying.
 3. ⬜ `/restock`, `/stock`, `/besttrips`, `/accuracy` with country/item autocomplete.
 4. ⬜ `npm run discord:register` (tells Discord the command list).
 5. ⬜ Release via `npm run release`; private beta.

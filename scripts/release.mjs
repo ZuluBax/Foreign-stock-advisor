@@ -85,6 +85,13 @@ try {
 
 step('4/6 Deploy Worker');
 try {
+  // New tables first: code that reads a missing table fails for every player. Already-applied
+  // migrations are skipped, so this is a no-op on most releases. Wrangler may ask to confirm.
+  run('npx wrangler d1 migrations apply tfsfa --remote', { cwd: 'worker' });
+} catch {
+  fail('Database migration failed. Nothing was deployed. Check the SQL in database/migrations.');
+}
+try {
   run('npx wrangler deploy', { cwd: 'worker' });
 } catch {
   fail('wrangler deploy failed. The old Worker is still live. Is wrangler logged in? (npx wrangler login)');

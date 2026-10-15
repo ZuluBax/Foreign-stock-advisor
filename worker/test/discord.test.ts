@@ -86,3 +86,51 @@ describe('POST /discord/interactions', () => {
     await expect(handleDiscordInteraction(await signedRequest({ type: 1 }), { ...env, DISCORD_PUBLIC_KEY: undefined })).rejects.toMatchObject({ status: 503 } satisfies Partial<HttpError>);
   });
 });
+
+const slash = (userId: string, name: string, options: { name: string; value: unknown }[] = []) => ({
+  type: 2,
+  data: { name, options },
+  member: { roles: ['111'], user: { id: userId } },
+});
+const reply = async (payload: unknown) => (await (await SELF.fetch(await signedRequest(payload))).json<any>()).data;
+
+describe('/settings and /forget', () => {
+  it('shows defaults before anything is saved', async () => {
+    const d = await reply(slash('1001', 'settings'));
+    expect(d.flags).toBe(64);
+    expect(d.content).toContain("haven't saved");
+    expect(d.content).toContain('Standard');
+  });
+
+  it('saves only the options given and keeps the rest', async () => {
+    await reply(slash('1002', 'settings', [{ name: 'travel', value: 'airstrip' }, { name: 'carry', value: 29 }]));
+    const d = await reply(slash('1002', 'settings', [{ name: 'book', value: true }]));
+    expect(d.content).toContain('✅ Saved');
+    expect(d.content).toContain('Airstrip');
+    expect(d.content).toContain('Travel book: **yes**');
+    expect(d.content).toContain('Carry: **29**');
+    const row = await env.DB.prepare('SELECT method, travel_book, capacity, fee FROM discord_settings WHERE discord_user_id = ?').bind('1002').first();
+    expect(row).toEqual({ method: 'airstrip', travel_book: 1, capacity: 29, fee: 'sale' });
+  });
+
+  it('rejects bad values even if Discord let them through, and saves nothing', async () => {
+    for (const bad of [{ name: 'travel', value: 'rocket' }, { name: 'carry', value: 0 }, { name: 'carry', value: 501 }, { name: 'carry', value: 2.5 }, { name: 'fee', value: 'free' }, { name: 'book', value: 'yes' }]) {
+      const d = await reply(slash('1003', 'settings', [bad]));
+      expect(d.content).toContain('❌');
+    }
+    const row = await env.DB.prepare('SELECT 1 FROM discord_settings WHERE discord_user_id = ?').bind('1003').first();
+    expect(row).toBeNull();
+  });
+
+  it('/forget deletes the row', async () => {
+    await reply(slash('1004', 'settings', [{ name: 'fee', value: 'anon' }]));
+    expect((await reply(slash('1004', 'forget'))).content).toContain('deleted');
+    expect((await reply(slash('1004', 'forget'))).content).toContain('no saved settings');
+    expect((await reply(slash('1004', 'settings'))).content).toContain("haven't saved");
+  });
+
+  it('players never see each other\'s settings', async () => {
+    await reply(slash('1005', 'settings', [{ name: 'travel', value: 'business' }]));
+    expect((await reply(slash('1006', 'settings'))).content).toContain('Standard');
+  });
+});
