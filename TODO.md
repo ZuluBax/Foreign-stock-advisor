@@ -167,7 +167,9 @@
   once the leave window passed; only the notification said go. Now inside the leave window (+1..+4 landing) the
   label is green "🟢 LEAVE NOW — best time to fly" with a green "Fly now" line (both paths). Checked on screen.
 
-## Everything free: Premium removed (v0.26.0, 2026-10-07) — owner decision — worker LIVE 2026-10-15 (c6307dc5), GreasyFork upload pending
+## Everything free: Premium removed (v0.26.0, 2026-10-07) — owner decision — RELEASED 2026-10-15 (worker c6307dc5, GreasyFork 0.26.0)
+- **From now on release with `npm run release`** (scripts/release.mjs, 2026-10-15): tests → build → deploy → live
+  check → commit + tag, then upload the file on GreasyFork by hand. Made so the Worker can't be forgotten again.
 - Every feature is free for everyone, signed in or not. Sign-in only for trip reports and admin.
 - Server: no `PREDICTION_ACCESS`, `FREE_PREMIUM_UNTIL`, `TESTER_TORN_IDS` or payment vars any more. `/api/item` and
   `/api/predictions` are public (`Cache-Control: public, max-age=60`). Deleted `collector/payments.ts` and `routes/tester.ts`

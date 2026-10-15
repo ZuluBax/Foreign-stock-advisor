@@ -81,7 +81,13 @@ Scripts:
 npm install
 npm test                       # userscript + prediction engine + worker tests
 
-# Release build of the userscript (what players install)
+# RELEASE (normal way): bump "version" in package.json, then
+npm run release
+# -> tests, build, deploy Worker, check the live API, commit + tag. Then upload
+#    dist/torn-foreign-stock-advisor.user.js on GreasyFork (the script prints the link).
+#    Stops before deploying if tests fail; if the live check fails: cd worker && npx wrangler rollback
+
+# Release build of the userscript only (what players install)
 API_BASE=https://tfsfa-api.flightadvisor.workers.dev node scripts/build-userscript.mjs --release
 # -> dist/torn-foreign-stock-advisor.user.js   (bump "version" in package.json first)
 
