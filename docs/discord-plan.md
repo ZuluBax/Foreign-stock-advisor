@@ -160,11 +160,41 @@ after launch.
 3. **Open to the public:** after moderation is in place; cross-link from the userscript and the GreasyFork page.
 4. **Later, maybe:** supporter role / donations if costs appear; per-player DMs; Torn key linking.
 
+## ⏸ Where we left off (2026-10-15, end of session)
+**Code:** steps 1–4 built, tested (377 tests) and committed. **Not deployed yet**: the live Worker has no
+Discord code. Role ids for all 5 travel roles are in `worker/wrangler.jsonc`.
+
+**Owner was in the middle of:** Server Settings → **Onboarding** (Community already enabled; roles
+created; `#channels-roles` info channel made; paste-ready text for it was given in chat, see below).
+
+**Next, in order (owner):**
+1. Onboarding: default channels (Discord wants ≥7, ≥5 members can talk in); then Questions, both **Pre-join**:
+   - "How do you fly?" single-select, required: ✈️ Standard / 🛩️ Airstrip / 🛫 Private / 💼 Business → each its role
+   - "Do you have a travel book?" not required: 📘 Yes → `Travel book` role
+   - Enable, then test: Channels & Roles → Customize → pick → check your roles.
+2. Public key: `cd worker && npx wrangler secret put DISCORD_PUBLIC_KEY` (Portal → General Information).
+3. Bump `package.json` to 0.27.0 → `npm run release` (Worker only; no GreasyFork upload needed). Answer **y**
+   if wrangler asks.
+4. Portal → **Interactions Endpoint URL** = `https://tfsfa-api.flightadvisor.workers.dev/discord/interactions` → Save
+   (only saves if our signature check works).
+5. Invite: https://discord.com/oauth2/authorize?client_id=1560361445181628426&scope=applications.commands
+6. Root `.env` (gitignored): `DISCORD_BOT_TOKEN=…` (Portal → Bot → Reset Token; never share), optional
+   `DISCORD_GUILD_ID=…` (right-click server icon → Copy Server ID) for instant commands.
+7. `npm run discord:register` → expect "✅ Registered 5 commands".
+8. Try `/me` (should show your roles), then `/restock country: Japan item: Xanax`.
+
+**`#channels-roles` text** (pin it, make the channel read-only): explains Channels & Roles → Customize
+(computer) / server name → Channels & Roles (phone), the ✈️🛩️🛫💼 choice, 📘 book = 25% faster, `/me` to check,
+Standard used until a type is picked. Players pick in Discord's built-in page, not in this channel.
+
+**Then (Claude):** step 5 private beta; v2 shared role-ping alerts. Optional later: role buttons inside
+`#channels-roles` (needs bot token + Manage Roles, ~½ day); own `/verify` if YATA stays broken.
+
 ## Owner to-do (only you can do these)
 - [x] Ask YATA and Prometheus owners about Discord use: OK from both (2026-10-15)
-- [ ] Confirm with YATA that their bot can verify members in this server
+- [ ] Confirm with YATA that their bot can verify members in this server (YATA bot broken 2026-10-15, support asked)
 - [ ] Check Torn's rules on bots and data sharing
-- [ ] Create the Discord server + application in the Discord Developer Portal
+- [x] Create the Discord server + application (app id 1560361445181628426); 5 travel roles made (2026-10-15)
 - [ ] Add the YATA bot, set up `#verify`, the Verified role, and hide other channels from unverified members
 - [ ] Turn off "Change Nickname" for @everyone and all roles; give "Manage Nicknames" only to trusted mods
 - [ ] Pick 1–2 mods

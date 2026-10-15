@@ -107,8 +107,8 @@
    COLLECTOR_ENABLED=false on the old Worker → owner decides when to delete the old Worker + D1.
 
 ## Next
-- **Discord community server + bot** — plan agreed 2026-10-15, nothing built: `docs/discord-plan.md`.
-  Data use OK'd by YATA + Prometheus owners (2026-10-15). Next: check Torn's bot rules, then build v1.
+- **Discord community server + bot** — v1 code built + committed 2026-10-15, NOT deployed. Paused mid-setup
+  (owner in Discord Onboarding). **Pick up at "⏸ Where we left off" in `docs/discord-plan.md`.**
 - Collect ≥ 1–2 weeks, then read the benchmark and pick/weight models per item.
 - Ensemble weighted by measured accuracy per shelf; depletion model ("still in stock when I land?").
 - ~1 day in: pull real Xanax cycle counts per country and give dated estimates for LOW/MEDIUM/HIGH confidence.
