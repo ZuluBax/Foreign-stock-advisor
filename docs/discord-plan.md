@@ -15,6 +15,21 @@ run at the start** (well under the ~$100/month cap; ideally $0).
 - Replaces the 2026-09-23 decision "NO Discord webhooks for players" (TODO.md) for this server only:
   shared role pings are in; per-player DMs are still out for v1 (see Alerts).
 
+## Joining: verified via the YATA bot ✅ (owner, 2026-10-15)
+New members are verified by the **YATA Discord bot**, which links their Discord account to their Torn account
+and gives them a **Verified** role (and a "Name [id]" nickname, depending on YATA's settings).
+- **Our bot only serves Verified members.** Discord sends the member's role ids with every slash command, so we
+  check for the Verified role id (`DISCORD_VERIFIED_ROLE_ID`) at no extra cost: no Discord API call, no D1 read.
+  Unverified → "Verify with the YATA bot in #verify first."
+- Channels other than `#verify` / `#welcome` are hidden from unverified members (Discord channel permissions),
+  which keeps out spam accounts and alts with no Torn account.
+- We still **never ask for a Torn API key**: players give it to YATA, not us.
+- Torn id: if we ever need it (e.g. "Name [id]" in scorecards), read it from the YATA-set nickname. Treat it as a
+  display hint, not proof: members may be able to change their own nickname unless that permission is turned off.
+- **Risk: we depend on YATA.** If the YATA bot is down, new members can't get in (existing members are fine).
+  Pin a "YATA verification is down, try later" note; mods can give the role by hand.
+- Add to the YATA owner ask (blocker 1): permission to use their bot for verification in this server.
+
 ## Before any code: blockers
 1. **Data permission.** Stock comes from **YATA** and **Prometheus**, approved for the userscript.
    Showing it to thousands on Discord is a new use, and Prometheus is itself a Discord bot (partly a competitor).
@@ -106,4 +121,5 @@ after launch.
 - [ ] Ask YATA and Prometheus owners about Discord use (blocker)
 - [ ] Check Torn's rules on bots and data sharing
 - [ ] Create the Discord server + application in the Discord Developer Portal
+- [ ] Add the YATA bot, set up `#verify`, the Verified role, and hide other channels from unverified members
 - [ ] Pick 1–2 mods
