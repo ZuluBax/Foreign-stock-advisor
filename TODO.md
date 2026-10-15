@@ -167,7 +167,7 @@
   once the leave window passed; only the notification said go. Now inside the leave window (+1..+4 landing) the
   label is green "🟢 LEAVE NOW — best time to fly" with a green "Fly now" line (both paths). Checked on screen.
 
-## Everything free: Premium removed (v0.26.0, 2026-10-07) — owner decision — CODE DONE, NOT DEPLOYED
+## Everything free: Premium removed (v0.26.0, 2026-10-07) — owner decision — worker LIVE 2026-10-15 (c6307dc5), GreasyFork upload pending
 - Every feature is free for everyone, signed in or not. Sign-in only for trip reports and admin.
 - Server: no `PREDICTION_ACCESS`, `FREE_PREMIUM_UNTIL`, `TESTER_TORN_IDS` or payment vars any more. `/api/item` and
   `/api/predictions` are public (`Cache-Control: public, max-age=60`). Deleted `collector/payments.ts` and `routes/tester.ts`
@@ -178,7 +178,8 @@
 - Script: no Premium labels, plan line, tester buttons, payment box or free-period banner. `@antifeature payment` removed.
 - **Release order matters: deploy the Worker FIRST, then upload 0.26.0 to GreasyFork.** v0.26 against the old Worker
   would show "Not enough history" and a predictions error to anyone not Premium.
-  1. `cd worker && npx wrangler deploy` → check `/api/predictions` answers 200 without sign-in.
+  1. ✅ 2026-10-15: deployed (c6307dc5); `/api/predictions` answers 200 without sign-in. Found because the owner saw
+     no restock ETA / leave time: the live Worker was still the Premium-gated one while signed out.
   2. `API_BASE=https://tfsfa-api.flightadvisor.workers.dev node scripts/build-userscript.mjs --release` → upload `dist/…user.js`.
   3. Paste `docs/greasyfork-description.md` into the GreasyFork description (Premium/Xanax sections removed).
   4. Optional: rotate/delete the never-used Limited key if one was made for `TORN_PAYMENT_KEY` (`wrangler secret delete TORN_PAYMENT_KEY`).
