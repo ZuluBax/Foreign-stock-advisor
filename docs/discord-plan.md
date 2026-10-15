@@ -6,10 +6,10 @@ Status: **building v1** (2026-10-15). Owner decisions so far are marked ✅.
 1. ✅ **Front door** (2026-10-15): `POST /discord/interactions` in `worker/src/discord/`: Ed25519 signature check
    (401 on bad/missing), PING→PONG, DMs turned away, Verified-role gate (`DISCORD_VERIFIED_ROLE_ID`; unset = open
    while YATA is broken), every command answers "coming soon" privately. Tests: `worker/test/discord.test.ts`.
-2. ✅ **Player settings** (2026-10-15): migration 0008 `discord_settings`; `/settings` (travel, book, carry, fee;
-   no options = show), `/forget`. Command definitions live in `worker/src/discord/commands.ts` and reuse the
-   userscript's `TRAVEL_METHODS` / `FEE_OPTIONS` (worker tsconfig `allowJs`). `npm run release` now applies D1
-   migrations before deploying.
+2. ✅ **Player travel from roles** (2026-10-15, replaced a `/settings` command before it ever shipped):
+   travel type + travel book come from roles picked in Discord Onboarding (`worker/src/discord/playerRoles.ts`).
+   `/me` shows what the bot sees. Nothing stored about players. Carry and fee dropped for now (owner).
+   `npm run release` also applies D1 migrations before deploying (for future tables).
 3. ⬜ `/restock`, `/stock`, `/besttrips`, `/accuracy` with country/item autocomplete.
 4. ⬜ `npm run discord:register` (tells Discord the command list).
 5. ⬜ Release via `npm run release`; private beta.
@@ -81,25 +81,36 @@ public accuracy score. Every prediction says Beta / estimate / "cash on you abro
   - `planFlight` is already shared (`prediction-engine/src/flight.ts`).
 - **Flight times:** fixed per country × travel type in Torn, so the bot needs nothing from the player's Torn account.
 
-## Player settings
-`/settings` (answer only visible to the player), saved in D1 against the **Discord user id**:
-- travel type: Standard / Airstrip / Private / Business
-- ✅ travel book yes/no (owner, 2026-10-15): ~25% faster flights; without it leave times are wrong for book owners
-- items carried (for profit per trip)
-- optional: sale fee choice (same as the userscript)
+## Player travel: picked as roles ✅ (owner, 2026-10-15)
+No `/settings` command (players get confused). Players pick roles with emoji in **Discord Onboarding**
+(asked on join; changeable any time under **Channels & Roles**):
+- "How do you fly?" (single choice): ✈️ Standard · 🛩️ Airstrip · 🛫 Private · 💼 Business → one role each
+- "Do you have a travel book?": 📘 → Book role (~25% faster flights; without it leave times are wrong for book owners)
 
-No Torn API key or anything sensitive in v1. Privacy note: we store the Discord id plus these choices only, and
-`/forget` deletes them.
+Why Onboarding and not emoji reactions: our bot is HTTP-only (free, no 24/7 process) and never sees
+reactions. Onboarding is built into Discord and needs no bot. Discord sends each member's roles with every
+command, so the bot reads them for free. Role ids go in `worker/wrangler.jsonc` (`DISCORD_ROLE_*`).
+No travel role → Standard, and replies say where to pick. Two travel roles → the faster one.
+
+**Nothing about players is stored** (no table, no `/forget` needed). Carry and fee are left out for now
+(owner): profit is shown per item.
+
+### Setting up the roles (owner)
+1. Server Settings → Roles: create `Standard`, `Airstrip`, `Private`, `Business`, `Travel book`.
+2. Server Settings → **Onboarding** → turn on → Questions:
+   - "How do you fly?" → single answer; one answer per role, with an emoji each.
+   - "Do you have a travel book?" → answer "Yes 📘" gives `Travel book`.
+3. User Settings → Advanced → **Developer Mode** on. Then Roles → right-click each → **Copy Role ID**,
+   and send the 5 ids (they go in `wrangler.jsonc`, not secret).
 
 ## Commands (v1)
 | Command | Answer |
 |---|---|
-| `/settings` | set travel type, capacity, fee |
+| `/me` | the travel type + travel book the bot sees from your roles |
 | `/restock <country> <item>` | predicted restock, window, confidence, **your** leave-at time, landing chance, accuracy |
-| `/stock <country>` | shelves now: qty, price, profit |
+| `/stock <country>` | shelves now: qty, price, profit per item |
 | `/besttrips` | top trips right now for your travel type (including sold-out items predicted to restock on landing) |
 | `/accuracy` | live prediction scoreboard |
-| `/forget` | delete your settings |
 
 Personal answers are **ephemeral** (only the player sees them), so channels stay clean.
 
@@ -137,7 +148,7 @@ after launch.
 - **Discord app secrets:** `DISCORD_PUBLIC_KEY` and the webhook URLs are Worker secrets, never in git.
 
 ## Releases
-1. **v1 — commands:** `/settings`, `/restock`, `/stock`, `/besttrips`, `/accuracy`, `/forget`. Private beta
+1. **v1 — commands:** travel roles + `/me`, `/restock`, `/stock`, `/besttrips`, `/accuracy`. Private beta
    with the faction.
 2. **v2 — shared alerts:** role pings for a short shelf list, accuracy scorecard posted daily.
 3. **Open to the public:** after moderation is in place; cross-link from the userscript and the GreasyFork page.

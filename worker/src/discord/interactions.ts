@@ -6,7 +6,12 @@
 import type { Env } from '../env';
 import { HttpError, json } from '../lib/http';
 import { verifyDiscordSignature } from './verify';
-import { forgetCommand, settingsCommand, type CommandOption } from './settings';
+import { describeTravel, travelFromRoles } from './playerRoles';
+
+export interface CommandOption {
+  name: string;
+  value?: unknown;
+}
 
 // https://discord.com/developers/docs/interactions/receiving-and-responding
 export const InteractionType = { PING: 1, APPLICATION_COMMAND: 2, AUTOCOMPLETE: 4 } as const;
@@ -48,16 +53,14 @@ export async function handleDiscordInteraction(req: Request, env: Env): Promise<
     // Community server only (owner, 2026-10-15): commands in DMs have no member/roles to check.
     if (!interaction.member) return privateReply('Use me in the TFSFA Discord server.');
     // Verified-only once YATA verification works; unset = open (invite-only private beta).
+    const roles = interaction.member.roles ?? [];
     const verifiedRole = env.DISCORD_VERIFIED_ROLE_ID;
-    if (verifiedRole && !(interaction.member.roles ?? []).includes(verifiedRole)) {
+    if (verifiedRole && !roles.includes(verifiedRole)) {
       return privateReply('Verify with the YATA bot in #verify first, then try again.');
     }
-    const userId = interaction.member.user?.id;
-    if (!userId) throw new HttpError(400, 'no_user', 'Interaction has no user.');
+    const travel = travelFromRoles(env, roles);
     const name = interaction.data?.name ?? '?';
-    const options = interaction.data?.options ?? [];
-    if (name === 'settings') return privateReply(await settingsCommand(env.DB, userId, options));
-    if (name === 'forget') return privateReply(await forgetCommand(env.DB, userId));
+    if (name === 'me') return privateReply(describeTravel(travel));
     return privateReply(`\`/${name}\` isn't ready yet. Coming soon!`);
   }
 

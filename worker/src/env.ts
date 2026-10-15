@@ -24,4 +24,10 @@ export interface Env {
   DISCORD_PUBLIC_KEY?: string;
   /** Role id that YATA verification gives. Set = only members with it can use the bot. Unset = open. */
   DISCORD_VERIFIED_ROLE_ID?: string;
+  /** Role ids players pick in Discord Onboarding / "Channels & Roles" (not secret; set in wrangler.jsonc). */
+  DISCORD_ROLE_STANDARD?: string;
+  DISCORD_ROLE_AIRSTRIP?: string;
+  DISCORD_ROLE_PRIVATE?: string;
+  DISCORD_ROLE_BUSINESS?: string;
+  DISCORD_ROLE_BOOK?: string;
 }

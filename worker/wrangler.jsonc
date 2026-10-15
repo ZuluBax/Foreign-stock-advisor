@@ -23,14 +23,22 @@
     "BIAS_SHIFT_ITEMS": "206",
     // Torn player ids who can open the admin dashboard in the panel.
     // Premium, the Free/Premium tester switch and Xanax payments were removed 2026-10-07: everything is free.
-    "ADMIN_TORN_IDS": "3954550"
+    "ADMIN_TORN_IDS": "3954550",
+    // Discord community server role ids (not secret). Copy each with Developer Mode on: Server Settings →
+    // Roles → right-click → Copy Role ID. "" = not set up yet (no travel role → Standard; no book).
+    // Verified (YATA): set = only Verified members can use the bot; "" = open while YATA is broken.
+    "DISCORD_VERIFIED_ROLE_ID": "",
+    "DISCORD_ROLE_STANDARD": "",
+    "DISCORD_ROLE_AIRSTRIP": "",
+    "DISCORD_ROLE_PRIVATE": "",
+    "DISCORD_ROLE_BUSINESS": "",
+    "DISCORD_ROLE_BOOK": ""
   },
   // Secrets (set with `wrangler secret put`, or .dev.vars locally — never committed):
   //   API_KEY_PEPPER    – random 32+ byte string used to HMAC Torn API keys
   //   ALERT_WEBHOOK_URL – optional Discord webhook for recorder alerts
   //   TORN_MARKET_KEY   – owner's Public-only key (hourly market prices)
   //   DISCORD_PUBLIC_KEY – Discord app's public key (bot off without it; docs/discord-plan.md)
-  //   DISCORD_VERIFIED_ROLE_ID – optional: YATA's Verified role id; set = Verified members only
   "d1_databases": [
     {
       "binding": "DB",
