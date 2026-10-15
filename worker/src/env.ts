@@ -20,4 +20,8 @@ export interface Env {
   ADMIN_TORN_IDS?: string;
   /** Secret: Discord webhook URL for recorder alerts. Optional; without it alerts only show in admin. */
   ALERT_WEBHOOK_URL?: string;
+  /** Discord application's public key (hex, Developer Portal → General Information). Unset = bot off. */
+  DISCORD_PUBLIC_KEY?: string;
+  /** Role id that YATA verification gives. Set = only members with it can use the bot. Unset = open. */
+  DISCORD_VERIFIED_ROLE_ID?: string;
 }

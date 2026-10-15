@@ -29,6 +29,8 @@
   //   API_KEY_PEPPER    – random 32+ byte string used to HMAC Torn API keys
   //   ALERT_WEBHOOK_URL – optional Discord webhook for recorder alerts
   //   TORN_MARKET_KEY   – owner's Public-only key (hourly market prices)
+  //   DISCORD_PUBLIC_KEY – Discord app's public key (bot off without it; docs/discord-plan.md)
+  //   DISCORD_VERIFIED_ROLE_ID – optional: YATA's Verified role id; set = Verified members only
   "d1_databases": [
     {
       "binding": "DB",

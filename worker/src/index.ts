@@ -10,6 +10,7 @@ import { getAllPredictions } from './routes/predictions';
 import { getShelfLives } from './routes/shelfLives';
 import { reportTrip } from './routes/trips';
 import { reportSighting } from './routes/sightings';
+import { handleDiscordInteraction } from './discord/interactions';
 
 type Handler = (req: Request, env: Env, ctx: ExecutionContext) => Promise<Response>;
 
@@ -71,6 +72,9 @@ const routes: Record<string, Handler> = {
 
   // A restock seen live on a player's open shop page (same 'Share trip reports' switch as trips).
   'POST /api/sightings': async (req, env) => reportSighting(env, await authenticate(env, req), await readJsonObject(req)),
+
+  // Discord slash commands (community server bot, docs/discord-plan.md). Signature-checked inside.
+  'POST /discord/interactions': async (req, env) => handleDiscordInteraction(req, env),
 };
 
 export default {

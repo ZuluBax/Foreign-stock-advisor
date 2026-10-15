@@ -1,6 +1,25 @@
 # Discord plan — TFSFA community server
 
-Status: **brainstorm agreed, nothing built** (2026-10-15). Owner decisions so far are marked ✅.
+Status: **building v1** (2026-10-15). Owner decisions so far are marked ✅.
+
+## Build progress (v1)
+1. ✅ **Front door** (2026-10-15): `POST /discord/interactions` in `worker/src/discord/`: Ed25519 signature check
+   (401 on bad/missing), PING→PONG, DMs turned away, Verified-role gate (`DISCORD_VERIFIED_ROLE_ID`; unset = open
+   while YATA is broken), every command answers "coming soon" privately. Tests: `worker/test/discord.test.ts`.
+2. ⬜ Player settings: `discord_settings` table, `/settings` (incl. travel book), `/forget`.
+3. ⬜ `/restock`, `/stock`, `/besttrips`, `/accuracy` with country/item autocomplete.
+4. ⬜ `npm run discord:register` (tells Discord the command list).
+5. ⬜ Release via `npm run release`; private beta.
+
+Note: `planFlight` and `nextReachableRestock` were already in `prediction-engine/src/flight.ts`; `bestTrips`,
+profit and `FLIGHT_TABLE` (userscript) are pure and can be imported by the Worker as they are. Don't call
+`setLearnedFlightTimes` on the Worker: it's module-level state and would leak between players.
+
+### Connecting the real Discord app (owner)
+1. Developer Portal → your app → General Information → copy **Public Key**.
+2. `cd worker && npx wrangler secret put DISCORD_PUBLIC_KEY` (paste it), then `npx wrangler deploy`.
+3. Portal → **Interactions Endpoint URL** = `https://tfsfa-api.flightadvisor.workers.dev/discord/interactions` → Save.
+   Discord tests the signature check on save; it only saves if ours works.
 
 ## Goal
 A TFSFA **community Discord server** that hundreds to thousands of Torn travel traders join, where a bot
@@ -62,6 +81,7 @@ public accuracy score. Every prediction says Beta / estimate / "cash on you abro
 ## Player settings
 `/settings` (answer only visible to the player), saved in D1 against the **Discord user id**:
 - travel type: Standard / Airstrip / Private / Business
+- ✅ travel book yes/no (owner, 2026-10-15): ~25% faster flights; without it leave times are wrong for book owners
 - items carried (for profit per trip)
 - optional: sale fee choice (same as the userscript)
 
