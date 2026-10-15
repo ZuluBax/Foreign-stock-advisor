@@ -15,7 +15,9 @@ Status: **building v1** (2026-10-15). Owner decisions so far are marked ✅.
    same route functions as the API, cached 60 s per isolate (`discord/data.ts`). Flight = table × 0.75 with a
    travel book (`BOOK_FACTOR`, owner: 25%). Times = TCT + Discord `<t:…>` tags (each reader's local time and a
    countdown; no time-zone roles needed). Feed down → friendly "unavailable" reply, autocomplete → empty list.
-4. ⬜ `npm run discord:register` (tells Discord the command list).
+4. ✅ `npm run discord:register` (2026-10-15, `scripts/discord-register.ts`): PUTs `COMMANDS` to Discord. Bot token
+   from the gitignored root `.env` (`DISCORD_BOT_TOKEN`); optional `DISCORD_GUILD_ID` = instant, server-only.
+   Application ID 1560361445181628426. Invite: https://discord.com/oauth2/authorize?client_id=1560361445181628426&scope=applications.commands
 5. ⬜ Release via `npm run release`; private beta.
 
 Note: `planFlight` and `nextReachableRestock` were already in `prediction-engine/src/flight.ts`; `bestTrips`,

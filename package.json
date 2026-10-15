@@ -9,6 +9,7 @@
   "scripts": {
     "build": "node scripts/build-userscript.mjs",
     "release": "node scripts/release.mjs",
+    "discord:register": "node --env-file-if-exists=.env scripts/discord-register.ts",
     "test": "vitest run --root userscript && vitest run --root prediction-engine && npm run test --workspace worker",
     "benchmark": "node scripts/benchmark.ts",
     "collect": "node scripts/collect.mjs",
