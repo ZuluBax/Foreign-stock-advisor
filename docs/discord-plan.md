@@ -10,7 +10,11 @@ Status: **building v1** (2026-10-15). Owner decisions so far are marked ✅.
    travel type + travel book come from roles picked in Discord Onboarding (`worker/src/discord/playerRoles.ts`).
    `/me` shows what the bot sees. Nothing stored about players. Carry and fee dropped for now (owner).
    `npm run release` also applies D1 migrations before deploying (for future tables).
-3. ⬜ `/restock`, `/stock`, `/besttrips`, `/accuracy` with country/item autocomplete.
+3. ✅ **Commands** (2026-10-15): `/restock <country> <item>` (item autocomplete, sold-out first), `/stock`,
+   `/besttrips` (5% fee, per item), `/accuracy`, `/me`. Answers in `worker/src/discord/answers.ts`; data from the
+   same route functions as the API, cached 60 s per isolate (`discord/data.ts`). Flight = table × 0.75 with a
+   travel book (`BOOK_FACTOR`, owner: 25%). Times = TCT + Discord `<t:…>` tags (each reader's local time and a
+   countdown; no time-zone roles needed). Feed down → friendly "unavailable" reply, autocomplete → empty list.
 4. ⬜ `npm run discord:register` (tells Discord the command list).
 5. ⬜ Release via `npm run release`; private beta.
 

@@ -27,7 +27,7 @@ async function signedRequest(payload: unknown, { tamper = false } = {}): Promise
 
 const command = (roles: string[] | null) => ({
   type: 2,
-  data: { name: 'restock' },
+  data: { name: 'me' },
   ...(roles ? { member: { roles, user: { id: '42' } } } : { user: { id: '42' } }),
 });
 
@@ -68,7 +68,7 @@ describe('POST /discord/interactions', () => {
   it('lets Verified members through', async () => {
     const res = await SELF.fetch(await signedRequest(command(['111'])));
     const data = await res.json<any>();
-    expect(data.data.content).toContain('/restock');
+    expect(data.data.content).toContain('Travel:');
     expect(data.data.flags).toBe(64);
   });
 
@@ -79,7 +79,7 @@ describe('POST /discord/interactions', () => {
 
   it('is open to every member while no Verified role is set (YATA down)', async () => {
     const res = await handleDiscordInteraction(await signedRequest(command([])), { ...env, DISCORD_VERIFIED_ROLE_ID: undefined });
-    expect((await res.json<any>()).data.content).toContain('/restock');
+    expect((await res.json<any>()).data.content).toContain('Travel:');
   });
 
   it('is off (503) until the public key is set', async () => {
@@ -119,5 +119,18 @@ describe('travel from roles (/me)', () => {
   it('a role var left unset never matches', async () => {
     const { travelFromRoles } = await import('../src/discord/playerRoles');
     expect(travelFromRoles({ ...env, DISCORD_ROLE_BOOK: undefined } as any, ['205', ''])).toMatchObject({ travelBook: false });
+  });
+});
+
+describe('when stock data is unavailable (feed down / empty database)', () => {
+  it('commands get a friendly private message, not a failed interaction', async () => {
+    const d = await reply({ type: 2, data: { name: 'stock', options: [{ name: 'country', value: 'jap' }] }, member: { roles: ['111'], user: { id: '42' } } });
+    expect(d.flags).toBe(64);
+    expect(d.content).toContain('unavailable right now');
+  });
+
+  it('autocomplete returns an empty list', async () => {
+    const res = await SELF.fetch(await signedRequest({ type: 4, data: { name: 'restock', options: [{ name: 'country', value: 'jap' }, { name: 'item', value: 'xa', focused: true }] } }));
+    expect(await res.json()).toEqual({ type: 8, data: { choices: [] } });
   });
 });

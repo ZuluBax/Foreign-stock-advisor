@@ -6,12 +6,20 @@
 import type { Env } from '../env';
 import { HttpError, json } from '../lib/http';
 import { verifyDiscordSignature } from './verify';
-import { describeTravel, travelFromRoles } from './playerRoles';
+import { describeTravel, travelFromRoles, type PlayerTravel } from './playerRoles';
+import { accuracyAnswer, bestTripsAnswer, itemChoices, restockAnswer, stockAnswer } from './answers';
 
 export interface CommandOption {
   name: string;
   value?: unknown;
+  /** Autocomplete: the option the player is typing in. */
+  focused?: boolean;
 }
+
+const optionText = (options: CommandOption[], name: string) => {
+  const v = options.find((o) => o.name === name)?.value;
+  return typeof v === 'string' ? v : undefined;
+};
 
 // https://discord.com/developers/docs/interactions/receiving-and-responding
 export const InteractionType = { PING: 1, APPLICATION_COMMAND: 2, AUTOCOMPLETE: 4 } as const;
@@ -49,6 +57,20 @@ export async function handleDiscordInteraction(req: Request, env: Env): Promise<
 
   if (interaction.type === InteractionType.PING) return json({ type: ResponseType.PONG });
 
+  // Item suggestions while typing. No role gate: it reveals only item names. If the stock data is
+  // unavailable, an empty list is better than Discord's "loading options failed".
+  if (interaction.type === InteractionType.AUTOCOMPLETE) {
+    const options = interaction.data?.options ?? [];
+    const typed = String(options.find((o) => o.focused)?.value ?? '');
+    let choices: { name: string; value: string }[] = [];
+    try {
+      if (interaction.data?.name === 'restock') choices = await itemChoices(env, optionText(options, 'country'), typed);
+    } catch (err) {
+      console.warn('discord autocomplete failed', err instanceof Error ? err.message : String(err));
+    }
+    return json({ type: ResponseType.AUTOCOMPLETE_RESULT, data: { choices } });
+  }
+
   if (interaction.type === InteractionType.APPLICATION_COMMAND) {
     // Community server only (owner, 2026-10-15): commands in DMs have no member/roles to check.
     if (!interaction.member) return privateReply('Use me in the TFSFA Discord server.');
@@ -60,9 +82,35 @@ export async function handleDiscordInteraction(req: Request, env: Env): Promise<
     }
     const travel = travelFromRoles(env, roles);
     const name = interaction.data?.name ?? '?';
-    if (name === 'me') return privateReply(describeTravel(travel));
-    return privateReply(`\`/${name}\` isn't ready yet. Coming soon!`);
+    const options = interaction.data?.options ?? [];
+    const country = optionText(options, 'country') ?? '';
+    try {
+      return privateReply(await answer(name, env, travel, country, optionText(options, 'item') ?? ''));
+    } catch (err) {
+      // Without a reply Discord shows only "This interaction failed". No data yet (503) is normal
+      // right after a recorder outage; anything else is logged for the admin.
+      const noData = err instanceof HttpError && err.status === 503;
+      if (!noData) console.error('discord command failed', { name, err: err instanceof Error ? err.stack : String(err) });
+      return privateReply(noData ? '⏳ Stock data is unavailable right now (the feed may be down). Try again in a few minutes.' : '❌ Something went wrong. Try again in a minute.');
+    }
   }
 
   throw new HttpError(400, 'unknown_interaction', 'Unsupported interaction type.');
+}
+
+async function answer(name: string, env: Env, travel: PlayerTravel, country: string, item: string): Promise<string> {
+  switch (name) {
+    case 'me':
+      return describeTravel(travel);
+    case 'restock':
+      return restockAnswer(env, travel, country, item);
+    case 'stock':
+      return stockAnswer(env, country);
+    case 'besttrips':
+      return bestTripsAnswer(env, travel);
+    case 'accuracy':
+      return accuracyAnswer(env);
+    default:
+      return `\`/${name}\` isn't a command I know.`;
+  }
 }

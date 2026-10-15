@@ -1,0 +1,193 @@
+// What the bot says for each command. Same engine and wording rules as the userscript's item card
+// (userscript/src/ui/views.js): never "WILL restock at", always approximate with a window; land
+// 1–5 min AFTER the restock (LANDING_WINDOW); a later restock offered when the next one is out of reach.
+
+import type { Env } from '../env';
+import { HttpError } from '../lib/http';
+import { planFlight, nextReachableRestock, landingWindow } from '../../../prediction-engine/src/flight.ts';
+import { chanceStillStocked } from '../../../prediction-engine/src/depletion.ts';
+import { bestTrips } from '../../../userscript/src/util/bestTrips.js';
+import { profitEach, feeFor } from '../../../userscript/src/util/profit.js';
+import { destination, methodLabel, type Destination } from './commands';
+import { loadAccuracy, loadItem, loadPredictions, loadShelfLives, loadStock, type StockItem } from './data';
+import { flightMinutes } from './travel';
+import type { PlayerTravel } from './playerRoles';
+import { DISCLAIMER, clip, duration, money, pct, qty, signedMoney, tct, when } from './format';
+
+// Same as the item card: below this many checked predictions, a shelf's accuracy isn't worth quoting.
+const MIN_SCORED_TO_SHOW = 10;
+// Best trips counts the userscript's default 5% Item Market fee (owner dropped the per-player fee choice).
+const BEST_TRIPS_FEE = feeFor('sale');
+
+const travelLine = (t: PlayerTravel, flight: number) =>
+  `${methodLabel(t.method)}${t.travelBook ? ' + 📘 book' : ''} · ${duration(flight)} flight`;
+const NO_ROLE_HINT = '-# Using Standard: pick how you fly in **Channels & Roles** for your own leave times.';
+
+/** Finds an item on a country's shelves by id (autocomplete pick) or by name (typed text). */
+export function findItem(items: StockItem[], input: string): StockItem | null {
+  const id = Number(input);
+  if (Number.isInteger(id)) {
+    const byId = items.find((i) => i.id === id);
+    if (byId) return byId;
+  }
+  const q = input.trim().toLowerCase();
+  return items.find((i) => i.name.toLowerCase() === q) ?? items.find((i) => i.name.toLowerCase().includes(q)) ?? null;
+}
+
+async function countryShelves(env: Env, countryId: string) {
+  const { countries } = await loadStock(env);
+  return countries.find((c) => c.id === countryId) ?? null;
+}
+
+/** Autocomplete for /restock's item box: that country's items matching what's typed (max 25, Discord's limit). */
+export async function itemChoices(env: Env, countryId: string | undefined, typed: string): Promise<{ name: string; value: string }[]> {
+  const { countries } = await loadStock(env);
+  const pool = countryId ? countries.filter((c) => c.id === countryId) : countries;
+  const q = typed.trim().toLowerCase();
+  const seen = new Set<number>();
+  const out: { name: string; value: string }[] = [];
+  for (const c of pool) {
+    for (const it of c.items) {
+      if (seen.has(it.id) || (q && !it.name.toLowerCase().includes(q))) continue;
+      seen.add(it.id);
+      out.push({ name: it.qty > 0 ? `${it.name} (${qty(it.qty)} in stock)` : `${it.name} (sold out)`, value: String(it.id) });
+    }
+  }
+  // Sold-out items first: those are the ones people want a restock time for.
+  return out.sort((a, b) => Number(a.name.endsWith('(sold out)') ? 0 : 1) - Number(b.name.endsWith('(sold out)') ? 0 : 1) || a.name.localeCompare(b.name)).slice(0, 25);
+}
+
+export async function restockAnswer(env: Env, travel: PlayerTravel, countryId: string, itemInput: string, now = Date.now()): Promise<string> {
+  const dest = destination(countryId);
+  if (!dest) return '❌ Unknown country.';
+  const shelves = await countryShelves(env, countryId);
+  const item = shelves ? findItem(shelves.items, itemInput) : null;
+  if (!item) return `❌ ${dest.name} doesn't sell "${itemInput}". Pick an item from the list as you type.`;
+  const flight = flightMinutes(countryId, travel);
+  if (!flight) return `❌ No flight time for ${dest.name}.`;
+
+  let detail;
+  try {
+    detail = await loadItem(env, countryId, item.id);
+  } catch (err) {
+    if (err instanceof HttpError && err.status === 404) return `❌ No data for ${item.name} in ${dest.name} yet.`;
+    throw err;
+  }
+  const lines = [`${dest.flag} **${item.name}** · ${dest.name}`, `-# ${travelLine(travel, flight)}`];
+  const inStock = (detail.current?.qty ?? 0) > 0;
+  const p = detail.prediction;
+  const stats = detail.stats;
+  const serverConfidence = detail.confidence ? { confidence: detail.confidence.label, reasons: detail.confidence.reasons } : null;
+  const plan = planFlight({ prediction: p, flightMinutes: flight, now, inStock, confidence: serverConfidence });
+
+  if (inStock) {
+    lines.push(`🟢 **In stock now:** ${qty(detail.current!.qty)} at ${money(detail.current!.price)}`);
+    lines.push(`If you leave now you land ${when(plan.arriveIfLeaveNow)}. It may sell out before then.`);
+    if (stats.lastRestockAt) {
+      const already = Math.max(0, (now - stats.lastRestockAt) / 60_000);
+      const c = stats.shelfLives?.length ? chanceStillStocked(stats.shelfLives, already + flight, already) : null;
+      if (c) lines.push(`Chance it's still in stock when you land: **${pct(c.chance)}**`);
+    }
+  } else if (!p) {
+    lines.push(
+      stats.sellOutSeen === false
+        ? 'Sold out. It was already empty when we started watching, so predictions start from its next sell-out.'
+        : `Sold out. Not enough history to predict yet (${stats.restocksSeen} restocks seen here).`,
+    );
+  } else {
+    const win = landingWindow(p);
+    lines.push(`🔮 **Restock ≈** ${when(p.optimal)}`);
+    lines.push(`Likely between ${tct(p.earliest)}–${tct(p.latest)} TCT · Confidence: **${plan.confidence}**`);
+    if (Math.abs(p.biasShiftMs ?? 0) >= 60_000) {
+      lines.push(`-# Moved ${Math.round(Math.abs(p.biasShiftMs) / 60_000)} min ${p.biasShiftMs < 0 ? 'earlier: restocks here have been coming early' : 'later: restocks here have been coming late'}.`);
+    }
+    const later = plan.state === 'LATE' || plan.state === 'LOW_CONFIDENCE' ? nextReachableRestock({ prediction: p, cycle: stats.cycle, flightMinutes: flight, now }) : null;
+    const landText = `land ${win.afterMin}–${win.byMin} min after the restock`;
+    if (later) {
+      const open = now >= later.departEarliest && now <= later.departLatest;
+      lines.push('', `Too late for that one. **Next chance:** restock ≈ ${when(later.optimal)}`);
+      lines.push(open ? `🟢 **LEAVE NOW**: you land ${when(plan.arriveIfLeaveNow)}` : `⏳ **Leave at** ${when(later.departOptimal)}`);
+      lines.push(`-# Leave between ${tct(later.departEarliest)}–${tct(later.departLatest)} TCT to ${landText}. Less certain: ${later.restocksAhead + 1} restocks ahead, using the usual ${duration(stats.cycle!.medianMinutes)} gap.`);
+    } else if (plan.state === 'WAIT') {
+      lines.push('', `⏳ **Leave at** ${when(plan.departOptimal!)}`, `-# Leave between ${tct(plan.departEarliest!)}–${tct(plan.departLatest!)} TCT to ${landText}.`);
+    } else if (plan.state === 'FLIGHT_WINDOW_OPEN') {
+      lines.push('', `🟢 **LEAVE NOW**: you land ${when(plan.arriveIfLeaveNow)}`, `-# Leaving by ${tct(plan.departLatest!)} TCT lets you ${landText}.`);
+    } else if (plan.state === 'LOW_CONFIDENCE') {
+      lines.push('', `⚠️ **Low confidence.** ${plan.departOptimal && plan.departOptimal > now ? `If you go anyway, leave at ${when(plan.departOptimal)}.` : 'Too little history to plan a flight.'}`);
+    } else {
+      lines.push('', '🔴 Too late: you would land too long after this restock.');
+    }
+    if (p.aim) lines.push(`-# 🎯 Aiming to land ${p.aim.minutes} min after the restock: that found stock ${pct(p.aim.chance)} of the time in ${p.aim.cases} past guesses here.`);
+    const acc = detail.accuracy;
+    if (acc && acc.scored >= MIN_SCORED_TO_SHOW) lines.push(`-# Accuracy here: ${pct(acc.within5m)} within ±5 min (${acc.scored} checked, typical miss ${acc.medianErrorMinutes} min).`);
+  }
+  if (!travel.methodChosen) lines.push(NO_ROLE_HINT);
+  lines.push(DISCLAIMER);
+  return clip(lines.join('\n'));
+}
+
+export async function stockAnswer(env: Env, countryId: string, now = Date.now()): Promise<string> {
+  const dest: Destination | null = destination(countryId);
+  if (!dest) return '❌ Unknown country.';
+  const shelves = await countryShelves(env, countryId);
+  if (!shelves) return `❌ No stock data for ${dest.name} yet.`;
+  const ageMin = (now - shelves.updatedAt) / 60_000;
+  const rows = shelves.items
+    .map((it) => ({ it, each: profitEach(it.marketPrice, it.price) as number | null }))
+    .sort((a, b) => (b.each ?? -Infinity) - (a.each ?? -Infinity));
+  const lines = [`${dest.flag} **${dest.name}** · updated ${duration(ageMin)} ago${shelves.stale ? ' ⚠️ old data' : ''}`];
+  for (const { it, each } of rows) {
+    const stock = it.qty > 0 ? `${qty(it.qty)} in stock` : '**sold out**';
+    lines.push(`• **${it.name}**: ${stock} · ${money(it.price)}${each !== null ? ` · ${signedMoney(each)} each` : ''}`);
+  }
+  lines.push('-# Profit each = Torn market value − price here, before selling fees. `/restock` for restock times.');
+  return clip(lines.join('\n'));
+}
+
+export async function bestTripsAnswer(env: Env, travel: PlayerTravel, now = Date.now()): Promise<string> {
+  const [stock, preds, lives] = await Promise.all([loadStock(env), loadPredictions(env), loadShelfLives(env)]);
+  // bestTrips.js's JSDoc lists only some of its options, so TypeScript would reject the rest.
+  const rows = (bestTrips as (o: Record<string, unknown>) => any[])({
+    countries: stock.countries,
+    predictions: new Map(preds.shelves.map((s) => [`${s.country}:${s.itemId}`, s])),
+    shelfLives: new Map(lives.shelves.map((s) => [`${s.country}:${s.itemId}`, s])),
+    method: travel.method,
+    capacity: null,
+    now,
+    flightMinutesFor: (countryId: string) => {
+      const m = flightMinutes(countryId, travel);
+      if (!m) throw new Error('no flight time'); // bestTrips skips countries it can't time
+      return m;
+    },
+    limit: 8,
+    fee: BEST_TRIPS_FEE,
+  });
+  const lines = [`✈️ **Best trips if you leave now** · ${methodLabel(travel.method)}${travel.travelBook ? ' + 📘 book' : ''}`];
+  if (rows.length === 0) lines.push('Nothing profitable should still be in stock when you land. Try again in a few minutes.');
+  rows.forEach((r, i) => {
+    const d = destination(r.country);
+    const status = r.kind === 'restock'
+      ? `🔮 sold out now, restock ≈ ${tct(r.restockAt)} TCT (${String(r.confidence).toLowerCase()} confidence)`
+      : `${qty(r.qty)} in stock${r.landingChance != null ? `, ${pct(r.landingChance)} chance still there when you land` : ''}`;
+    lines.push(`**${i + 1}. ${d?.flag ?? ''} ${r.name}** (${d?.name ?? r.country}): ${signedMoney(r.each)} each · ${money(r.perHour)}/h per item · fly ${duration(r.flightMinutes)}\n-# ${status}`);
+  });
+  lines.push('-# Profit after a 5% Item Market fee. Stock can sell out while you fly.');
+  if (!travel.methodChosen) lines.push(NO_ROLE_HINT);
+  lines.push(DISCLAIMER);
+  return clip(lines.join('\n'));
+}
+
+export async function accuracyAnswer(env: Env): Promise<string> {
+  const { models, baseline } = await loadAccuracy(env);
+  const ours = models.filter((m) => m.model !== baseline && m.scored > 0).sort((a, b) => b.within5m - a.within5m)[0];
+  const base = models.find((m) => m.model === baseline);
+  if (!ours) return 'Not enough restocks checked yet to show accuracy.';
+  const lines = [
+    '📊 **How good are the restock predictions?**',
+    `Our best model: **${pct(ours.within5m)} within ±5 min** of the real restock (${qty(ours.scored)} checked, typical miss ${ours.medianAbsErrorMin} min).`,
+    `The predicted window was right **${pct(ours.windowHitRate)}** of the time.`,
+  ];
+  if (base?.scored) lines.push(`-# For comparison, a simple timer (the usual gap between restocks): ${pct(base.within5m)} within ±5 min.`);
+  lines.push('-# Every prediction is scored automatically when the shelf really restocks.');
+  return lines.join('\n');
+}
