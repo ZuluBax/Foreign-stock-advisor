@@ -24,8 +24,10 @@ and gives them a **Verified** role (and a "Name [id]" nickname, depending on YAT
 - Channels other than `#verify` / `#welcome` are hidden from unverified members (Discord channel permissions),
   which keeps out spam accounts and alts with no Torn account.
 - We still **never ask for a Torn API key**: players give it to YATA, not us.
-- Torn id: if we ever need it (e.g. "Name [id]" in scorecards), read it from the YATA-set nickname. Treat it as a
-  display hint, not proof: members may be able to change their own nickname unless that permission is turned off.
+- **Nicknames are locked** ✅ (owner, 2026-10-15): members can't change them, so the only nickname is the
+  "Name [id]" YATA sets at verification. That makes it a trusted Torn identity, and our bot can read the Torn id from
+  it (sent with every command, no extra calls). Keep "Change Nickname" turned off for @everyone and every role,
+  or this stops being true. Mods with "Manage Nicknames" can still change names, so only give that to trusted mods.
 - **Risk: we depend on YATA.** If the YATA bot is down, new members can't get in (existing members are fine).
   Pin a "YATA verification is down, try later" note; mods can give the role by hand.
 - Add to the YATA owner ask (blocker 1): permission to use their bot for verification in this server.
@@ -122,4 +124,5 @@ after launch.
 - [ ] Check Torn's rules on bots and data sharing
 - [ ] Create the Discord server + application in the Discord Developer Portal
 - [ ] Add the YATA bot, set up `#verify`, the Verified role, and hide other channels from unverified members
+- [ ] Turn off "Change Nickname" for @everyone and all roles; give "Manage Nicknames" only to trusted mods
 - [ ] Pick 1–2 mods
