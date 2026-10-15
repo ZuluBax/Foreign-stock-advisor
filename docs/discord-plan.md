@@ -1,0 +1,109 @@
+# Discord plan — TFSFA community server
+
+Status: **brainstorm agreed, nothing built** (2026-10-15). Owner decisions so far are marked ✅.
+
+## Goal
+A TFSFA **community Discord server** that hundreds to thousands of Torn travel traders join, where a bot
+tells each player **when to leave** for a restock based on their own flight details. It should stay **free to
+run at the start** (well under the ~$100/month cap; ideally $0).
+
+## Decisions
+- ✅ **Community server** (players join our server). Not a bot that other servers add. This keeps it to
+  one place to moderate, and keeps it under Discord's 100-server verification threshold.
+- ✅ Players set their **own flight details** and the bot works out their personal leave time.
+- ✅ Free to run at the start.
+- Replaces the 2026-09-23 decision "NO Discord webhooks for players" (TODO.md) for this server only:
+  shared role pings are in; per-player DMs are still out for v1 (see Alerts).
+
+## Before any code: blockers
+1. **Data permission.** Stock comes from **YATA** and **Prometheus**, approved for the userscript.
+   Showing it to thousands on Discord is a new use, and Prometheus is itself a Discord bot (partly a competitor).
+   → Message both owners and get a clear yes. **No yes, no bot.** Record the answer here with the date.
+2. **Torn rules.** Re-read Torn's rules on Discord bots and on sharing data built from API data.
+   The bot is informational only: it never travels, buys or sells, and needs no Torn API key in v1.
+3. **Moderation plan.** Before opening to the public: server rules, Discord AutoMod, a FAQ channel,
+   and 1–2 trusted mods. A solo owner can't hand-moderate 1,000+ people.
+
+## What makes it worth joining
+Other Torn travel Discords already show stock. Ours leads with **measured, scored predictions** and the
+**"when to leave" maths**: land 1–5 min after the restock (`LANDING_WINDOW`), per-shelf landing aim, and a
+public accuracy score. Every prediction says Beta / estimate / "cash on you abroad can be mugged".
+
+## How it works (architecture)
+- **Same Cloudflare Worker** as the userscript API, using Discord **HTTP interactions** (slash commands posted
+  to `POST /discord/interactions`). No always-on gateway process, so no host to pay for.
+  - Every request must pass Discord's **Ed25519 signature check** (`DISCORD_PUBLIC_KEY` secret) or get a 401.
+  - Discord waits only **3 s** for an answer: anything slower uses a *deferred* reply plus a follow-up.
+- **Same data and engine:** D1 + `prediction-engine`. Move these out of the userscript into `prediction-engine`
+  so the bot and the userscript always agree:
+  - `nextReachableRestock` (`userscript/src/ui/views.js`): the "too late, next chance at…" logic
+  - `bestTrips` (`userscript/src/util/bestTrips.js`)
+  - `planFlight` is already shared (`prediction-engine/src/flight.ts`).
+- **Flight times:** fixed per country × travel type in Torn, so the bot needs nothing from the player's Torn account.
+
+## Player settings
+`/settings` (answer only visible to the player), saved in D1 against the **Discord user id**:
+- travel type: Standard / Airstrip / Private / Business
+- items carried (for profit per trip)
+- optional: sale fee choice (same as the userscript)
+
+No Torn API key or anything sensitive in v1. Privacy note: we store the Discord id plus these choices only, and
+`/forget` deletes them.
+
+## Commands (v1)
+| Command | Answer |
+|---|---|
+| `/settings` | set travel type, capacity, fee |
+| `/restock <country> <item>` | predicted restock, window, confidence, **your** leave-at time, landing chance, accuracy |
+| `/stock <country>` | shelves now: qty, price, profit |
+| `/besttrips` | top trips right now for your travel type (including sold-out items predicted to restock on landing) |
+| `/accuracy` | live prediction scoreboard |
+| `/forget` | delete your settings |
+
+Personal answers are **ephemeral** (only the player sees them), so channels stay clean.
+
+## Alerts: one message for everyone
+Per-player DMs don't scale for free (Discord rate limits, cron CPU). Instead:
+- Channels per area (e.g. `#japan`, `#mexico`, `#south-africa`) plus **opt-in roles** per hot shelf
+  (e.g. "🇯🇵 Xanax"), picked in Discord's onboarding / a roles channel.
+- When a watched shelf's leave window approaches, the bot posts **one message** that pings the role and lists
+  the leave time for **every** travel type:
+  > 🇯🇵 **Xanax restock ≈ 16:57 TCT** (MEDIUM)
+  > Leave at → Standard 14:12 · Airstrip 15:04 · Private 15:20 · Business 16:12
+- Post through a **channel webhook** (no bot session needed). Edit the message as the prediction moves
+  instead of posting again.
+- Start with a **short list** of shelves (Xanax ×4 countries + a few top-profit items), then grow.
+- Per-player DMs: maybe v3, only if usage and the budget allow.
+
+## Free-tier budget (rough, 1,000 active players)
+| Resource | Free limit | Expected | Notes |
+|---|---|---|---|
+| Worker requests | 100k / day | ~20k (20 commands/player/day) | ✅ |
+| D1 reads | 5M / day | fine with a 1–5 min shared cache (like `/api/predictions`) | ✅ |
+| D1 writes | 100k / day | settings changes only | ✅ |
+| Cron CPU | 10 ms / run | **already near the limit** | alerts need their own minute slot (`minute % 5 === 2` is free since payments were removed) |
+| Discord | free | | ✅ |
+
+If it outgrows this: Workers Paid is **$5/month**. Watch the admin dashboard and Cloudflare usage weekly
+after launch.
+
+## What can go wrong
+- **Feeds down** (YATA outage): bot answers "data is stale since HH:MM" instead of guessing. Reuse the recorder
+  health checks, plus a `#bot-status` channel the bot posts to.
+- **Command spam:** cache shared answers; per-user cooldown (e.g. 1 `/besttrips` per 30 s).
+- **Wrong prediction backlash:** Beta label, visible accuracy, and an "estimates can be wrong" line everywhere.
+- **Signature check missed:** anyone could fake commands. Unit-test the 401 path.
+- **Discord app secrets:** `DISCORD_PUBLIC_KEY` and the webhook URLs are Worker secrets, never in git.
+
+## Releases
+1. **v1 — commands:** `/settings`, `/restock`, `/stock`, `/besttrips`, `/accuracy`, `/forget`. Private beta
+   with the faction.
+2. **v2 — shared alerts:** role pings for a short shelf list, accuracy scorecard posted daily.
+3. **Open to the public:** after moderation is in place; cross-link from the userscript and the GreasyFork page.
+4. **Later, maybe:** supporter role / donations if costs appear; per-player DMs; Torn key linking.
+
+## Owner to-do (only you can do these)
+- [ ] Ask YATA and Prometheus owners about Discord use (blocker)
+- [ ] Check Torn's rules on bots and data sharing
+- [ ] Create the Discord server + application in the Discord Developer Portal
+- [ ] Pick 1–2 mods
