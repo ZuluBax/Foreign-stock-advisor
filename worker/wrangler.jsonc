@@ -28,11 +28,11 @@
     // Roles → right-click → Copy Role ID. "" = not set up yet (no travel role → Standard; no book).
     // Verified (YATA): set = only Verified members can use the bot; "" = open while YATA is broken.
     "DISCORD_VERIFIED_ROLE_ID": "",
-    "DISCORD_ROLE_STANDARD": "",
-    "DISCORD_ROLE_AIRSTRIP": "",
-    "DISCORD_ROLE_PRIVATE": "",
-    "DISCORD_ROLE_BUSINESS": "",
-    "DISCORD_ROLE_BOOK": ""
+    "DISCORD_ROLE_STANDARD": "1560362179352592394",
+    "DISCORD_ROLE_AIRSTRIP": "1560362247476486258",
+    "DISCORD_ROLE_PRIVATE": "1560362315570745464",
+    "DISCORD_ROLE_BUSINESS": "1560362401822539836",
+    "DISCORD_ROLE_BOOK": "1560362499222544584"
   },
   // Secrets (set with `wrangler secret put`, or .dev.vars locally — never committed):
   //   API_KEY_PEPPER    – random 32+ byte string used to HMAC Torn API keys
