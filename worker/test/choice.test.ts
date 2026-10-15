@@ -28,10 +28,7 @@ async function seedScored(model: string, errs: number[]) {
   }
 }
 
-const item = async () => {
-  const req = new Request('https://api.test/api/item?country=jap&item=206');
-  return (await getItem({ ...env, PREDICTION_ACCESS: 'all' } as any, req, new URL(req.url))).json<any>();
-};
+const item = async () => (await getItem(env, new URL('https://api.test/api/item?country=jap&item=206'))).json<any>();
 
 describe('per-shelf model choice', () => {
   it('uses the default model and a clearly-unmeasured confidence until there is a record', async () => {
@@ -52,13 +49,6 @@ describe('per-shelf model choice', () => {
     expect(body.prediction.model).toBe('empty-recent');
     expect(body.accuracy).toMatchObject({ scored: 12, within5m: 1, windowHitRate: 1 });
     expect(body.confidence).toMatchObject({ label: 'MEDIUM', measured: true });
-  });
-
-  it('withholds model and confidence from Free users along with the prediction', async () => {
-    await seedShelf();
-    const req = new Request('https://api.test/api/item?country=jap&item=206');
-    const body = await (await getItem({ ...env, PREDICTION_ACCESS: 'premium' } as any, req, new URL(req.url))).json<any>();
-    expect(body).toMatchObject({ premiumRequired: true, prediction: null, model: null, confidence: null, accuracy: null });
   });
 });
 

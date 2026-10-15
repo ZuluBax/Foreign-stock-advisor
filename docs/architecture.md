@@ -16,9 +16,8 @@ Why these choices:
 - **Key → session token exchange.** The spec says hash the key. A hash can't be used to call Torn
   again, which is fine: we only need the key once to learn the player ID. After that the client
   holds our own revocable token, and the raw key is gone from both sides.
-- **Premium derived, not stored.** `users` has no `subscription_status` column; it is computed
-  from unexpired `subscriptions` rows so it can't drift. `UNIQUE(provider, reference)` stops one
-  payment being credited twice.
+- **No paid plan (since 2026-10-07).** Premium and Xanax payments were removed; every feature is open
+  to everyone. The `subscriptions` table is left in the schema, unused, so no migration was needed.
 - **Timestamps are UTC ms everywhere.** Torn time (TCT) is UTC, so display uses `Intl` with
   `timeZone: 'UTC'`; no manual offsets.
 - **Mock data can't reach the DB.** `stock_observations.source` has a CHECK constraint that

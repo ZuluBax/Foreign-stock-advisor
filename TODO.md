@@ -67,7 +67,8 @@
    - If either asks: poll less often = change the cron in `worker/wrangler.jsonc`; stop storing
      Prometheus predictions = drop the `published_predictions` insert in `worker/src/collector/feeds.ts`;
      stop using a feed entirely = remove it from `FEEDS` there. Our own predictions only need YATA.
-3. **Xanax payments — BUILT (v0.8.0), switched OFF.** Torn staff said item payments are OK (2026-09-23;
+3. ~~**Xanax payments**~~ **REMOVED in v0.26.0 (2026-10-07): everything is free.** History kept below for the record.
+   **Xanax payments — BUILT (v0.8.0), switched OFF.** Torn staff said item payments are OK (2026-09-23;
    paste their exact reply here for the record). How it works: `worker/src/collector/payments.ts` reads the
    owner's /user/events every 5 min with a LIMITED key (secret `TORN_PAYMENT_KEY`) and adds 15 days per Xanax
    to the sender ("some Xanax" = 1, "2x Xanax" = 2 — wording checked against real events). Each Torn event id
@@ -165,6 +166,23 @@
 - Bug (owner): on long flights ("later restock" box) the panel only ever said WAIT, then jumped to the restock after
   once the leave window passed; only the notification said go. Now inside the leave window (+1..+4 landing) the
   label is green "🟢 LEAVE NOW — best time to fly" with a green "Fly now" line (both paths). Checked on screen.
+
+## Everything free: Premium removed (v0.26.0, 2026-10-07) — owner decision — CODE DONE, NOT DEPLOYED
+- Every feature is free for everyone, signed in or not. Sign-in only for trip reports and admin.
+- Server: no `PREDICTION_ACCESS`, `FREE_PREMIUM_UNTIL`, `TESTER_TORN_IDS` or payment vars any more. `/api/item` and
+  `/api/predictions` are public (`Cache-Control: public, max-age=60`). Deleted `collector/payments.ts` and `routes/tester.ts`
+  (`/api/tester/plan` is now 404). Admin "Users" shows the total only; payments section gone.
+- Kept on purpose: the `subscriptions` table and the `payments` collector_state row (unused, no migration needed);
+  `LEGACY_PLAN` in `worker/src/auth/sessions.ts` tells v0.25.x installs they're "premium" so they unlock everything
+  until they auto-update. **Remove `LEGACY_PLAN` around mid-November** once GreasyFork installs are on 0.26+.
+- Script: no Premium labels, plan line, tester buttons, payment box or free-period banner. `@antifeature payment` removed.
+- **Release order matters: deploy the Worker FIRST, then upload 0.26.0 to GreasyFork.** v0.26 against the old Worker
+  would show "Not enough history" and a predictions error to anyone not Premium.
+  1. `cd worker && npx wrangler deploy` → check `/api/predictions` answers 200 without sign-in.
+  2. `API_BASE=https://tfsfa-api.flightadvisor.workers.dev node scripts/build-userscript.mjs --release` → upload `dist/…user.js`.
+  3. Paste `docs/greasyfork-description.md` into the GreasyFork description (Premium/Xanax sections removed).
+  4. Optional: rotate/delete the never-used Limited key if one was made for `TORN_PAYMENT_KEY` (`wrangler secret delete TORN_PAYMENT_KEY`).
+- Rollback: `npx wrangler rollback` brings back Premium gating. Fine before the script upload; after it, v0.26 users would lose predictions, so roll the script back too.
 
 ## Recorder alert tells "YATA down" from "cron stopped" (v0.25.2, 2026-10-02) — owner bug report — worker LIVE (0ca53a64), GreasyFork upload pending
 - Alert "Last recorded 5 min ago, run triggers deploy" fired at ~12:57 UTC. Cloudflare cron history showed the cron ran every

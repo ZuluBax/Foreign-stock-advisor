@@ -7,7 +7,7 @@
 //
 // In stock now → kept only if it's likely to last until you land (owner request 2026-09-27: Japan
 // Xanax sold out in ~1.5 min after some restocks, so "in stock now" alone sent people to empty shelves).
-// Sold out now → only with a Premium restock prediction where leaving NOW lands 1–4 min after the
+// Sold out now → only with a restock prediction where leaving NOW lands 1–4 min after the
 // predicted restock (LANDING_WINDOW: never wait abroad with cash, never land to an empty shelf),
 // and the stock is likely to last those minutes. LOW-confidence predictions are left out, like planFlight.
 //

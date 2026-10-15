@@ -21,7 +21,6 @@ const banner = `// ==UserScript==
 // @version      ${pkg.version}
 // @description  Foreign-market stock, prices and restock timing for Torn City. Informational only — never travels, buys or sells for you.
 // @license      MIT
-// @antifeature  payment Optional Premium (not on sale yet): restock predictions and flight planning. Stock, prices and price estimates are free.
 // @antifeature  tracking Not your browsing. Only trip reports (on by default, switch off in Settings): when you land abroad, your flight type/times and what that shop showed are sent to this script's own server to check restock predictions, and deleted after 28 days. Full details in the description.
 // @match        https://www.torn.com/*
 // @run-at       document-idle

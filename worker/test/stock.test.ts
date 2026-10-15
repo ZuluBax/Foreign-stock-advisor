@@ -60,17 +60,6 @@ describe('GET /api/stock', () => {
     expect(body.recorderFeedFailingSince).toBe(NOW - 7 * MIN);
   });
 
-  it('tells every panel when the free-Premium period ends, only while it is on', async () => {
-    await seedState();
-    const { getStock } = await import('../src/routes/stock');
-    const url = new URL('https://api.test/api/stock');
-    const at = (until: string, now: number) => getStock({ ...env, FREE_PREMIUM_UNTIL: until } as any, url, now).then((r) => r.json<any>());
-    const end = Date.UTC(2026, 9, 31, 23, 59, 59);
-    expect((await at('2026-10-31T23:59:59Z', end - 1)).freePremiumUntil).toBe(end);
-    expect((await at('2026-10-31T23:59:59Z', end + 1)).freePremiumUntil).toBeNull();
-    expect((await at('', end - 1)).freePremiumUntil).toBeNull();
-  });
-
   it('filters by country and validates input', async () => {
     await seedState();
     const one = await (await SELF.fetch('https://api.test/api/stock?country=can')).json<any>();
@@ -89,10 +78,10 @@ describe('GET /api/item', () => {
   it('returns current stock, a price estimate, stats, and a Beta prediction for an empty shelf', async () => {
     const soldOut = await seedHistory();
     await seedState(NOW - 2 * MIN, { 'jap:206': soldOut });
-    // Open-beta mode explicitly: the deployed config may gate predictions behind Premium.
-    const { getItem } = await import('../src/routes/stock');
-    const req = new Request('https://api.test/api/item?country=jap&item=206');
-    const body = await (await getItem({ ...env, PREDICTION_ACCESS: 'all' } as any, req, new URL(req.url))).json<any>();
+    // Through the real route with no sign-in: predictions are free for everyone.
+    const res = await SELF.fetch('https://api.test/api/item?country=jap&item=206');
+    expect(res.headers.get('Cache-Control')).toContain('public');
+    const body = await res.json<any>();
     expect(body.item).toEqual({ id: 206, name: 'Xanax' });
     expect(body.current).toMatchObject({ qty: 0, price: 830000, stale: false });
     expect(body.price.estimate).toBe(830000);
@@ -107,6 +96,9 @@ describe('GET /api/item', () => {
     // ~2h after the current sell-out, give or take the window.
     expect(Math.abs(body.prediction.optimal - (soldOut + 120 * MIN))).toBeLessThan(10 * MIN);
     expect(body.prediction.optimal).toBeGreaterThan(NOW);
+    expect(body.model).not.toBeNull();
+    expect(body.confidence).not.toBeNull();
+    expect(body.premiumRequired).toBeUndefined();
   });
 
   it('moves Xanax guesses by the shelf usual miss, only for items in BIAS_SHIFT_ITEMS', async () => {
@@ -121,8 +113,8 @@ describe('GET /api/item', () => {
     }
     const { getItem } = await import('../src/routes/stock');
     const ask = async (items: string) => {
-      const req = new Request('https://api.test/api/item?country=jap&item=206');
-      return (await (await getItem({ ...env, PREDICTION_ACCESS: 'all', BIAS_SHIFT_ITEMS: items } as any, req, new URL(req.url), NOW)).json<any>()).prediction;
+      const url = new URL('https://api.test/api/item?country=jap&item=206');
+      return (await (await getItem({ ...env, BIAS_SHIFT_ITEMS: items } as any, url, NOW)).json<any>()).prediction;
     };
     const off = await ask('');
     const on = await ask('206');
@@ -138,18 +130,6 @@ describe('GET /api/item', () => {
     const body = await (await SELF.fetch('https://api.test/api/item?country=jap&item=206')).json<any>();
     expect(body.prediction).toBeNull();
     expect(body.stats.restocksSeen).toBe(0);
-  });
-
-  it('hides predictions behind Premium when PREDICTION_ACCESS=premium', async () => {
-    const { getItem } = await import('../src/routes/stock');
-    const soldOut = await seedHistory();
-    await seedState(NOW - 2 * MIN, { 'jap:206': soldOut });
-    const req = new Request('https://api.test/api/item?country=jap&item=206');
-    const res = await getItem({ ...env, PREDICTION_ACCESS: 'premium' } as any, req, new URL(req.url));
-    const body = await res.json<any>();
-    expect(body.premiumRequired).toBe(true);
-    expect(body.prediction).toBeNull();
-    expect(res.headers.get('Cache-Control')).toContain('no-store');
   });
 
   it('validates input', async () => {

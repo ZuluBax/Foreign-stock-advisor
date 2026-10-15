@@ -9,19 +9,18 @@ const API_KEY_RE = /^[A-Za-z0-9]{16}$/;
 export interface AuthedUser {
   userId: number;
   tornUserId: number;
-  subscriptionStatus: 'free' | 'premium';
-  subscriptionExpiresAt: number | null;
-  /** Premium only because of the free-Premium period (FREE_PREMIUM_UNTIL). */
-  promo?: boolean;
-  isTester: boolean;
   isAdmin: boolean;
 }
 
+/**
+ * Everything is free for everyone (owner decision 2026-10-07: Premium removed). Userscripts up to
+ * v0.25.x still hide features unless they see this, so sign-in answers keep sending it.
+ * Safe to drop once GreasyFork installs are all on v0.26+.
+ */
+export const LEGACY_PLAN = { subscriptionStatus: 'premium', subscriptionExpiresAt: null, promo: false } as const;
+
 const inList = (list: string | undefined, tornUserId: number) =>
   (list ?? '').split(',').map((x) => Number(x.trim())).includes(tornUserId);
-
-/** Testers (TESTER_TORN_IDS, comma-separated) may flip their own plan via /api/tester/plan. */
-export const isTester = (env: Env, tornUserId: number) => inList(env.TESTER_TORN_IDS, tornUserId);
 
 /** Admins (ADMIN_TORN_IDS) may read /api/admin/summary. */
 export const isAdmin = (env: Env, tornUserId: number) => inList(env.ADMIN_TORN_IDS, tornUserId);
@@ -32,29 +31,6 @@ function requirePepper(env: Env): string {
     throw new HttpError(500, 'server_misconfigured', 'Server is not configured.');
   }
   return env.API_KEY_PEPPER;
-}
-
-/**
- * FREE_PREMIUM_UNTIL (ISO time, e.g. "2026-10-31T23:59:59Z"): every signed-in player is Premium until then.
- * Owner decision 2026-09-26: open Premium to the faction until the end of October so more players try it
- * and their trip reports test the predictions. Ends by itself; nothing to undo. Null when unset/invalid.
- */
-export function freePremiumUntil(env: Env): number | null {
-  const t = Date.parse(env.FREE_PREMIUM_UNTIL ?? '');
-  return Number.isFinite(t) ? t : null;
-}
-
-/** Premium is decided here, on the server, from the subscriptions table (plus any free-Premium period). */
-export async function loadSubscription(db: D1Database, userId: number, now: number, promoUntil: number | null = null) {
-  const row = await db
-    .prepare(`SELECT MAX(expires_at) AS expires_at FROM subscriptions WHERE user_id = ? AND status = 'active' AND expires_at > ?`)
-    .bind(userId, now)
-    .first<{ expires_at: number | null }>();
-  const paid = row?.expires_at ?? null;
-  // During the free period everyone is Premium; a paid subscription that lasts longer still shows its own end.
-  const promo = promoUntil !== null && now < promoUntil;
-  const expires = promo ? Math.max(paid ?? 0, promoUntil) : paid;
-  return { subscriptionStatus: expires ? ('premium' as const) : ('free' as const), subscriptionExpiresAt: expires, promo: promo && !(paid !== null && paid > promoUntil!) };
 }
 
 /**
@@ -94,8 +70,7 @@ export async function exchangeApiKey(env: Env, apiKey: unknown, now = Date.now()
     ),
   ]);
 
-  const sub = await loadSubscription(env.DB, user.id, now, freePremiumUntil(env));
-  return { token, user: { tornUserId: identity.tornUserId, ...sub, isTester: isTester(env, identity.tornUserId), isAdmin: isAdmin(env, identity.tornUserId) } };
+  return { token, user: { tornUserId: identity.tornUserId, ...LEGACY_PLAN, isAdmin: isAdmin(env, identity.tornUserId) } };
 }
 
 /** Resolves `Authorization: Bearer <token>` to a user, or throws 401. */
@@ -118,6 +93,5 @@ export async function authenticate(env: Env, req: Request, now = Date.now()): Pr
       env.DB.prepare(`UPDATE users SET last_seen_at = ? WHERE id = ?`).bind(now, row.user_id),
     ]);
   }
-  const sub = await loadSubscription(env.DB, row.user_id, now, freePremiumUntil(env));
-  return { userId: row.user_id, tornUserId: row.torn_user_id, ...sub, isTester: isTester(env, row.torn_user_id), isAdmin: isAdmin(env, row.torn_user_id) };
+  return { userId: row.user_id, tornUserId: row.torn_user_id, isAdmin: isAdmin(env, row.torn_user_id) };
 }

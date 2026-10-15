@@ -1,15 +1,14 @@
 // GET /api/predictions — restock predictions for EVERY empty shelf in one call, for the panel's
-// "Best trips" list (Premium). Same models and per-shelf model choice as /api/item, with one
+// "Best trips" list (free for everyone). Same models and per-shelf model choice as /api/item, with one
 // difference: the track record behind the choice comes from the newest TRACK_SAMPLE scored
 // predictions site-wide (one indexed read) instead of 400 per shelf — reading every shelf's full
 // history on each call would cost too many D1 reads on the Free plan (5M/day for the account).
 //
-// The answer is the same for every Premium player, so it is shared for CACHE_MS per isolate.
+// The answer is the same for every player, so it is shared for CACHE_MS per isolate.
 // Worst case ≈ 288 computes/day × ~2.1k rows ≈ 0.6M reads/day.
 
 import type { Env } from '../env';
 import { HttpError } from '../lib/http';
-import { authenticate } from '../auth/sessions';
 import { parseRestocks } from '../collector/feeds';
 import { loadState } from './stock';
 import {
@@ -35,13 +34,8 @@ export const resetPredictionsCache = () => {
   cache = null;
 };
 
-export async function getAllPredictions(env: Env, req: Request, now = Date.now()): Promise<Response> {
-  // Premium only (checked on the server), unless predictions are open to all (Beta).
-  if (env.PREDICTION_ACCESS === 'premium') {
-    const user = await authenticate(env, req, now);
-    if (user.subscriptionStatus !== 'premium') throw new HttpError(403, 'premium_required', 'Best-trip restock predictions are a Premium feature.');
-  }
-  const headers = { 'Cache-Control': 'private, no-store' };
+export async function getAllPredictions(env: Env, now = Date.now()): Promise<Response> {
+  const headers = { 'Cache-Control': 'public, max-age=60' };
   if (cache && now - cache.at < CACHE_MS) return new Response(cache.body, { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers } });
 
   const state = await loadState(env);

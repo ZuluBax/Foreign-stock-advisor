@@ -1,6 +1,6 @@
 // Public, whole-site accuracy: how every prediction model has actually done, checked against real
-// restocks. Shown to everyone (Free included) because proof is the product's selling point; the
-// per-item track record stays with the Premium prediction.
+// restocks. Shown to everyone because proof is the product's selling point; each shelf's own
+// track record comes with its prediction (/api/item).
 
 import type { Env } from '../env';
 import { json } from '../lib/http';

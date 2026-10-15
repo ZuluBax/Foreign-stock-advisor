@@ -1,7 +1,7 @@
 # Torn Foreign Stock Flight Advisor (TFSFA)
 
 Userscript + Cloudflare Worker for Torn City travel traders. It shows foreign-market stock, prices
-and profit, predicts restocks (Premium, Beta), and tells a player **when to start their flight** so
+and profit, predicts restocks (Beta), and tells a player **when to start their flight** so
 they land **1–4 minutes after** the predicted restock (aiming for +1). Informational only: it never
 travels, buys, sells or loads Torn pages by itself.
 
@@ -10,22 +10,25 @@ GreasyFork: https://greasyfork.org/en/scripts/597089-torn-foreign-stock-flight-a
 
 Full product spec: `docs/spec.md` (the original brief). **Where things stand and what's next: `TODO.md`.**
 
-## What it does (v0.25.2)
+## What it does (v0.26.0)
 
-| Feature | Plan |
+**Everything is free for everyone, signed in or not** (owner decision 2026-10-07: Premium, the tester
+plan switch and Xanax payments were removed). Sign-in is only needed for trip reports and the admin section.
+
+| Feature | Who |
 |---|---|
-| Stock, prices, profit per item / per trip, "best trips right now" | Free |
-| Category filter per country: Plushies, Flowers, Drugs, Weapons, Temporary, Defensive, Other (from Torn's item types) | Free |
-| Restock prediction + "leave at" time, confidence, measured accuracy | Premium (Beta) |
-| ⭐ Watch list: "restocked" alerts (free; only for the country you are standing in, instant from its shop page), "time to leave" alerts (Premium) and, when already standing in that country, "restock soon" 10 min before the predicted restock (Premium). Alerts stay until clicked; test button in ⚙ Settings | Free / Premium |
-| Learns the player's real flight times from Torn's Travel Agency page | Free |
-| ✈ In the air: landing time; with Premium, early / on time / late vs the restock. While flying abroad the panel shows only the landing country (no Best trips) and all alerts pause ("restocked" and "time to leave") | Free / Premium |
-| Cash to take for a full load (top of the likely price) | Free |
-| Chance of stock when you land: "if you leave now" (in stock) / "if you land +1" (with the prediction) | Free / Premium |
-| "In stock X% of the time" (red under 25%) | Free |
-| Market price: Torn Item Market average (fresh, top items) else Torn market value | Free |
-| Torn PDA: one-tap sign-in with the key PDA provides (`services/pda.js`) | Free |
-| Trip reports sent on landing (switch in ⚙ Settings, on by default) | Free |
+| Stock, prices, profit per item / per trip, "best trips right now" (incl. sold-out items predicted to restock on landing) | Everyone |
+| Category filter per country: Plushies, Flowers, Drugs, Weapons, Temporary, Defensive, Other (from Torn's item types) | Everyone |
+| Restock prediction + "leave at" time, confidence, measured accuracy (Beta) | Everyone |
+| ⭐ Watch list: "restocked" alerts (only for the country you are standing in, instant from its shop page), "time to leave" alerts and, when already standing in that country, "restock soon" 10 min before the predicted restock. Alerts stay until clicked; test button in ⚙ Settings | Everyone |
+| Learns the player's real flight times from Torn's Travel Agency page | Everyone |
+| ✈ In the air: landing time, early / on time / late vs the restock. While flying abroad the panel shows only the landing country (no Best trips) and all alerts pause ("restocked" and "time to leave") | Everyone |
+| Cash to take for a full load (top of the likely price) | Everyone |
+| Chance of stock when you land: "if you leave now" (in stock) / "if you land +1" (with the prediction) | Everyone |
+| "In stock X% of the time" (red under 25%) | Everyone |
+| Market price: Torn Item Market average (fresh, top items) else Torn market value | Everyone |
+| Torn PDA: one-tap sign-in with the key PDA provides (`services/pda.js`) | Everyone |
+| Trip reports sent on landing (switch in ⚙ Settings, on by default) | Signed in |
 | Admin section; desktop alert if the server's stock recorder stops | Admins only |
 
 - **Landing rule (owner 2026-09-24, per-shelf aim since 2026-09-29):** "Leave at" aims for the landing time (+1..+5 min
@@ -41,8 +44,10 @@ Full product spec: `docs/spec.md` (the original brief). **Where things stand and
   as "Moved N min earlier". Thin evidence so far — re-check planned (see `TODO.md`).
 - **Blips are not restocks** (v0.15.2): a few units showing for a minute (under 10% of that shelf's usual
   restock) are ignored for history, scoring and alerts. `BLIP` in `prediction-engine/src/events.ts`.
-- **Payments:** 1 Xanax = 15 days, 20 Xanax in one send = 1 year. Built but **switched off**
-  (`PAYMENTS_ENABLED`). Switch-on steps are in `TODO.md`.
+- **No Premium (since v0.26.0, 2026-10-07).** The Xanax payment code and `/api/tester/plan` were deleted
+  (git history has them). The `subscriptions` table and the old `payments` collector_state row are left in
+  D1 unused. `/api/user` and sign-in still send `subscriptionStatus: 'premium'` (`LEGACY_PLAN` in
+  `worker/src/auth/sessions.ts`) so installs still on v0.25.x unlock everything; drop it once they've updated.
 
 ## Layout
 
@@ -50,14 +55,14 @@ Full product spec: `docs/spec.md` (the original brief). **Where things stand and
 |---|---|
 | `userscript/src` | Panel UI, watch alerts, recorder watch (admins), Torn page readers, API client |
 | `userscript/test` | Vitest tests (panel DOM, alerts, pages, profit, best trips, recorder watch) |
-| `worker/src` | Cloudflare Worker: API routes, the per-minute feed recorder (cron), payments, health |
+| `worker/src` | Cloudflare Worker: API routes, the per-minute feed recorder (cron), health |
 | `worker/test` | Worker tests against a real local D1 (vitest-pool-workers) |
 | `prediction-engine/src` | Restock detection, models, flight planner, accuracy/model choice, bias shift |
 | `database/migrations` | D1 schema (source of truth) + seed config |
 | `docs/` | `deployment.md` (ops), `prediction-model.md`, `torn-pages.md` (observed Torn layouts), `greasyfork-description.md` |
 
 API routes: `GET /api/health`, `/api/config`, `/api/stock`, `/api/item`, `/api/accuracy`,
-`/api/predictions`, `/api/user`, `/api/admin/summary`; `POST /api/auth/validate`, `/api/tester/plan`, `/api/trips`, `/api/sightings`.
+`/api/predictions`, `/api/user`, `/api/admin/summary`; `POST /api/auth/validate`, `/api/trips`, `/api/sightings`.
 
 Scripts:
 
@@ -123,7 +128,8 @@ idempotent, check files really contain a change before committing, and commit by
   key in a header), stored only as `HMAC-SHA256(pepper, key)`, then **discarded**. The
   script keeps only our session token (GM storage, never the DOM).
 - Session tokens are stored server-side as SHA-256 hashes; 30-day expiry.
-- Premium is derived server-side from `subscriptions` only. The userscript can't claim it.
+- There are no paid features, so nothing the userscript sends can unlock anything. Admin access is
+  checked on the server (`ADMIN_TORN_IDS`).
 - No secrets in the userscript. `API_KEY_PEPPER` is a Worker secret.
 
 ## Licence

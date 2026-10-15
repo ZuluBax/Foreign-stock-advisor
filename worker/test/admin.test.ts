@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { getAdminSummary, isAdmin } from '../src/routes/admin';
 
 const adminEnv = { ...env, ADMIN_TORN_IDS: '42' } as any;
-const user = (tornUserId: number) => ({ userId: 1, tornUserId, subscriptionStatus: 'free' as const, subscriptionExpiresAt: null, isTester: false, isAdmin: isAdmin(adminEnv, tornUserId) });
+const user = (tornUserId: number) => ({ userId: 1, tornUserId, isAdmin: isAdmin(adminEnv, tornUserId) });
 
 describe('admin summary', () => {
   it('is admins only', async () => {
@@ -23,7 +23,8 @@ describe('admin summary', () => {
       ).bind(err).run();
     }
     const body = await (await getAdminSummary(adminEnv, user(42), now)).json<any>();
-    expect(body.users).toMatchObject({ total: 2, premium: 0, free: 2 });
+    expect(body.users).toEqual({ total: 2 });
+    expect(body.payments).toBeUndefined();
     expect(body.data.restocksToday).toBe(2);
     expect(body.data.shelvesWithHistory).toEqual({ atLeast1: 1, atLeast5: 0, atLeast20: 0 });
     const acc = body.accuracy.find((a: any) => a.model === 'empty-conditional');

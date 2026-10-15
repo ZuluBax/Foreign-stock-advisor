@@ -173,12 +173,11 @@ describe('collectFeeds — resilience', () => {
 });
 
 describe('collectFeeds — heavy jobs on separate minutes (cron CPU, 2026-09-24)', () => {
-  it('never runs Prometheus, payments, snapshots and prediction logging in the same minute', () => {
+  it('never runs Prometheus, snapshots and prediction logging in the same minute', () => {
     for (let m = 0; m < 60; m++) {
       const ms = m * MIN;
       const jobs = [
         m % 15 === 0 && 'prometheus',
-        m % 5 === 2 && 'payments',
         (ms - SNAPSHOT_OFFSET_MS) % (30 * MIN) === 0 && 'snapshot',
         (ms - PREDICT_OFFSET_MS) % (15 * MIN) === 0 && 'predictions',
       ].filter(Boolean);

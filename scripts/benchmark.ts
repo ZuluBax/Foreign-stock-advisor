@@ -99,12 +99,15 @@ function disagreement() {
   return { pairs, clash };
 }
 const agree = disagreement();
+// reduce, not Math.min(...): spreading 100k+ sightings overflows the call stack.
 const allTimes = snaps.map((s) => s.t);
+const firstT = allTimes.reduce((a, b) => Math.min(a, b), Infinity);
+const lastT = allTimes.reduce((a, b) => Math.max(a, b), -Infinity);
 const header: string[] = [
   '# Restock prediction benchmark',
   '',
   `Generated ${new Date().toISOString()} from ${snaps.length} recorded sightings` +
-    (allTimes.length ? ` between ${new Date(Math.min(...allTimes)).toISOString()} and ${new Date(Math.max(...allTimes)).toISOString()}` : '') + '.',
+    (allTimes.length ? ` between ${new Date(firstT).toISOString()} and ${new Date(lastT).toISOString()}` : '') + '.',
   '',
   `Ground truth feed: **${truth}**. Feed disagreement: ${agree.clash} of ${agree.pairs} close-in-time YATA/Prometheus sighting pairs disagreed on empty vs stocked.`,
   '',

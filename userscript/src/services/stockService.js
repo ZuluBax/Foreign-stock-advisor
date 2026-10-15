@@ -102,7 +102,7 @@ export function createStockService({ api, now = () => Date.now(), ttlMs = 60_000
       const res = await cached('stock:all', () => api.stock());
       return (res.countries ?? []).map(withPage);
     },
-    /** Premium restock predictions for all empty shelves; the server shares one answer for 5 min. */
+    /** Restock predictions for all empty shelves; the server shares one answer for 5 min. */
     predictions() {
       return api.predictions ? cached('predictions', () => api.predictions(), 5 * 60_000) : Promise.resolve(null);
     },
@@ -114,11 +114,6 @@ export function createStockService({ api, now = () => Date.now(), ttlMs = 60_000
     item(countryId, itemId, { lite = false } = {}) {
       return cached(`item:${countryId}:${itemId}${lite ? ':lite' : ''}`, () => api.item(countryId, itemId, { lite }), lite ? ttlMs : itemTtlMs)
         .then((d) => itemWithPage(withLatestRow(d, countryId, itemId), countryId, itemId));
-    },
-    /** End of the free-Premium period (ms) while it's on, else null (same single request as country()). */
-    async freePremiumUntil() {
-      const res = await cached('stock:all', () => api.stock());
-      return Number.isFinite(res.freePremiumUntil) ? res.freePremiumUntil : null;
     },
     /**
      * The player is looking at this country's shop on Torn (read off the page, never fetched).
@@ -167,7 +162,7 @@ export function createStockService({ api, now = () => Date.now(), ttlMs = 60_000
     },
     /**
      * Drops cached answers so the next reads go to the server. Full item details are kept (they have
-     * their own itemTtlMs) unless `items: true` — e.g. after sign-in, when Premium parts must appear now.
+     * their own itemTtlMs) unless `items: true`.
      */
     invalidate({ items = false } = {}) {
       for (const [k, v] of cache) if (!v.promise && (items || !k.startsWith('item:') || k.endsWith(':lite'))) cache.delete(k);

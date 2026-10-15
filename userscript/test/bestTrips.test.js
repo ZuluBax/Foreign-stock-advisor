@@ -44,7 +44,7 @@ describe('bestTrips', () => {
     expect(run([{ id: 'mex', items: [item(1, 'Gone', 0, 100, 600)] }])).toEqual([]);
   });
 
-  it('Premium: adds a sold-out item when leaving now lands 1–4 min after its predicted restock', () => {
+  it('adds a sold-out item when leaving now lands 1–4 min after its predicted restock', () => {
     const arrive = NOW + 26 * MIN;
     const predictions = new Map([
       ['mex:1', { prediction: { earliest: arrive - 15 * MIN, optimal: arrive - 2 * MIN, latest: arrive + 5 * MIN }, confidence: 'MEDIUM' }],
@@ -54,7 +54,7 @@ describe('bestTrips', () => {
     expect(r.perHour).toBe(Math.round(5000 / (52 / 60)));
   });
 
-  it('Premium: leaves out landing too late, too early, and LOW-confidence guesses', () => {
+  it('leaves out landing too late, too early, and LOW-confidence guesses', () => {
     const arrive = NOW + 26 * MIN;
     const at = (offsetMin, confidence = 'HIGH') => ({
       prediction: { earliest: arrive + (offsetMin - 10) * MIN, optimal: arrive + offsetMin * MIN, latest: arrive + (offsetMin + 10) * MIN },
@@ -111,7 +111,7 @@ describe('bestTrips: still in stock when you land (leave now)', () => {
     expect(rows[0]).toMatchObject({ stockCheck: 'unknown', landingChance: null });
   });
 
-  it('Premium: drops a predicted restock that sells out faster than the minutes you land after it', () => {
+  it('drops a predicted restock that sells out faster than the minutes you land after it', () => {
     const arrive = NOW + 26 * MIN;
     const predictions = new Map([
       ['mex:1', { prediction: { earliest: arrive - 15 * MIN, optimal: arrive - 3 * MIN, latest: arrive + 5 * MIN }, confidence: 'HIGH' }],

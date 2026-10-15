@@ -4,11 +4,11 @@
 //   🟢 restocked       — free: from the all-countries stock list the panel already uses (cheap). Only for
 //                        the country you're standing in (owner, 2026-09-29): from Torn or anywhere else,
 //                        the shelf is usually sold out again before you could get there.
-//   🚨 time to leave   — Premium: needs a prediction, fetched at most every 30 min per watched empty
+//   🚨 time to leave   — needs a prediction, fetched at most every 30 min per watched empty
 //                        shelf (lite item call; every 5 min in the last 20 min before leaving), never
 //                        every minute, to keep D1 reads low. One per empty spell. Sent at the time
 //                        that lands at the shelf's measured aim (+1..+5) after the predicted restock (landingWindow).
-//   ⏰ restock soon    — Premium: already standing in that country (owner, 2026-09-28): HEADS_UP_MIN before
+//   ⏰ restock soon    — already standing in that country (owner, 2026-09-28): HEADS_UP_MIN before
 //                        the predicted restock, so there's time to get the cash ready. Replaces "time to
 //                        leave" for that country — you're already there.
 
@@ -142,7 +142,7 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
           continue;
         }
       }
-      if (!p.prediction) continue; // Free users (or no history yet): restock alerts only
+      if (!p.prediction) continue; // No history yet: restock alerts only
       if (here) {
         const minsLeft = Math.round((p.prediction.optimal - now()) / 60_000);
         // A restock later than guessed still gets its heads-up; one far past the guess isn't "soon" any more.

@@ -35,7 +35,7 @@ export function formatTctShort(ms) {
 
 const tctDateFormatter = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-/** "8 Oct, 18:30" in Torn time (for Premium end dates). */
+/** "8 Oct, 18:30" in Torn time (for dates that may not be today). */
 export function formatTctDate(ms) {
   assertValid(ms);
   return tctDateFormatter.format(new Date(ms));

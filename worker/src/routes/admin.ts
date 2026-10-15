@@ -6,7 +6,6 @@ import { HttpError, json } from '../lib/http';
 import { emptyState, parseRestocks, type CollectorState } from '../collector/feeds';
 import { loadHealth } from '../collector/health';
 import { loadMarket } from '../collector/market';
-import { loadPayments, paymentsEnabled } from '../collector/payments';
 import { classifySighting } from '../collector/sightings';
 import { median } from '../../../prediction-engine/src/index.ts';
 
@@ -36,12 +35,9 @@ export async function getAdminSummary(env: Env, user: AuthedUser, now = Date.now
   if (!user.isAdmin) throw new HttpError(403, 'not_admin', 'Admins only.');
   const dayStart = Date.parse(new Date(now).toISOString().slice(0, 10));
 
-  const [users, subs, states, shelves, scored, outcomes, runs, sightingCounts, unusedSightings] = await env.DB.batch([
+  const [users, states, shelves, scored, outcomes, runs, sightingCounts, unusedSightings] = await env.DB.batch([
     env.DB.prepare('SELECT COUNT(*) AS n FROM users'),
-    env.DB.prepare(
-      `SELECT COUNT(DISTINCT user_id) AS premium, COUNT(DISTINCT CASE WHEN expires_at <= ?2 THEN user_id END) AS expiring
-       FROM subscriptions WHERE status = 'active' AND expires_at > ?1`,
-    ).bind(now, now + 7 * DAY_MS),
+    // 'payments' is a leftover row from the removed Xanax payments (2026-10-07); it isn't a feed.
     env.DB.prepare(`SELECT provider, state_json, updated_at FROM collector_state WHERE provider NOT IN ('health', 'market', 'payments')`),
     env.DB.prepare('SELECT country, torn_item_id, restocks_json FROM shelf_stats'),
     env.DB.prepare(`SELECT country, torn_item_id, model, error_s FROM prediction_log WHERE outcome = 'scored' ORDER BY id DESC LIMIT ?`).bind(ACCURACY_SAMPLE),
@@ -57,7 +53,6 @@ export async function getAdminSummary(env: Env, user: AuthedUser, now = Date.now
   ]);
 
   const totalUsers = (users!.results[0] as { n: number }).n;
-  const sub = subs!.results[0] as { premium: number; expiring: number };
 
   let names: Record<string, string> = {}; // item names, for the market price comparison
   const recorder = (states!.results as { provider: string; state_json: string; updated_at: number }[]).map((r) => {
@@ -104,7 +99,7 @@ export async function getAdminSummary(env: Env, user: AuthedUser, now = Date.now
   return json(
     {
       generatedAt: now,
-      users: { total: totalUsers, premium: sub.premium, free: totalUsers - sub.premium, expiringIn7Days: sub.expiring },
+      users: { total: totalUsers },
       recorder,
       data: {
         feedRowsRecorded: (runs!.results[0] as { n: number | null }).n ?? 0,
@@ -143,11 +138,6 @@ export async function getAdminSummary(env: Env, user: AuthedUser, now = Date.now
           .slice(0, 8)
           .map(([id, a]) => ({ id: Number(id), name: names[id] ?? `Item ${id}`, average: a.p, marketValue: m.prices?.[id] ?? null, at: a.at }));
         return { fetchedAt: m.fetchedAt || null, items: Object.keys(m.prices ?? {}).length, error: m.error, averages, avgError: m.avgError ?? null };
-      })(),
-      payments: await (async () => {
-        const p = await loadPayments(env.DB);
-        const status = paymentsEnabled(env) ? 'on' : env.PAYMENTS_ENABLED === 'true' ? 'on, but no TORN_PAYMENT_KEY secret' : 'off';
-        return { status, lastOkAt: p?.lastOkAt ?? null, error: p?.error ?? null, creditedTotal: p?.creditedTotal ?? 0, unmatched: p?.unmatched ?? [] };
       })(),
     },
     200,

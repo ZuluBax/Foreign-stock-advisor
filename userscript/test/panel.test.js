@@ -3,7 +3,6 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mountPanel } from '../src/ui/panel.js';
 import { createPrefsStore } from '../src/storage/prefs.js';
 import { bestInStockId, adminView } from '../src/ui/views.js';
-import { formatTctDate } from '../src/util/time.js';
 
 // Shadow root is closed in production; open it here so tests can inspect it.
 const realAttach = Element.prototype.attachShadow;
@@ -42,7 +41,6 @@ function xanaxDetail(overrides = {}) {
     current: { qty: 0, price: 830000, seenAt: NOW - 2 * MIN, stale: false },
     price: { current: 830000, currentAt: NOW - 2 * MIN, estimate: 831000, low: 829000, high: 833000, sampleSize: 20, stale: false },
     prediction: { model: 'empty-conditional', asOf: NOW, optimal, earliest: optimal - 10 * MIN, latest: optimal + 10 * MIN, sampleSize: 30 },
-    premiumRequired: false,
     beta: true,
     stats: { restocksSeen: 30, lastRestockAt: NOW - 5 * 60 * MIN, medianEmptyMinutes: 120, historyDays: 30 },
     ...overrides,
@@ -231,53 +229,16 @@ describe('panel', () => {
     expect(text()).toContain('Collecting data');
   });
 
-  it('shows the Premium note when the server withholds the prediction', async () => {
-    mount(fakeStock({ detail: xanaxDetail({ prediction: null, premiumRequired: true }) }));
-    await flush();
-    expect(text()).toContain('PREMIUM FEATURE');
-    expect(text()).toContain('When to leave Torn');
-    // Free users must not see a misleading flight state or confidence line.
-    expect(text()).not.toContain('LOW CONFIDENCE');
-    expect(text()).not.toContain('Confidence:');
-  });
-
-  const signedInApi = (isTester) => ({
-    validateKey: vi.fn(),
-    me: vi.fn(async () => ({ user: { tornUserId: 3954550, subscriptionStatus: 'free', isTester } })),
-    setTesterPlan: vi.fn(async (plan) => ({ user: { tornUserId: 3954550, subscriptionStatus: plan, isTester: true } })),
-  });
-
-  it('shows the Free/Premium tester switch only to testers', async () => {
+  it('everything is free (owner 2026-10-07): no Premium, plan, tester or payment wording anywhere', async () => {
     prefs.setToken('tok');
-    mount(fakeStock(), { api: signedInApi(false) });
+    // What a v0.26 server sends: old plan fields kept only for older scripts, plus a stray payment box.
+    const user = { tornUserId: 3954550, subscriptionStatus: 'premium', subscriptionExpiresAt: null, promo: false, isTester: true, isAdmin: false };
+    mount(fakeStock(), { api: { validateKey: vi.fn(), me: vi.fn(async () => ({ user, payment: { recipientId: 1, recipientName: 'X', daysPerXanax: 15 } })) } });
     await flush();
-    openSettings();
-    expect(text()).not.toContain('Tester');
-    document.body.innerHTML = '';
-    mount(fakeStock(), { api: signedInApi(true) });
-    await flush();
-    openSettings();
-    expect(text()).toContain('🧪 Tester: view as');
-  });
-
-  it('switching plan asks the server, then reloads the item with the new plan', async () => {
-    prefs.setToken('tok');
-    const api = signedInApi(true);
-    const stock = fakeStock({ detail: xanaxDetail({ prediction: null, premiumRequired: true }) });
-    mount(stock, { api });
-    await flush();
-    expect(text()).toContain('PREMIUM FEATURE');
-    stock.item.mockResolvedValue(xanaxDetail());
-    const before = stock.item.mock.calls.length;
-    openSettings();
-    [...lastShadow.querySelectorAll('[aria-label="Tester plan"] button')].find((b) => b.textContent === 'Premium').click();
-    await flush();
-    expect(api.setTesterPlan).toHaveBeenCalledWith('premium');
-    expect(stock.invalidate).toHaveBeenCalled();
-    expect(stock.item.mock.calls.length).toBeGreaterThan(before);
-    expect(text()).toContain('Plan: Premium');
-    backToMain();
     expect(text()).toContain('Predicted restock: approximately');
+    openSettings();
+    expect(text()).toContain('Every feature is free.');
+    for (const gone of ['Premium', 'Plan:', 'Tester', 'Xanax =', 'Send it to']) expect(text()).not.toContain(gone);
   });
 
   it('shows real flag images instead of emoji letters', async () => {
@@ -307,7 +268,7 @@ describe('panel', () => {
 
   it('warns admins (only) at the top when the stock recorder has stopped', async () => {
     const stock = { ...fakeStock(), recorderLastRunAt: vi.fn(async () => NOW - 12 * MIN) };
-    const as = (isAdmin) => ({ validateKey: vi.fn(), me: vi.fn(async () => ({ user: { tornUserId: 1, subscriptionStatus: 'free', isTester: false, isAdmin } })) });
+    const as = (isAdmin) => ({ validateKey: vi.fn(), me: vi.fn(async () => ({ user: { tornUserId: 1, isAdmin } })) });
     prefs.setToken('tok');
     mount(stock, { api: as(true) });
     await flush();
@@ -331,7 +292,7 @@ describe('panel', () => {
   });
 
   it('marks a stopped recorder in red in the admin dashboard', () => {
-    const base = { users: { total: 1, free: 1, premium: 0, expiringIn7Days: 0 }, data: { restocksToday: 0, feedRowsRecorded: 0, shelvesWithHistory: { atLeast1: 0, atLeast5: 0, atLeast20: 0 } }, predictions: {}, accuracy: [], xanaxAccuracy: [], health: { open: {}, events: [] } };
+    const base = { users: { total: 1 }, data: { restocksToday: 0, feedRowsRecorded: 0, shelvesWithHistory: { atLeast1: 0, atLeast5: 0, atLeast20: 0 } }, predictions: {}, accuracy: [], xanaxAccuracy: [], health: { open: {}, events: [] } };
     const row = (provider, agoMin) => ({ provider, lastRunAt: NOW - agoMin * MIN, writesToday: 0, capped: false, shelves: 1, emptyNow: 0 });
     const el = adminView({ ...base, recorder: [row('yata', 8), row('prometheus', 18)] }, NOW);
     const lines = [...el.querySelectorAll('.small')].filter((d) => /last run/.test(d.textContent));
@@ -343,7 +304,7 @@ describe('panel', () => {
   });
 
   it('admin: lists unused restock sightings and flags possible missed restocks', () => {
-    const base = { users: { total: 1, free: 1, premium: 0, expiringIn7Days: 0 }, data: { restocksToday: 0, feedRowsRecorded: 0, shelvesWithHistory: { atLeast1: 0, atLeast5: 0, atLeast20: 0 } }, predictions: {}, accuracy: [], xanaxAccuracy: [], health: { open: {}, events: [] }, recorder: [] };
+    const base = { users: { total: 1 }, data: { restocksToday: 0, feedRowsRecorded: 0, shelvesWithHistory: { atLeast1: 0, atLeast5: 0, atLeast20: 0 } }, predictions: {}, accuracy: [], xanaxAccuracy: [], health: { open: {}, events: [] }, recorder: [] };
     const row = (kind, extra = {}) => ({ country: 'jap', itemId: 206, name: 'Xanax', emptyAt: NOW - 60 * MIN, stockedAt: NOW - 59 * MIN, qty: 900, tornUserId: 555, verdict: { kind, ...extra } });
     const sightings = { total: 5, used: 2, unused: 3, newestUnused: [row('waiting'), row('no-feed-restock', { nearestMin: 140 }), row('near-feed', { offMin: 6 })] };
     const el = adminView({ ...base, sightings }, NOW);
@@ -358,7 +319,7 @@ describe('panel', () => {
   });
 
   it('admin: compares Item Market averages with Torn market values', () => {
-    const base = { users: { total: 1, free: 1, premium: 0, expiringIn7Days: 0 }, data: { restocksToday: 0, feedRowsRecorded: 0, shelvesWithHistory: { atLeast1: 0, atLeast5: 0, atLeast20: 0 } }, predictions: {}, accuracy: [], xanaxAccuracy: [], health: { open: {}, events: [] }, recorder: [] };
+    const base = { users: { total: 1 }, data: { restocksToday: 0, feedRowsRecorded: 0, shelvesWithHistory: { atLeast1: 0, atLeast5: 0, atLeast20: 0 } }, predictions: {}, accuracy: [], xanaxAccuracy: [], health: { open: {}, events: [] }, recorder: [] };
     const market = { fetchedAt: NOW - 20 * MIN, items: 90, error: null, avgError: null, averages: [{ id: 206, name: 'Xanax', average: 861000, marketValue: 840000, at: NOW }] };
     const el = adminView({ ...base, market }, NOW);
     expect(el.textContent).toContain('Market prices');
@@ -368,7 +329,7 @@ describe('panel', () => {
   it('shows the admin dashboard only to admins, loaded from the server', async () => {
     prefs.setToken('tok');
     const summary = {
-      users: { total: 6, free: 5, premium: 1, expiringIn7Days: 0 },
+      users: { total: 6 },
       recorder: [{ provider: 'yata', lastRunAt: NOW - MIN, writesToday: 12000, capped: false, shelves: 227, emptyNow: 80 }],
       data: { restocksToday: 300, feedRowsRecorded: 5000, shelvesWithHistory: { atLeast1: 60, atLeast5: 20, atLeast20: 2 } },
       predictions: { open: 40, scored: 120, unverifiable: 3 },
@@ -378,7 +339,7 @@ describe('panel', () => {
     };
     const api = {
       validateKey: vi.fn(),
-      me: vi.fn(async () => ({ user: { tornUserId: 3954550, subscriptionStatus: 'premium', isTester: true, isAdmin: true } })),
+      me: vi.fn(async () => ({ user: { tornUserId: 3954550, isAdmin: true } })),
       adminSummary: vi.fn(async () => summary),
     };
     mount(fakeStock(), { api });
@@ -390,12 +351,12 @@ describe('panel', () => {
     admin.dispatchEvent(new Event('toggle'));
     await flush();
     expect(api.adminSummary).toHaveBeenCalled();
-    expect(text()).toContain('6 total · 5 free · 1 premium');
+    expect(text()).toContain('6 signed-in players');
     expect(text()).toContain('✅ No problems');
     expect(text()).toContain('80%');
 
     document.body.innerHTML = '';
-    const notAdmin = { ...api, me: vi.fn(async () => ({ user: { tornUserId: 1, subscriptionStatus: 'free', isTester: false, isAdmin: false } })) };
+    const notAdmin = { ...api, me: vi.fn(async () => ({ user: { tornUserId: 1, isAdmin: false } })) };
     mount(fakeStock(), { api: notAdmin });
     await flush();
     openSettings();
@@ -406,8 +367,8 @@ describe('panel', () => {
     prefs.setToken('tok');
     const api = {
       validateKey: vi.fn(),
-      me: vi.fn(async () => ({ user: { tornUserId: 3954550, subscriptionStatus: 'premium', isTester: true, isAdmin: true } })),
-      adminSummary: vi.fn(async () => ({ users: { total: 1, free: 0, premium: 1, expiringIn7Days: 0 }, recorder: [], data: { restocksToday: 0, feedRowsRecorded: 0, shelvesWithHistory: { atLeast1: 0, atLeast5: 0, atLeast20: 0 } }, predictions: {}, accuracy: [], xanaxAccuracy: [], health: { open: {}, events: [] } })),
+      me: vi.fn(async () => ({ user: { tornUserId: 3954550, isAdmin: true } })),
+      adminSummary: vi.fn(async () => ({ users: { total: 1 }, recorder: [], data: { restocksToday: 0, feedRowsRecorded: 0, shelvesWithHistory: { atLeast1: 0, atLeast5: 0, atLeast20: 0 } }, predictions: {}, accuracy: [], xanaxAccuracy: [], health: { open: {}, events: [] } })),
     };
     mount(fakeStock(), { api });
     await flush();
@@ -451,7 +412,7 @@ describe('panel', () => {
   });
 
   describe('staying signed in across pages', () => {
-    const me = { tornUserId: 3954550, subscriptionStatus: 'free', isTester: false, isAdmin: false };
+    const me = { tornUserId: 3954550, isAdmin: false };
     const keyInput = () => lastShadow.querySelector('input[type=password]');
 
     it('Torn PDA: one tap signs in with the key PDA gave the script (still a tap, never automatic)', async () => {
@@ -465,22 +426,6 @@ describe('panel', () => {
       await flush();
       expect(api.validateKey).toHaveBeenCalledWith('PDAKEY0000000001');
       expect(text()).toContain('Signed in as 3954550');
-    });
-
-    it('free-Premium period: banner for players not signed in, "free for everyone" in the plan once they are', async () => {
-      const until = Date.UTC(2026, 9, 31, 23, 59, 59);
-      const stock = { ...fakeStock(), freePremiumUntil: vi.fn(async () => until) };
-      mount(stock, { api: { validateKey: vi.fn(async () => ({ token: 'sess', user: { ...me, subscriptionStatus: 'premium', subscriptionExpiresAt: until, promo: true } })), me: vi.fn() } });
-      await flush();
-      expect(lastShadow.querySelector('.promo')?.textContent).toContain(`Premium is free for everyone until ${formatTctDate(until)} TCT`);
-      openSettings();
-      keyInput().value = 'ABCDEFGH12345678';
-      button('Sign in').click();
-      await flush();
-      expect(text()).toContain(`⭐ Premium — free for everyone until ${formatTctDate(until)} TCT`);
-      backToMain();
-      await flush();
-      expect(lastShadow.querySelector('.promo')).toBeNull();
     });
 
     it('Settings has a test alert button that says whether the alert could be sent', async () => {
@@ -759,10 +704,11 @@ describe('panel', () => {
       expect(lastShadow.querySelector('.in-air.late').textContent).toContain('you land about 15 min after it: it may be sold out.');
     });
 
-    it('tells Free players the comparison is Premium, and asks for the Travel Agency when the city is unknown', async () => {
-      mount(fakeStock({ detail: xanaxDetail({ prediction: null, premiumRequired: true }) }), { trips: flying(toJapan(63)) });
+    it('says when there is no restock guess yet, and asks for the Travel Agency when the city is unknown', async () => {
+      mount(fakeStock({ detail: xanaxDetail({ prediction: null }) }), { trips: flying(toJapan(63)) });
       await flush();
-      expect(text()).toContain('⭐ Premium compares your landing time with the restock guess.');
+      expect(text()).toContain('No restock guess for Xanax yet.');
+      expect(text()).not.toContain('Premium');
       mount(fakeStock(), { trips: flying({ type: 'flight', from: 'Torn', to: 'Beijing', countryId: null, arrivalAt: NOW + 30 * MIN }) });
       await flush();
       expect(text()).toContain('✈ Flying to Beijing');
@@ -841,7 +787,7 @@ describe('panel', () => {
 
   it('⚙ swaps to a settings view with trips, account and admin; Back returns to the list', async () => {
     prefs.setToken('tok');
-    prefs.setUser({ tornUserId: 3954550, subscriptionStatus: 'premium', isTester: true, isAdmin: true });
+    prefs.setUser({ tornUserId: 3954550, isAdmin: true });
     const api = { validateKey: vi.fn(), me: vi.fn(() => new Promise(() => {})), adminSummary: vi.fn() };
     mount(fakeStock(), { api, trips: { entries: () => [], clear: vi.fn() } });
     await flush();
@@ -894,40 +840,6 @@ describe('panel', () => {
     expect(lastShadow.querySelector('.list').style.height).toBe('400px');
   });
 
-  it('shows how to pay with Xanax only while the server has payments on', async () => {
-    prefs.setToken('tok');
-    const payment = { recipientId: 3954550, recipientName: 'LordZulu', daysPerXanax: 15, xanaxPerYear: 20 };
-    const free = { tornUserId: 1, subscriptionStatus: 'free', subscriptionExpiresAt: null, isTester: false };
-    const paid = { ...free, subscriptionStatus: 'premium', subscriptionExpiresAt: Date.UTC(2026, 9, 8, 18, 30) };
-    const me = vi.fn(async () => ({ user: free, payment: null }));
-    mount(fakeStock(), { api: { validateKey: vi.fn(), me } });
-    await flush();
-    openSettings();
-    expect(text()).toContain('Plan: Free');
-    expect(text()).not.toContain('Send Xanax');
-
-    document.body.innerHTML = '';
-    me.mockResolvedValue({ user: free, payment });
-    mount(fakeStock(), { api: { validateKey: vi.fn(), me } });
-    await flush();
-    openSettings();
-    expect(text()).toContain('⭐ Get Premium');
-    expect(text()).toContain('1 Xanax = 15 days Premium');
-    expect(text()).toContain('6 Xanax = 90 days');
-    expect(text()).toContain('💰 Best value: 20 Xanax in one send = 1 year (365 days)');
-    expect(text()).toContain('Saves about 4 Xanax.');
-    expect(text()).toContain('No refunds: Xanax sent is not given back, even if you stop using the script.');
-    expect(text()).toContain('Send it to LordZulu [3954550] in Torn.');
-    expect(lastShadow.querySelector('.pay a').getAttribute('href')).toBe('https://www.torn.com/profiles.php?XID=3954550');
-
-    // "Check now" asks the server again and shows the new end date.
-    me.mockResolvedValue({ user: paid, payment });
-    [...lastShadow.querySelectorAll('.pay button')].find((b) => b.textContent === 'Check now').click();
-    await flush();
-    expect(text()).toContain('⭐ Premium until 8 Oct, 18:30 TCT');
-    expect(text()).toContain('⭐ Add more Premium time');
-  });
-
   describe('✈ Best trips', () => {
     // Mexico: 26 min each way (standard). Plushie +$500 each, Flower sold out.
     const MEXICO = {
@@ -939,7 +851,7 @@ describe('panel', () => {
     };
     const withAll = (extra = {}) => ({ ...fakeStock(), all: vi.fn(async () => [MEXICO]), predictions: vi.fn(async () => ({ shelves: [] })), ...extra });
 
-    it('ranks in-stock trips for free players and opens the picked item', async () => {
+    it('ranks in-stock trips and opens the picked item', async () => {
       prefs.update({ capacity: 10 });
       const stock = withAll();
       mount(stock);
@@ -949,9 +861,8 @@ describe('panel', () => {
       expect(text()).toContain('Mexico — Plushie');
       expect(text()).toContain('+$4,700 per trip (10)'); // after the default 5% fee: ($600 x 0.95 - $100) x 10
       expect(text()).toContain('selling with 5% fee');
-      expect(text()).toContain('⭐ Premium also shows sold-out items');
-      expect(text()).not.toContain('Flower');
-      expect(stock.predictions).not.toHaveBeenCalled(); // free: never asks for Premium data
+      expect(text()).not.toContain('Premium');
+      expect(text()).not.toContain('Flower'); // sold out, and no restock predicted for it
       lastShadow.querySelector('.best-row').click();
       await flush();
       expect(prefs.load()).toMatchObject({ destinationId: 'mex', itemId: 1 });
@@ -987,22 +898,28 @@ describe('panel', () => {
       expect(text()).toContain('? Not enough sell-out history yet');
     });
 
-    it('Premium adds a sold-out item predicted to restock just before you land', async () => {
-      prefs.setToken('tok');
-      const user = { tornUserId: 1, subscriptionStatus: 'premium', subscriptionExpiresAt: NOW + 86_400_000, isTester: false };
-      prefs.setUser(user);
+    it('adds a sold-out item predicted to restock just before you land, even when not signed in', async () => {
       const land = NOW + 24 * MIN; // Mexico, Standard
       const stock = withAll({
         predictions: vi.fn(async () => ({ shelves: [{ country: 'mex', itemId: 2, confidence: 'HIGH', prediction: { earliest: land - 10 * MIN, optimal: land - 2 * MIN, latest: land + 5 * MIN } }] })),
       });
-      mount(stock, { api: { validateKey: vi.fn(), me: vi.fn(async () => ({ user, payment: null })) } });
+      mount(stock);
       await flush();
       button('✈ Best trips right now').click();
       await flush();
       expect(stock.predictions).toHaveBeenCalled();
       expect(text()).toContain('Mexico — Flower');
-      expect(text()).toContain('⭐ Sold out now — restock ≈');
-      expect(text()).not.toContain('⭐ Premium also shows');
+      expect(text()).toContain('🔮 Sold out now — restock ≈');
+    });
+
+    it("says so when restock predictions couldn't be loaded", async () => {
+      const stock = withAll({ predictions: vi.fn(async () => { throw new Error('offline'); }) });
+      mount(stock);
+      await flush();
+      button('✈ Best trips right now').click();
+      await flush();
+      expect(text()).toContain("Couldn't load restock predictions: offline");
+      expect(text()).toContain('Mexico — Plushie'); // in-stock trips still shown
     });
   });
 
@@ -1145,7 +1062,7 @@ describe('panel', () => {
 
   it('signs in, stores only the session token, and shows the user', async () => {
     const api = {
-      validateKey: vi.fn(async () => ({ token: 'sess', user: { tornUserId: 123, subscriptionStatus: 'free' } })),
+      validateKey: vi.fn(async () => ({ token: 'sess', user: { tornUserId: 123 } })),
       me: vi.fn(),
     };
     mount(fakeStock(), { api });

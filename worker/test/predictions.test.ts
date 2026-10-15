@@ -1,13 +1,9 @@
-import { env } from 'cloudflare:test';
+import { SELF, env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getAllPredictions, resetPredictionsCache } from '../src/routes/predictions';
-import { sha256Hex } from '../src/lib/crypto';
 
 const MIN = 60_000;
 const NOW = Date.UTC(2026, 8, 24, 12, 0);
-const open = { ...env, PREDICTION_ACCESS: 'all' } as any;
-const premiumOnly = { ...env, PREDICTION_ACCESS: 'premium' } as any;
-const req = (token?: string) => new Request('https://api.test/api/predictions', token ? { headers: { Authorization: `Bearer ${token}` } } : {});
 
 /** Synthetic data: jap Xanax empty for 30 min after 5 restocks that each followed a 2h empty spell. */
 async function seed() {
@@ -20,24 +16,12 @@ async function seed() {
   await env.DB.prepare(`INSERT INTO shelf_stats (country, torn_item_id, restocks_json, updated_at) VALUES ('jap', 206, ?, ?)`).bind(JSON.stringify(restocks), NOW).run();
 }
 
-async function sessionFor(tornId: number, premium: boolean) {
-  const user = await env.DB.prepare(`INSERT INTO users (torn_user_id, created_at, last_seen_at) VALUES (?, ?, ?) RETURNING id`).bind(tornId, NOW, NOW).first<{ id: number }>();
-  const token = `tok_${tornId}_abcdefghijklmnopqrstu`;
-  await env.DB.prepare(`INSERT INTO sessions (token_hash, user_id, created_at, expires_at, last_used_at) VALUES (?, ?, ?, ?, ?)`)
-    .bind(await sha256Hex(token), user!.id, NOW, NOW + 86_400_000, NOW).run();
-  if (premium) {
-    await env.DB.prepare(`INSERT INTO subscriptions (user_id, torn_user_id, status, started_at, expires_at, provider, reference, created_at) VALUES (?, ?, 'active', ?, ?, 'test', ?, ?)`)
-      .bind(user!.id, tornId, NOW, NOW + 86_400_000, `t${tornId}`, NOW).run();
-  }
-  return token;
-}
-
 describe('GET /api/predictions', () => {
   beforeEach(() => resetPredictionsCache());
 
   it('predicts every empty shelf (and only empty ones) in one answer', async () => {
     await seed();
-    const body = await (await getAllPredictions(open, req(), NOW)).json<any>();
+    const body = await (await getAllPredictions(env, NOW)).json<any>();
     expect(body.shelves.map((s: any) => `${s.country}:${s.itemId}`)).toEqual(['jap:206']);
     const p = body.shelves[0].prediction;
     // ~2h after the sell-out 30 min ago.
@@ -47,19 +31,18 @@ describe('GET /api/predictions', () => {
     expect(['HIGH', 'MEDIUM', 'LOW']).toContain(body.shelves[0].confidence);
   });
 
-  it('is Premium-only when predictions are Premium, checked on the server', async () => {
+  it('is open to everyone, signed in or not, through the real route', async () => {
     await seed();
-    await expect(getAllPredictions(premiumOnly, req(), NOW)).rejects.toMatchObject({ status: 401 });
-    await expect(getAllPredictions(premiumOnly, req(await sessionFor(1, false)), NOW)).rejects.toMatchObject({ status: 403, code: 'premium_required' });
-    const ok = await getAllPredictions(premiumOnly, req(await sessionFor(2, true)), NOW);
-    expect(ok.status).toBe(200);
+    const res = await SELF.fetch('https://api.test/api/predictions');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toContain('public');
   });
 
   it('shares one answer for 5 minutes, so heavy use stays cheap', async () => {
     await seed();
-    const first = await (await getAllPredictions(open, req(), NOW)).text();
+    const first = await (await getAllPredictions(env, NOW)).text();
     await env.DB.prepare(`DELETE FROM shelf_stats`).run();
-    expect(await (await getAllPredictions(open, req(), NOW + 4 * MIN)).text()).toBe(first);
-    expect(await (await getAllPredictions(open, req(), NOW + 6 * MIN)).text()).not.toBe(first);
+    expect(await (await getAllPredictions(env, NOW + 4 * MIN)).text()).toBe(first);
+    expect(await (await getAllPredictions(env, NOW + 6 * MIN)).text()).not.toBe(first);
   });
 });

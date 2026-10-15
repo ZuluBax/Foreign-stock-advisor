@@ -58,7 +58,6 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; min-width
 .status.out { color: var(--bad); } .status.in { color: var(--ok); } .status.unknown { color: var(--muted); }
 details { border-top: 1px solid var(--line); padding-top: 8px; }
 summary { cursor: pointer; color: var(--muted); }
-.premium ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }
 .btn {
   all: unset; cursor: pointer; text-align: center; padding: 6px 10px; border-radius: 6px;
   background: var(--accent); color: #fff; font-weight: 600;
@@ -106,8 +105,6 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .badge.beta { background: var(--accent); color: #fff; }
 .status.wait { color: var(--warn); } .status.go { color: var(--ok); }
 .status.late { color: var(--bad); } .status.low { color: var(--muted); }
-.premium-list { margin: 2px 0 0; padding-left: 18px; }
-.tester { margin-top: 6px; align-items: center; }
 .chip[disabled] { opacity: .5; cursor: progress; }
 .flag { display: inline-block; vertical-align: -3px; }
 .flag-slot { display: grid; place-items: center; width: 22px; }
@@ -128,10 +125,6 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .carry input { flex: 0 0 72px; text-align: right; }
 .accuracy-line { color: var(--text); }
 .credit { border-top: 1px solid var(--line); padding-top: 6px; }
-.pay { display: grid; gap: 4px; margin-top: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
-.pay a { color: var(--accent); }
-.pay-price { font-weight: 700; color: var(--warn); }
-.pay-deal { font-weight: 700; color: var(--accent); }
 .recorder-down { font-size: 12px; font-weight: 700; color: var(--bad); border: 1px solid var(--bad); border-radius: 6px; padding: 6px 8px; }
 .best { display: grid; gap: 6px; }
 .best-row {
@@ -150,7 +143,6 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .in-air.ok { border-left-color: var(--ok); } .in-air.early { border-left-color: var(--warn); } .in-air.late { border-left-color: var(--bad); }
 .share-trips { align-items: flex-start; gap: 6px; }
 .later.open { border-left-color: var(--ok); }
-.promo { margin: 4px 0; padding: 6px 8px; border-left: 3px solid var(--accent); background: var(--bg-2); border-radius: 4px; font-size: 12px; }
 .rare { color: var(--bad); font-weight: 600; }
 .chance { margin-top: 4px; } .chance-ok strong { color: var(--ok); } .chance-mid strong { color: var(--warn); } .chance-bad strong { color: var(--bad); }
 .fly-now { color: var(--ok); }

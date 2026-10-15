@@ -232,7 +232,7 @@ describe('stockService', () => {
       expect(a.calls.item).toBe(2); // older than 5 min: re-read
     });
 
-    it('re-reads the item at once when asked (sign-in: Premium parts may have just unlocked)', async () => {
+    it('re-reads the item at once when asked (items: true)', async () => {
       const a = api();
       const s = createStockService({ api: a, now: () => 0 });
       await s.item('jap', 206);

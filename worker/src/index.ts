@@ -1,15 +1,13 @@
 import type { Env } from './env';
 import { HttpError, errorResponse, json, readJsonObject } from './lib/http';
-import { authenticate, exchangeApiKey } from './auth/sessions';
+import { LEGACY_PLAN, authenticate, exchangeApiKey } from './auth/sessions';
 import { getConfig } from './routes/config';
 import { collectFeeds } from './collector/feeds';
 import { getItem, getStock } from './routes/stock';
-import { setTesterPlan } from './routes/tester';
 import { getAccuracy } from './routes/accuracy';
 import { getAdminSummary } from './routes/admin';
 import { getAllPredictions } from './routes/predictions';
 import { getShelfLives } from './routes/shelfLives';
-import { paymentInfo } from './collector/payments';
 import { reportTrip } from './routes/trips';
 import { reportSighting } from './routes/sightings';
 
@@ -27,12 +25,12 @@ const routes: Record<string, Handler> = {
   // moves to a custom domain. Reads are cheap (Free: 5M rows/day); revisit if traffic grows.
   'GET /api/stock': async (req, env) => getStock(env, new URL(req.url)),
 
-  'GET /api/item': async (req, env) => getItem(env, req, new URL(req.url)),
+  'GET /api/item': async (req, env) => getItem(env, new URL(req.url)),
 
   'GET /api/accuracy': async (_req, env) => getAccuracy(env),
 
-  // Every empty shelf's restock prediction in one call (Premium) — for the panel's Best trips list.
-  'GET /api/predictions': async (req, env) => getAllPredictions(env, req),
+  // Every empty shelf's restock prediction in one call — for the panel's Best trips list.
+  'GET /api/predictions': async (_req, env) => getAllPredictions(env),
 
   // How long stock lasts after each shelf's restocks (free) — Best trips' "still in stock when you land".
   'GET /api/shelf-lives': async (_req, env) => getShelfLives(env),
@@ -44,12 +42,12 @@ const routes: Record<string, Handler> = {
       if (!success) throw new HttpError(429, 'rate_limited', 'Too many sign-in attempts. Wait a minute.');
     }
     const body = await readJsonObject(req);
-    return json({ ...(await exchangeApiKey(env, body.apiKey)), payment: paymentInfo(env) });
+    return json(await exchangeApiKey(env, body.apiKey));
   },
 
   'GET /api/user': async (req, env) => {
     const u = await authenticate(env, req);
-    return json({ user: { tornUserId: u.tornUserId, subscriptionStatus: u.subscriptionStatus, subscriptionExpiresAt: u.subscriptionExpiresAt, promo: !!u.promo, isTester: u.isTester, isAdmin: u.isAdmin }, payment: paymentInfo(env) });
+    return json({ user: { tornUserId: u.tornUserId, ...LEGACY_PLAN, isAdmin: u.isAdmin } });
   },
 
   // A client bug (userscript v0.4.1) re-requested this ~10x/second in a loop. Each call reads a lot
@@ -73,8 +71,6 @@ const routes: Record<string, Handler> = {
 
   // A restock seen live on a player's open shop page (same 'Share trip reports' switch as trips).
   'POST /api/sightings': async (req, env) => reportSighting(env, await authenticate(env, req), await readJsonObject(req)),
-
-  'POST /api/tester/plan': async (req, env) => setTesterPlan(env, await authenticate(env, req), await readJsonObject(req)),
 };
 
 export default {

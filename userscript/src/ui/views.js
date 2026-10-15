@@ -39,9 +39,8 @@ function landingChance(lives, afterMin, alreadyMin, when) {
 /**
  * ✈ In the air (flight tracker, 2026-09-25): where the current flight lands and when, and — for the
  * item shown in the panel — how that landing lines up with its restock (check from flightCheck).
- * premiumRequired: the check needs a restock guess, which is Premium.
  */
-export function inAirView({ flight, destination, check = null, itemName = null, premiumRequired = false, now }) {
+export function inAirView({ flight, destination, check = null, itemName = null, now }) {
   const landed = now >= flight.arrivalAt;
   const home = flight.countryId === 'torn';
   const where = home ? 'Torn' : destination?.name ?? flight.to;
@@ -52,13 +51,13 @@ export function inAirView({ flight, destination, check = null, itemName = null, 
   if (!flight.countryId) {
     lines.push(h('div', { class: 'small' }, `Open Torn's Travel Agency once so the app learns which country ${flight.to} is in.`));
   } else if (!home && check && itemName) {
-    lines.push(checkLine(check, itemName, premiumRequired));
+    lines.push(checkLine(check, itemName));
   }
   const tone = check?.kind === 'onTime' || check?.kind === 'inStock' ? ' ok' : check?.kind === 'early' ? ' early' : check?.kind === 'late' ? ' late' : '';
   return h('div', { class: `in-air${tone}`, role: 'status' }, ...lines);
 }
 
-function checkLine(check, itemName, premiumRequired) {
+function checkLine(check, itemName) {
   const ahead = check.restocksAhead > 0 ? h('div', { class: 'small' }, `Less certain: ${check.restocksAhead + 1} restocks ahead.`) : null;
   const due = (at) => [`${itemName} restock ≈ `, h('strong', {}, tctWithLocal(at))];
   const mins = (m) => `${Math.max(1, Math.round(Math.abs(m)))} min`; // never "0 min"
@@ -73,7 +72,7 @@ function checkLine(check, itemName, premiumRequired) {
     case 'late':
       return h('div', {}, h('div', {}, '🔴 ', ...due(check.restockAt), ` — you land about ${mins(check.offsetMin)} after it: it may be sold out.`), ahead);
     default:
-      return h('div', { class: 'small' }, premiumRequired ? '⭐ Premium compares your landing time with the restock guess.' : `No restock guess for ${itemName} yet.`);
+      return h('div', { class: 'small' }, `No restock guess for ${itemName} yet.`);
   }
 }
 
@@ -174,9 +173,8 @@ function landingStockLine(r) {
 
 /**
  * "Best trips right now" list. rows come from util/bestTrips.js; picking one opens that item.
- * premium: whether sold-out items predicted to restock on landing are included.
  */
-export function bestTripsView({ rows, premium, predictionsError = null, livesError = null, hasCapacity, methodLabel, feeLabel = null, getDestination, onPick }) {
+export function bestTripsView({ rows, predictionsError = null, livesError = null, hasCapacity, methodLabel, feeLabel = null, getDestination, onPick }) {
   const list = rows.length === 0
     ? h('div', { class: 'small pad' }, 'Nothing profitable should still be in stock when you land. Check again in a few minutes.')
     : h('div', { class: 'best', role: 'list' }, rows.map((r, i) => h('button', { class: 'best-row', role: 'listitem', onclick: () => onPick(r) },
@@ -188,7 +186,7 @@ export function bestTripsView({ rows, premium, predictionsError = null, livesErr
           h('strong', { class: 'gain' }, r.trip !== null ? `${signedMoney(r.trip)} per trip (${r.units})` : `${signedMoney(r.each)} each`),
           h('span', { class: 'small' }, ` · ${perHourText(r)} · fly ${formatDuration(r.flightMinutes)}`)),
         r.kind === 'restock'
-          ? h('div', { class: 'small warn' }, `⭐ Sold out now — restock ≈ ${tctWithLocal(r.restockAt)} · ${r.confidence.toLowerCase()} confidence`)
+          ? h('div', { class: 'small warn' }, `🔮 Sold out now — restock ≈${tctWithLocal(r.restockAt)} · ${r.confidence.toLowerCase()} confidence`)
           : h('div', { class: `small${r.lowStock ? ' warn' : ''}` }, r.lowStock ? `Only ${fmtQty(r.qty)} left — may sell out before you land` : `${fmtQty(r.qty)} in stock now`),
         landingStockLine(r))));
   return h('div', { class: 'detail' },
@@ -196,9 +194,7 @@ export function bestTripsView({ rows, premium, predictionsError = null, livesErr
     list,
     livesError ? h('div', { class: 'small error' }, `Couldn't check sell-out speed: ${livesError}`) : null,
     hasCapacity ? null : h('div', { class: 'small' }, 'Tip: open a foreign shop once (or enter how many you carry on any item) to see profit per trip.'),
-    premium
-      ? (predictionsError ? h('div', { class: 'small error' }, `Couldn't load restock predictions: ${predictionsError}`) : null)
-      : h('div', { class: 'small' }, '⭐ Premium also shows sold-out items predicted to restock around when you land.'),
+    predictionsError ? h('div', { class: 'small error' }, `Couldn't load restock predictions: ${predictionsError}`) : null,
     h('div', { class: 'small' }, 'Stock can sell out while you fly, and restock times are estimates.'));
 }
 
@@ -231,7 +227,6 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
   if (!detail) return h('div', { class: 'status unknown' }, 'Pick an item above.');
   const { current, price, prediction, stats } = detail;
   const inStock = (current?.qty ?? 0) > 0;
-  const locked = Boolean(detail.premiumRequired) && !inStock;
   const partial = Boolean(detail.loadingMore);
   // Server-measured confidence (from this shelf's real track record) when available.
   const serverConfidence = detail.confidence ? { confidence: detail.confidence.label, reasons: detail.confidence.reasons } : null;
@@ -293,13 +288,6 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
   const restock = [];
   if (partial) {
     restock.push(h('div', { class: 'small' }, 'Loading price estimate and restock details…'));
-  } else if (detail.premiumRequired && !inStock) {
-    // Spec §20: say what Premium adds, once, without nagging.
-    restock.push(
-      h('div', {}, '⭐ PREMIUM FEATURE'),
-      h('ul', { class: 'small premium-list' },
-        ['Restock prediction', 'When to leave Torn', 'Prediction window', 'Confidence', 'Historical accuracy'].map((t) => h('li', {}, t))),
-    );
   } else if (inStock) {
     restock.push(h('div', { class: 'small' }, `In stock now. If you leave now you land at ${tctWithLocal(plan.arriveIfLeaveNow)} — it may sell out before then.`));
     // How far into this restock's life we are now, and at landing.
@@ -332,7 +320,7 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
     restock.push(h('div', { class: 'small' }, `Not enough history yet to predict (${stats?.restocksSeen ?? 0} restocks seen here so far).`));
   }
   const acc = detail.accuracy;
-  if (!locked && !inStock && acc?.scored >= MIN_SCORED_TO_SHOW) {
+  if (!inStock && acc?.scored >= MIN_SCORED_TO_SHOW) {
     restock.push(h('div', { class: 'small' }, `Historical accuracy here: ${pct(acc.within5m)} within ±5 min (${acc.scored} predictions checked, typical miss ${acc.medianErrorMinutes} min${acc.windowHitRate != null ? `, window right ${pct(acc.windowHitRate)}` : ''}).`));
   }
 
@@ -365,7 +353,7 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
         ? h('button', {
             class: `watch${watched ? ' on' : ''}`,
             'aria-pressed': String(watched),
-            title: watched ? 'Stop alerts for this item' : "Alert me when this restocks while I'm in this country (and, with Premium, when to leave)",
+            title: watched ? 'Stop alerts for this item' : "Alert me when this restocks while I'm in this country, and when to leave",
             onclick: onToggleWatch,
           }, watched ? '★ Watching' : '☆ Watch')
         : null),
@@ -383,11 +371,10 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
     cash ? h('div', { class: 'small' }, 'Cash to take: enough for a full load at the highest likely price. Only carry what you need — cash on you abroad can be mugged.') : null,
     marketPrice !== null ? h('div', { class: 'small' }, 'Profit per item is before selling fees; the trip total takes off the fee you pick below. ' + (detail.market?.source === 'itemmarket' ? 'Market price: recent Item Market average from Torn.' : 'Market values from Torn, updated hourly.')) : null,
     h('div', { class: 'restock' }, h('div', { class: 'section-title' }, 'Restock', h('span', { class: 'badge beta', title: 'Predictions are still being tested against real restocks' }, 'BETA')), ...restock),
-    // Free users on an empty shelf: no flight state at all — "LOW CONFIDENCE" would be misleading.
-    locked || partial ? null : h('div', { class: `status ${stateClass}` }, stateLabel),
-    ...(locked || partial ? [] : leave),
+    partial ? null : h('div', { class: `status ${stateClass}` }, stateLabel),
+    ...(partial ? [] : leave),
     // Confidence is about the restock prediction, which doesn't apply while the shelf is stocked.
-    inStock || locked || partial ? null : h('div', { class: 'small' }, `Confidence: ${plan.confidence}. ${plan.reasons.join(' ')}`),
+    inStock || partial ? null : h('div', { class: 'small' }, `Confidence: ${plan.confidence}. ${plan.reasons.join(' ')}`),
     price?.stale ? h('div', { class: 'small warn' }, 'Price data is more than 2 hours old.') : null,
   );
 }
@@ -416,7 +403,7 @@ export function adminView(summary, now) {
     problems.length ? problems.map((p) => h('div', { class: 'small warn' }, `⚠️ ${p.message}`)) : h('div', { class: 'small' }, '✅ No problems'),
     ...(summary.health?.events ?? []).slice(0, 3).map((e) => h('div', { class: 'small' }, `${formatTct(e.at)} TCT — ${e.message}`)),
     h('div', { class: 'section-title' }, 'Users'),
-    h('div', { class: 'small' }, `${u.total} total · ${u.free} free · ${u.premium} premium · ${u.expiringIn7Days} expiring within 7 days`),
+    h('div', { class: 'small' }, `${u.total} signed-in players`),
     h('div', { class: 'section-title' }, 'Recorder'),
     ...rec,
     h('div', { class: 'small' }, `${fmtQty(d.restocksToday)} restocks today · ${fmtQty(d.feedRowsRecorded)} history rows · shelves with 1+/5+/20+ cycles: ${d.shelvesWithHistory.atLeast1}/${d.shelvesWithHistory.atLeast5}/${d.shelvesWithHistory.atLeast20}`),

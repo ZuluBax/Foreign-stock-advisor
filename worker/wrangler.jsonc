@@ -18,33 +18,17 @@
     "COLLECTOR_ENABLED": "true",
     "COLLECTOR_MODE": "lean",
     "DAILY_WRITE_BUDGET": "60000",
-    // "premium": predictions only for server-verified Premium users; "all": everyone (open beta).
-    "PREDICTION_ACCESS": "premium",
     // Move these items' restock guesses by their shelf's usual miss (Xanax restocks came early,
     // 2026-09-24; see BIAS_SHIFT in prediction-engine/src/accuracy.ts). "" turns it off.
     "BIAS_SHIFT_ITEMS": "206",
-    // Torn player ids that may switch their own plan Free/Premium in the panel (testing only).
-    // 4052910 = Shyden, invited as a tester by the owner 2026-09-24.
-    "TESTER_TORN_IDS": "3954550,4052910",
     // Torn player ids who can open the admin dashboard in the panel.
-    "ADMIN_TORN_IDS": "3954550",
-    // Every signed-in player is Premium until this time (TCT = UTC). Owner, 2026-09-26: free for the faction
-    // to the end of October. Ends by itself; remove or change the date to end it early.
-    "FREE_PREMIUM_UNTIL": "2026-10-31T23:59:59Z",
-    // Xanax payments (see src/collector/payments.ts). Stays "false" until the TORN_PAYMENT_KEY secret
-    // is set AND the GreasyFork @antifeature wording is updated. Torn staff approved (2026-09-23).
-    "PAYMENTS_ENABLED": "false",
-    "PAYMENT_RECIPIENT_ID": "3954550",
-    "PAYMENT_RECIPIENT_NAME": "LordZulu",
-    "DAYS_PER_XANAX": "15",
-    // Yearly deal: 20 Xanax in ONE send = 365 days (15-day rate would be ~24.3). "0" turns it off.
-    "XANAX_PER_YEAR": "20"
+    // Premium, the Free/Premium tester switch and Xanax payments were removed 2026-10-07: everything is free.
+    "ADMIN_TORN_IDS": "3954550"
   },
   // Secrets (set with `wrangler secret put`, or .dev.vars locally — never committed):
   //   API_KEY_PEPPER    – random 32+ byte string used to HMAC Torn API keys
   //   ALERT_WEBHOOK_URL – optional Discord webhook for recorder alerts
   //   TORN_MARKET_KEY   – owner's Public-only key (hourly market prices)
-  //   TORN_PAYMENT_KEY  – owner's LIMITED key, read-only use of /user/events for Xanax payments
   "d1_databases": [
     {
       "binding": "DB",

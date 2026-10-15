@@ -152,7 +152,7 @@ describe('alerts', () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it('sends "time to leave" once when the flight window opens (Premium prediction)', async () => {
+  it('sends "time to leave" once when the flight window opens (from the prediction)', async () => {
     const w = world();
     const t0 = 1_000 * MIN;
     // Japan standard flight = 213 min. Restock predicted at t0 + 218 min -> window t0 + 6..10 min (land

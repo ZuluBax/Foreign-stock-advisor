@@ -9,16 +9,15 @@ import { bestTrips } from '../util/bestTrips.js';
 import { MAX_WATCHES } from '../services/alerts.js';
 import { recorderLateMinutes, recorderDownMessage } from '../services/recorderWatch.js';
 import { flagEl } from './flags.js';
-import { tctDateWithLocal } from '../util/time.js';
 import { DESTINATIONS, TRAVEL_METHODS, getDestination, flightMinutesFor } from '../config/destinations.js';
 import { FEE_OPTIONS, feeFor } from '../util/profit.js';
 import { oops, oopsBox } from './oops.js';
 
 // Torn API ToS requires this disclosure wherever a key is requested.
 const TOS_ROWS = [
-  ['Data storage', 'Your Torn user ID and subscription status. Your key is stored only as a one-way hash. If "Share trip reports" is on: when you landed abroad, what the shop showed, and restocks you saw happen on the shop page, deleted after 28 days (you can turn this off in ⚙ Settings).'],
+  ['Data storage', 'Your Torn user ID. Your key is stored only as a one-way hash. If "Share trip reports" is on: when you landed abroad, what the shop showed, and restocks you saw happen on the shop page, deleted after 28 days (you can turn this off in ⚙ Settings).'],
   ['Data sharing', 'Nobody. Your data is not sold or shared.'],
-  ['Purpose of use', 'Confirm who you are so your settings and any Premium access follow you. Trip reports are used only to check and improve restock predictions.'],
+  ['Purpose of use', 'Confirm who you are so your trip reports can be checked. Trip reports are used only to check and improve restock predictions.'],
   ['Key storage', 'Hashed on our server; not kept in your browser after sign-in.'],
   ['Key access level', 'Public Only is enough.'],
 ];
@@ -55,9 +54,6 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     : savedUser
       ? { status: 'signed_in', user: savedUser, error: null }
       : { status: 'restoring', user: null, error: null };
-  // How to buy Premium (server sends it only while Xanax payments are switched on).
-  let payment = null;
-  let checkingPayment = false;
   let accountOpen = false;
   let country = null;
   let listShownFor = null; // destination whose list is currently on screen (for scroll keeping)
@@ -97,12 +93,11 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
   const closeBtn = h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: () => setPanel({ closed: true }) }, '×');
   // ⚙ swaps the panel body to a settings view (trips, account, admin) so the main view stays short.
   let showSettings = false;
-  // "Best trips right now" view: every country ranked by profit per hour (Premium adds predicted restocks).
+  // "Best trips right now" view: every country ranked by profit per hour, including predicted restocks.
   let showBest = false;
   let allCountries = null;
   let recorderLastRunAt = null; // admins: banner when the server's recorder has stopped
   let recorderFeedFailingSince = null; // ...and whether that is YATA failing rather than our cron
-  let freePremiumUntil = null; // end of the free-Premium period while it is on (from /api/stock)
   let bestPredictions = null; // Map "country:itemId" -> { prediction, confidence }
   let bestPredictionsError = null;
   let bestLives = null; // Map "country:itemId" -> { lives, lastRestockAt } (free: sell-out speed)
@@ -225,21 +220,8 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     if (pda.active) wrap.append(h('div', { class: 'small warn' }, 'On Torn PDA, this script saves your settings and sign-in in torn.com\'s page storage, which other scripts you install can read. Your API key itself is never saved.'));
     if (auth.status === 'signed_in') {
       wrap.append(h('div', { class: 'row' },
-        h('span', { class: 'small', style: 'flex:1' }, planText(auth.user)),
+        h('span', { class: 'small', style: 'flex:1' }, 'Every feature is free.'),
         h('button', { class: 'btn secondary', onclick: signOut }, 'Sign out')));
-      if (auth.user.isTester) {
-        // The server decides; this only asks it to switch the tester's own subscription.
-        wrap.append(h('div', { class: 'row tester' },
-          h('span', { class: 'small', style: 'flex:1' }, '🧪 Tester: view as'),
-          h('div', { class: 'chips', role: 'group', 'aria-label': 'Tester plan' },
-            ['free', 'premium'].map((p) => h('button', {
-              class: `chip${auth.user.subscriptionStatus === p ? ' on' : ''}`,
-              'aria-pressed': String(auth.user.subscriptionStatus === p),
-              disabled: switchingPlan,
-              onclick: () => switchPlan(p),
-            }, p === 'free' ? 'Free' : 'Premium')))));
-      }
-      if (payment) wrap.append(payBox());
       if (auth.error) wrap.append(h('div', { class: 'small error', role: 'alert' }, auth.error));
       return wrap;
     }
@@ -280,56 +262,6 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       testAlertResult ? h('div', { class: 'small' }, testAlertResult) : null);
   }
 
-  function planText(user) {
-    if (user.subscriptionStatus !== 'premium') return 'Plan: Free';
-    if (user.promo && Number.isFinite(user.subscriptionExpiresAt)) return `⭐ Premium — free for everyone until ${tctDateWithLocal(user.subscriptionExpiresAt)}`;
-    return Number.isFinite(user.subscriptionExpiresAt) ? `⭐ Premium until ${tctDateWithLocal(user.subscriptionExpiresAt)}` : '⭐ Plan: Premium';
-  }
-
-  // Players pay by sending Xanax in Torn; the server reads the recipient's events every 5 minutes.
-  function payBox() {
-    const who = `${payment.recipientName} [${payment.recipientId}]`;
-    const premium = auth.user.subscriptionStatus === 'premium';
-    return h('div', { class: 'pay' },
-      h('div', {}, premium ? '⭐ Add more Premium time' : '⭐ Get Premium'),
-      h('div', { class: 'pay-price' }, `1 Xanax = ${payment.daysPerXanax} days Premium`),
-      h('div', { class: 'small' }, `Every Xanax adds another ${payment.daysPerXanax} days — e.g. 6 Xanax = ${6 * payment.daysPerXanax} days.`),
-      // Older servers don't send xanaxPerYear: then there is no yearly deal to show.
-      payment.xanaxPerYear > 0
-        ? h('div', { class: 'pay-deal' },
-            `💰 Best value: ${payment.xanaxPerYear} Xanax in one send = 1 year (365 days)`,
-            h('div', { class: 'small' }, `Saves about ${Math.round(365 / payment.daysPerXanax - payment.xanaxPerYear)} Xanax. Must be one send — separate sends aren't added together.`))
-        : null,
-      h('div', { class: 'small' },
-        'Send it to ',
-        h('a', { href: `https://www.torn.com/profiles.php?XID=${payment.recipientId}`, target: '_blank', rel: 'noopener' }, who),
-        ' in Torn.'),
-      h('div', { class: 'small warn' }, "Don't send anonymously — we can't tell who it came from."),
-      h('div', { class: 'small warn' }, 'No refunds: Xanax sent is not given back, even if you stop using the script.'),
-      h('div', { class: 'small' }, 'It shows up here within about 5 minutes.'),
-      h('button', { class: 'btn secondary', disabled: checkingPayment, onclick: checkPayment }, checkingPayment ? 'Checking…' : 'Check now'));
-  }
-
-  async function checkPayment() {
-    if (checkingPayment) return;
-    checkingPayment = true;
-    render();
-    try {
-      const res = await api.me();
-      prefs.setUser(res.user);
-      payment = res.payment ?? null;
-      auth = { status: 'signed_in', user: res.user, error: null };
-    } catch (err) {
-      if (err.status === 401) {
-        prefs.clearToken();
-        auth = { status: 'signed_out', user: null, error: 'Your sign-in expired — please sign in again.' };
-      } else auth = { ...auth, error: `Couldn't check: ${err.message}` };
-    }
-    checkingPayment = false;
-    // Premium may have just started: reload the item so predictions appear.
-    reloadDetail();
-  }
-
   async function signIn(key) {
     const trimmed = key.trim();
     if (!/^[A-Za-z0-9]{16}$/.test(trimmed)) {
@@ -342,19 +274,17 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       const res = await api.validateKey(trimmed);
       prefs.setToken(res.token);
       prefs.setUser(res.user);
-      payment = res.payment ?? null;
       auth = { status: 'signed_in', user: res.user, error: null };
     } catch (err) {
       auth = { status: 'signed_out', user: null, error: err.message };
-      return render();
     }
-    reloadDetail();
+    render();
   }
 
   function signOut() {
     prefs.clearToken();
     auth = { status: 'signed_out', user: null, error: null };
-    reloadDetail();
+    render();
   }
 
   let adminOpen = false;
@@ -413,38 +343,12 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       list.length ? h('button', { class: 'btn secondary', onclick: () => { trips.clear(); render(); } }, 'Clear history') : null);
   }
 
-  let switchingPlan = false;
-  async function switchPlan(plan) {
-    if (switchingPlan || auth.user?.subscriptionStatus === plan) return;
-    switchingPlan = true;
-    render();
-    try {
-      const res = await api.setTesterPlan(plan);
-      prefs.setUser(res.user);
-      auth = { status: 'signed_in', user: res.user, error: null };
-    } catch (err) {
-      auth = { ...auth, error: `Couldn't switch plan: ${err.message}` };
-    }
-    switchingPlan = false;
-    reloadDetail();
-  }
-
-  /** Plan changed (sign in/out, tester switch): what the server returns for items may differ now. */
-  function reloadDetail() {
-    stock.invalidate({ items: true }); // Premium parts may have just unlocked: fetch the details now
-    detail = null;
-    render();
-    loadDetail();
-  }
-
   function selectItem(id) {
     state = prefs.update({ itemId: id });
     detail = null;
     render();
     loadDetail();
   }
-
-  const isPremium = () => auth.status === 'signed_in' && auth.user?.subscriptionStatus === 'premium';
 
   function openBest() {
     showBest = true;
@@ -469,7 +373,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
         bestLivesError = err.message;
       }
     }
-    if (isPremium() && stock.predictions) {
+    if (stock.predictions) {
       try {
         const res = await stock.predictions();
         bestPredictions = new Map((res?.shelves ?? []).map((x) => [`${x.country}:${x.itemId}`, x]));
@@ -478,9 +382,6 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
         bestPredictions = null;
         bestPredictionsError = err.message;
       }
-    } else {
-      bestPredictions = null;
-      bestPredictionsError = null;
     }
     if (showBest) render();
   }
@@ -497,7 +398,6 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     const methodSel = h('select', { 'aria-label': 'Travel method', onchange: (e) => { state = prefs.update({ travelMethod: e.target.value }); render(); } },
       Object.entries(TRAVEL_METHODS).map(([k, m]) => h('option', { value: k, selected: k === state.travelMethod }, m.label)));
     methodSel.value = state.travelMethod;
-    const premium = isPremium();
     return [
       h('div', { class: 'row settings-head' },
         h('button', { class: 'btn secondary', onclick: () => { showBest = false; render(); } }, '← Back'),
@@ -507,9 +407,8 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       allCountries === null
         ? h('div', { class: 'status unknown' }, 'Loading…')
         : bestTripsView({
-            rows: bestTrips({ countries: allCountries, predictions: premium ? bestPredictions : null, shelfLives: bestLives, method: state.travelMethod, capacity: state.capacity ?? null, now: t, flightMinutesFor, fee: feeFor(state.tripFee) }),
+            rows: bestTrips({ countries: allCountries, predictions: bestPredictions, shelfLives: bestLives, method: state.travelMethod, capacity: state.capacity ?? null, now: t, flightMinutesFor, fee: feeFor(state.tripFee) }),
             feeLabel: (FEE_OPTIONS.find((o) => o.id === state.tripFee) ?? FEE_OPTIONS[0]).label.replace('10% (anonymous)', '10% anonymous fee'),
-            premium,
             predictionsError: bestPredictionsError,
             livesError: bestLivesError,
             hasCapacity: Number.isInteger(state.capacity),
@@ -530,7 +429,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     const check = here
       ? flightCheck({ arrivalAt: flight.arrivalAt, prediction: full?.prediction ?? null, cycle: full?.stats?.cycle ?? null, qty: here.blip ? 0 : here.qty })
       : null;
-    return inAirView({ flight, destination: getDestination(flight.countryId), check, itemName: here?.name ?? null, premiumRequired: Boolean(full?.premiumRequired), now: t });
+    return inAirView({ flight, destination: getDestination(flight.countryId), check, itemName: here?.name ?? null, now: t });
   }
 
   function render() {
@@ -580,10 +479,6 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       inAirBox(t, selectedRow),
       recorderLate !== null
         ? h('div', { class: 'recorder-down', role: 'alert' }, (({ title, text }) => `${title} — ${text}`)(recorderDownMessage(recorderLate, recorderFeedFailingSince)))
-        : null,
-      // Free-Premium period (server's FREE_PREMIUM_UNTIL): tell players who aren't getting it yet.
-      freePremiumUntil && !isPremium()
-        ? h('div', { class: 'promo', role: 'status' }, `⭐ Premium is free for everyone until ${tctDateWithLocal(freePremiumUntil)} — sign in under ⚙ → Account to turn it on.`)
         : null,
       controls(lockedTo),
       lockedTo
@@ -668,7 +563,6 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       country = await stock.country(state.destinationId);
       recorderLastRunAt = await stock.recorderLastRunAt?.().catch(() => null) ?? null;
       recorderFeedFailingSince = await stock.recorderFeedFailingSince?.().catch(() => null) ?? null;
-      freePremiumUntil = await stock.freePremiumUntil?.().catch(() => null) ?? null;
       error = null;
     } catch (err) {
       error = err.status === 503 ? 'Collecting data — check back in a minute.' : oops(err, "Couldn't load stock");
@@ -694,7 +588,6 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     try {
       const res = await api.me();
       prefs.setUser(res.user);
-      payment = res.payment ?? null;
       auth = { status: 'signed_in', user: res.user, error: null };
     } catch (err) {
       if (err.status === 401) {

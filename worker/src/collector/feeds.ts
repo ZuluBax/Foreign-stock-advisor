@@ -26,7 +26,6 @@ import {
 } from '../../../prediction-engine/src/index.ts';
 import { checkHealth } from './health';
 import { refreshMarketIfDue } from './market';
-import { checkPaymentsIfDue } from './payments';
 import { deleteOldTripReports, retentionDue } from './retention';
 import { loadRecentSightings, matchSighting, sightingRestockAt, type RecentSighting } from './sightings';
 
@@ -59,7 +58,7 @@ const PREDICT_EVERY_MS = 15 * 60_000;
 // Heavy jobs get minutes of their own. Measured 2026-09-24 (Cloudflare cron CPU, Free limit 10 ms):
 // minutes doing prediction logging + Prometheus (+ snapshot at :00/:30) had a median of 21 ms,
 // Prometheus alone 11 ms, YATA alone 7 ms. Slots are shifted so they never share a run:
-//   Prometheus :00/:15/:30/:45 (minute % 15 === 0)     payments minute % 5 === 2
+//   Prometheus :00/:15/:30/:45 (minute % 15 === 0)     (minute % 5 === 2 is free since payments were removed)
 //   snapshots  :04/:34    (minute % 5 === 4)     predictions :08/:23/:38/:53 (minute % 5 === 3)
 //   trip-report clean-up once a day at 03:11 UTC (minute % 5 === 1; retention.ts)
 export const SNAPSHOT_OFFSET_MS = 4 * 60_000;
@@ -174,15 +173,6 @@ export async function collectFeeds(env: Env, now = Date.now(), fetcher: typeof f
       await refreshMarketIfDue(env, new Set(ids), now, fetcher, summary.yata?.buyPrices ?? {});
     } catch (err) {
       console.error('market refresh failed', err instanceof Error ? err.message : String(err));
-    }
-  }
-  // Xanax payments every 5 minutes, on a minute of their own (Prometheus is on % 5 === 0).
-  if (Math.floor(now / 60_000) % 5 === 2) {
-    try {
-      const p = await checkPaymentsIfDue(env, now, fetcher);
-      if ('error' in p && p.error) console.warn('payment check failed', p.error);
-    } catch (err) {
-      console.error('payment check failed', err instanceof Error ? err.message : String(err));
     }
   }
   // Trip reports older than 28 days are deleted (owner decision 2026-09-25), once a day.

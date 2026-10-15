@@ -6,7 +6,6 @@ import { HttpError, json } from '../lib/http';
 import { emptyState, parseRestocks, type CollectorState } from '../collector/feeds';
 import { MARKET_ROW, marketPriceFor, type MarketState } from '../collector/market';
 import { HEALTH_ROW } from '../collector/health';
-import { authenticate, freePremiumUntil } from '../auth/sessions';
 import {
   DEFAULT_CONFIG,
   estimatePrice,
@@ -96,7 +95,7 @@ export async function getStock(env: Env, url: URL, now = Date.now()): Promise<Re
   });
   if (only && countries.length === 0) throw new HttpError(404, 'unknown_country', 'No data for that country.');
   return json(
-    { source: STOCK_SOURCE, generatedAt: now, countries, marketPricesAt: state.market?.fetchedAt || null, recorderLastRunAt: state.recorderLastRunAt, recorderFeedFailingSince: state.recorderFeedFailingSince, freePremiumUntil: (() => { const t = freePremiumUntil(env); return t !== null && now < t ? t : null; })() },
+    { source: STOCK_SOURCE, generatedAt: now, countries, marketPricesAt: state.market?.fetchedAt || null, recorderLastRunAt: state.recorderLastRunAt, recorderFeedFailingSince: state.recorderFeedFailingSince },
     200,
     { 'Cache-Control': 'public, max-age=60' },
   );
@@ -106,7 +105,7 @@ export async function getStock(env: Env, url: URL, now = Date.now()): Promise<Re
  * GET /api/item?country=jap&item=206[&lite=1]
  * lite=1 (used by background alerts) skips the price history read — the biggest per-call D1 read.
  */
-export async function getItem(env: Env, req: Request, url: URL, now = Date.now()): Promise<Response> {
+export async function getItem(env: Env, url: URL, now = Date.now()): Promise<Response> {
   const country = url.searchParams.get('country') ?? '';
   const itemId = Number(url.searchParams.get('item'));
   if (!COUNTRY_RE.test(country)) throw new HttpError(400, 'bad_country', 'country must be a 3-letter code like "jap".');
@@ -160,24 +159,15 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
     now,
   );
 
-  // Predictions are Beta and open to everyone until PREDICTION_ACCESS=premium.
-  let prediction = null;
-  let premiumRequired = false;
-  if (env.PREDICTION_ACCESS === 'premium') {
-    const user = req.headers.has('Authorization') ? await authenticate(env, req, now).catch(() => null) : null;
-    premiumRequired = user?.subscriptionStatus !== 'premium';
-  }
-  let confidence = null;
-  if (!premiumRequired) {
-    prediction = SUMMARY_MODELS[choice.model]!(summary, now, DEFAULT_CONFIG);
-    // Xanax (by default): move the guess by this shelf's usual miss. See BIAS_SHIFT in accuracy.ts.
-    if (prediction && biasShiftItems(env.BIAS_SHIFT_ITEMS).has(itemId)) prediction = applyBiasShift(prediction, biasShiftMs(scored, choice.model), now);
-    // Where to land for the best measured chance of stock (+1..+5, owner 2026-09-29). None = the +5 fallback.
-    const aim = prediction ? bestLandingAim(scored, choice.model, restocks, (prediction as { biasShiftMs?: number }).biasShiftMs ?? 0) : null;
-    if (prediction && aim) prediction = { ...prediction, aim };
-    const c = measuredConfidence(chosenTrack, prediction);
-    confidence = { label: c.confidence, reasons: c.reasons, measured: c.measured };
-  }
+  // Predictions are free for everyone (owner decision 2026-10-07).
+  let prediction = SUMMARY_MODELS[choice.model]!(summary, now, DEFAULT_CONFIG);
+  // Xanax (by default): move the guess by this shelf's usual miss. See BIAS_SHIFT in accuracy.ts.
+  if (prediction && biasShiftItems(env.BIAS_SHIFT_ITEMS).has(itemId)) prediction = applyBiasShift(prediction, biasShiftMs(scored, choice.model), now);
+  // Where to land for the best measured chance of stock (+1..+5, owner 2026-09-29). None = the +5 fallback.
+  const aim = prediction ? bestLandingAim(scored, choice.model, restocks, (prediction as { biasShiftMs?: number }).biasShiftMs ?? 0) : null;
+  if (prediction && aim) prediction = { ...prediction, aim };
+  const c = measuredConfidence(chosenTrack, prediction);
+  const confidence = { label: c.confidence, reasons: c.reasons, measured: c.measured };
 
   return json(
     {
@@ -193,9 +183,8 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
       price: lite ? null : priceEst,
       prediction,
       // Which model made it and why, plus confidence measured from its record on this shelf.
-      model: premiumRequired ? null : { name: choice.model, reason: choice.reason },
+      model: { name: choice.model, reason: choice.reason },
       confidence,
-      premiumRequired,
       beta: true,
       stats: {
         restocksSeen: restocks.length,
@@ -212,12 +201,11 @@ export async function getItem(env: Env, req: Request, url: URL, now = Date.now()
         // Sell-out not seen yet for the current empty spell: we won't guess when it started.
         sellOutSeen: emptyNow ? state.spells[key] !== undefined : null,
       },
-      // Measured on this shelf's past predictions; withheld from Free along with the prediction.
-      accuracy: premiumRequired ? null : accuracy,
+      // Measured on this shelf's past predictions.
+      accuracy,
       generatedAt: now,
     },
     200,
-    // Per-user answers must not be shared by a cache.
-    { 'Cache-Control': env.PREDICTION_ACCESS === 'premium' ? 'private, no-store' : 'public, max-age=60' },
+    { 'Cache-Control': 'public, max-age=60' },
   );
 }

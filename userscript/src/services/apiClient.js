@@ -35,7 +35,7 @@ export function createApiClient({ baseUrl, transport, getToken, timeoutMs = 10_0
     if (payload !== undefined) headers['Content-Type'] = 'application/json';
     const token = getToken();
     if (auth === true && !token) throw new ApiError('Not signed in', 401, 'no_token');
-    // 'optional': send the token when we have one (Premium features), work without it otherwise.
+    // 'optional': send the token when we have one, work without it otherwise.
     if (auth && token) headers.Authorization = `Bearer ${token}`;
     const res = await transport({
       method,
@@ -64,8 +64,6 @@ export function createApiClient({ baseUrl, transport, getToken, timeoutMs = 10_0
     me: () => request('GET', '/api/user', undefined, { auth: true }),
     /** Admins only (server-checked). */
     adminSummary: () => request('GET', '/api/admin/summary', undefined, { auth: true }),
-    /** Testers only (server-checked): switch own plan between 'free' and 'premium'. */
-    setTesterPlan: (plan) => request('POST', '/api/tester/plan', { plan }, { auth: true }),
     /** Every country's shelves in one call, or one country when given. */
     // fresh: a one-off t= makes the URL unique, so no browser or userscript-manager cache can answer.
     stock: (country, { fresh = false } = {}) => {
@@ -73,9 +71,9 @@ export function createApiClient({ baseUrl, transport, getToken, timeoutMs = 10_0
       return request('GET', `/api/stock${q ? `?${q}` : ''}`);
     },
     item: (country, itemId, { lite = false } = {}) =>
-      request('GET', `/api/item?country=${encodeURIComponent(country)}&item=${encodeURIComponent(itemId)}${lite ? '&lite=1' : ''}`, undefined, { auth: 'optional' }),
-    /** Premium: restock predictions for every empty shelf, for the Best trips list. */
-    predictions: () => request('GET', '/api/predictions', undefined, { auth: true }),
+      request('GET', `/api/item?country=${encodeURIComponent(country)}&item=${encodeURIComponent(itemId)}${lite ? '&lite=1' : ''}`),
+    /** Restock predictions for every empty shelf (public), for the Best trips list. */
+    predictions: () => request('GET', '/api/predictions'),
     /** Every shelf's recent stock lives + last restock (public), for Best trips' landing chance. */
     shelfLives: () => request('GET', '/api/shelf-lives'),
     /** A landing abroad (only when the player's "share trip reports" switch is on). */

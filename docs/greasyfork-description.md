@@ -1,12 +1,14 @@
 # Torn Foreign Stock Flight Advisor
 
-See what's in stock abroad, what it costs, what it's worth back home — and (with Premium) **when to start your flight** so you land just as the shelf restocks.
+See what's in stock abroad, what it costs, what it's worth back home — and **when to start your flight** so you land just as the shelf restocks.
 
 A small floating panel on Torn. **Informational only:** it never flies, buys, sells or clicks anything for you.
 
+**Everything is free for everyone.** No Premium, no payments, and you don't need to sign in to see predictions.
+
 ---
 
-## Free — for everyone
+## Stock, prices and profit
 
 - **Live stock** for every item in every country, checked every minute
 - **Prices abroad**, plus an **estimated price on arrival** and a likely price range
@@ -16,15 +18,15 @@ A small floating panel on Torn. **Informational only:** it never flies, buys, se
 - **Works in Torn PDA** (phone app) — sign in with one tap using the key you already gave Torn PDA
 - **Profit per trip** — reads your carry limit automatically when you're in a foreign shop
 - **✈ Best trips right now** — the 10 most profitable items (profit per hour) likely still in stock when you land if you leave now, checked against how fast each shelf sells out
-- **Restock alerts** — star up to 10 items and get a notification when they come back while you're in that country (while a Torn tab is open). From Torn the shelf would be empty again before you landed, so there you get "time to leave" alerts instead (Premium). Standing in the shop? The alert comes the moment the page shows the restock. Alerts stay on screen until you click them — send a test one from ⚙ Settings
+- **Restock alerts** — star up to 10 items and get a notification when they come back while you're in that country (while a Torn tab is open). From Torn the shelf would be empty again before you landed, so there you get "time to leave" alerts instead. Standing in the shop? The alert comes the moment the page shows the restock. Alerts stay on screen until you click them — send a test one from ⚙ Settings
 - **Trip history** — your trips are logged automatically
-- **✈ In the air** — while you fly, see when you land (with Premium: whether you'll land early, on time or late for the restock)
+- **✈ In the air** — while you fly, see when you land, and whether you'll land early, on time or late for the restock
 - **Cash to take** — how much money to carry for a full load, at the highest likely price
 - Movable, resizable panel that remembers where you left it
 
-## ⭐ Premium
+## Restock predictions (Beta)
 
-> **🎉 Premium is FREE for everyone until 31 October 2026 (23:59 TCT).** Just sign in (⚙ → Account). Afterwards you go back to Free automatically — nothing to cancel. Please keep **Share trip reports** on: each landing tells us whether the prediction was right.
+Please sign in (⚙ → Account) and keep **Share trip reports** on if you can: each landing tells us whether the prediction was right.
 
 - **Predicted restock time** (always an estimate, shown with a likely window)
 - **Chance of stock when you land** just after the restock — some shelves sell out in minutes
@@ -35,22 +37,6 @@ A small floating panel on Torn. **Informational only:** it never flies, buys, se
 - **Confidence** for each prediction, based on how often we've actually been right
 - **Historical accuracy** — every prediction is checked against what really happened, and the results are shown in the panel
 
-### How to get Premium
-
-**1 Xanax = 15 days Premium.**
-Every Xanax adds another 15 days — e.g. **6 Xanax = 90 days**.
-
-💰 **Best value: 20 Xanax in one send = 1 full year (365 days)** — about 4 Xanax cheaper than paying
-15 days at a time. It must be **one send**: separate sends are not added together.
-
-1. Install the script and sign in (⚙ → Account) with a **Public Only** API key.
-2. Send Xanax in Torn to **LordZulu [3954550]**.
-3. Premium starts within about 5 minutes. Days stack on top of any time you have left.
-
-- **Don't send anonymously** — we can't tell who it came from.
-- **No refunds:** Xanax sent is not given back, even if you stop using the script.
-
-
 ---
 
 ## Your API key and privacy
@@ -58,7 +44,7 @@ Every Xanax adds another 15 days — e.g. **6 Xanax = 90 days**.
 | | |
 |---|---|
 | **Key access level** | Public Only is enough. |
-| **What we store** | Your Torn player ID and whether you have Premium. If **Share trip reports** is on: when you landed abroad, your flight type and times, what that shop showed, and restocks you saw happen on the shop page. |
+| **What we store** | Your Torn player ID. If **Share trip reports** is on: when you landed abroad, your flight type and times, what that shop showed, and restocks you saw happen on the shop page. |
 | **Your key** | Checked with Torn once, then stored only as a one-way scrambled code (a hash). The real key is never kept. |
 | **Torn PDA** | "Sign in with your Torn PDA key" sends the key PDA gave the script (it may have more access than we need) — used the same way, only to confirm who you are. On PDA, your settings and sign-in are saved in torn.com's page storage, which other scripts you install can read. |
 | **Data sharing** | Nobody. Your data is not sold or shared. |
