@@ -2,28 +2,7 @@ import { SELF, env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { handleDiscordInteraction } from '../src/discord/interactions';
 import { HttpError } from '../src/lib/http';
-
-// Test-only private key matching DISCORD_PUBLIC_KEY in vitest.config.ts. Not the real app's key.
-const TEST_PRIVATE_PKCS8 = 'MC4CAQAwBQYDK2VwBCIEIOTeFpTbR2WvjfdjwCwIbvUH0pb77W1N+b92QEzqr7Bp';
-
-const toHex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-
-async function sign(timestamp: string, body: string): Promise<string> {
-  const der = Uint8Array.from(atob(TEST_PRIVATE_PKCS8), (c) => c.charCodeAt(0));
-  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'Ed25519' }, false, ['sign']);
-  return toHex(await crypto.subtle.sign('Ed25519', key, new TextEncoder().encode(timestamp + body)));
-}
-
-async function signedRequest(payload: unknown, { tamper = false } = {}): Promise<Request> {
-  const body = JSON.stringify(payload);
-  const timestamp = String(Math.floor(Date.now() / 1000));
-  const signature = await sign(timestamp, body);
-  return new Request('https://api.test/discord/interactions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Signature-Ed25519': signature, 'X-Signature-Timestamp': timestamp },
-    body: tamper ? body.replace('}', ',"x":1}') : body,
-  });
-}
+import { signedRequest } from './discord-helpers';
 
 const command = (roles: string[] | null) => ({
   type: 2,

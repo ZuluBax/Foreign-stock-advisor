@@ -57,23 +57,36 @@ export async function itemChoices(env: Env, countryId: string | undefined, typed
   return out.sort((a, b) => Number(a.name.endsWith('(sold out)') ? 0 : 1) - Number(b.name.endsWith('(sold out)') ? 0 : 1) || a.name.localeCompare(b.name)).slice(0, 25);
 }
 
-export async function restockAnswer(env: Env, travel: PlayerTravel, countryId: string, itemInput: string, now = Date.now()): Promise<string> {
+export interface RestockReply {
+  text: string;
+  /** Start of the player's leave window when they should wait first ("Leave at"), else null: no reminder to offer. */
+  remindAt: number | null;
+  /** The shelf the answer is about (for the reminder button), when one was found. */
+  itemId?: number;
+}
+const noReminder = (text: string): RestockReply => ({ text, remindAt: null });
+
+export const restockAnswer = async (env: Env, travel: PlayerTravel, countryId: string, itemInput: string, now = Date.now()) =>
+  (await restockReply(env, travel, countryId, itemInput, now)).text;
+
+export async function restockReply(env: Env, travel: PlayerTravel, countryId: string, itemInput: string, now = Date.now()): Promise<RestockReply> {
   const dest = destination(countryId);
-  if (!dest) return '❌ Unknown country.';
+  if (!dest) return noReminder('❌ Unknown country.');
   const shelves = await countryShelves(env, countryId);
   const item = shelves ? findItem(shelves.items, itemInput) : null;
-  if (!item) return `❌ ${dest.name} doesn't sell "${itemInput}". Pick an item from the list as you type.`;
+  if (!item) return noReminder(`❌ ${dest.name} doesn't sell "${itemInput}". Pick an item from the list as you type.`);
   const flight = flightMinutes(countryId, travel);
-  if (!flight) return `❌ No flight time for ${dest.name}.`;
+  if (!flight) return noReminder(`❌ No flight time for ${dest.name}.`);
 
   let detail;
   try {
     detail = await loadItem(env, countryId, item.id);
   } catch (err) {
-    if (err instanceof HttpError && err.status === 404) return `❌ No data for ${item.name} in ${dest.name} yet.`;
+    if (err instanceof HttpError && err.status === 404) return noReminder(`❌ No data for ${item.name} in ${dest.name} yet.`);
     throw err;
   }
   const lines = [`${dest.flag} **${item.name}** · ${dest.name}`, `-# ${travelLine(travel, flight)}`];
+  let remindAt: number | null = null;
   const inStock = (detail.current?.qty ?? 0) > 0;
   const p = detail.prediction;
   const stats = detail.stats;
@@ -107,9 +120,11 @@ export async function restockAnswer(env: Env, travel: PlayerTravel, countryId: s
       const open = now >= later.departEarliest && now <= later.departLatest;
       lines.push('', `Too late for that one. **Next chance:** restock ≈ ${when(later.optimal)}`);
       lines.push(open ? `🟢 **LEAVE NOW**: you land ${when(plan.arriveIfLeaveNow)}` : `⏳ **Leave at** ${when(later.departOptimal)}`);
+      if (!open) remindAt = later.departEarliest;
       lines.push(`-# Leave between ${tct(later.departEarliest)}–${tct(later.departLatest)} TCT to ${landText}. Less certain: ${later.restocksAhead + 1} restocks ahead, using the usual ${duration(stats.cycle!.medianMinutes)} gap.`);
     } else if (plan.state === 'WAIT') {
       lines.push('', `⏳ **Leave at** ${when(plan.departOptimal!)}`, `-# Leave between ${tct(plan.departEarliest!)}–${tct(plan.departLatest!)} TCT to ${landText}.`);
+      remindAt = plan.departEarliest!;
     } else if (plan.state === 'FLIGHT_WINDOW_OPEN') {
       lines.push('', `🟢 **LEAVE NOW**: you land ${when(plan.arriveIfLeaveNow)}`, `-# Leaving by ${tct(plan.departLatest!)} TCT lets you ${landText}.`);
     } else if (plan.state === 'LOW_CONFIDENCE') {
@@ -123,7 +138,7 @@ export async function restockAnswer(env: Env, travel: PlayerTravel, countryId: s
   }
   if (!travel.methodChosen) lines.push(NO_ROLE_HINT);
   lines.push(DISCLAIMER);
-  return clip(lines.join('\n'));
+  return { text: clip(lines.join('\n')), remindAt, itemId: item.id };
 }
 
 export async function stockAnswer(env: Env, countryId: string, now = Date.now()): Promise<string> {

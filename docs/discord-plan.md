@@ -8,7 +8,7 @@ Status: **building v1** (2026-10-15). Owner decisions so far are marked ✅.
    while YATA is broken), every command answers "coming soon" privately. Tests: `worker/test/discord.test.ts`.
 2. ✅ **Player travel from roles** (2026-10-15, replaced a `/settings` command before it ever shipped):
    travel type + travel book come from roles picked in Discord Onboarding (`worker/src/discord/playerRoles.ts`).
-   `/me` shows what the bot sees. Nothing stored about players. Carry and fee dropped for now (owner).
+   `/me` shows what the bot sees. Roles are read per command, never stored. Carry and fee dropped for now (owner).
    `npm run release` also applies D1 migrations before deploying (for future tables).
 3. ✅ **Commands** (2026-10-15): `/restock <country> <item>` (item autocomplete, sold-out first), `/stock`,
    `/besttrips` (5% fee, per item), `/accuracy`, `/me`. Answers in `worker/src/discord/answers.ts`; data from the
@@ -17,8 +17,21 @@ Status: **building v1** (2026-10-15). Owner decisions so far are marked ✅.
    countdown; no time-zone roles needed). Feed down → friendly "unavailable" reply, autocomplete → empty list.
 4. ✅ `npm run discord:register` (2026-10-15, `scripts/discord-register.ts`): PUTs `COMMANDS` to Discord. Bot token
    from the gitignored root `.env` (`DISCORD_BOT_TOKEN`); optional `DISCORD_GUILD_ID` = instant, server-only.
-   Application ID 1560361445181628426. Invite: https://discord.com/oauth2/authorize?client_id=1560361445181628426&scope=applications.commands
-5. ⬜ Release via `npm run release`; private beta.
+   Application ID 1560361445181628426. Invite: https://discord.com/oauth2/authorize?client_id=1560361445181628426&scope=bot+applications.commands&permissions=0
+5. ✅ **Daily limit + ⏰ Remind me** (2026-10-16, owner: build both before go-live; migration 0008).
+   - Limit (`discord/usage.ts`): `DISCORD_DAILY_LIMIT` (20) counted requests per player per TCT day, reset
+     00:00 TCT. Counted: `/restock`, `/stock`, `/besttrips`, Remind-me presses, and only when the answer
+     worked. Free: `/me`, `/accuracy`, autocomplete. No limit for server admins or `DISCORD_UNLIMITED_ROLE_IDS`.
+     Stored as HMAC(pepper, Discord id) + day + count; earlier days deleted daily at 00:05 TCT. Fails open.
+     "N of 20 left" shown once 5 or fewer are left. **Paying for more: waiting on Torn staff** (owner asked).
+   - Remind me (`discord/reminders.ts`, `discord/rest.ts`): button under a `/restock` "Leave at" answer (only
+     when `DISCORD_BOT_TOKEN` is a Worker secret). Saves a reminder (max 3 waiting, one per shelf) and DMs at
+     the START of the leave window with a fresh answer; if the restock moved later, the reminder moves instead.
+     Own cron trigger `*/1 * * * *` (own CPU budget), ≤10 DMs/min, dropped if 15 min late or DMs are off.
+     The raw Discord id is kept only until the DM is sent. Needs the bot invited with the `bot` scope.
+   - Tests: `worker/test/discord-limits.test.ts`.
+6. ⬜ Release via `npm run release`; private beta.
+7. ⬜ Paid extra requests, once Torn staff answer (Xanax payments are the OK'd route; real money unconfirmed).
 
 Note: `planFlight` and `nextReachableRestock` were already in `prediction-engine/src/flight.ts`; `bestTrips`,
 profit and `FLIGHT_TABLE` (userscript) are pure and can be imported by the Worker as they are. Don't call
@@ -131,14 +144,14 @@ Per-player DMs don't scale for free (Discord rate limits, cron CPU). Instead:
 - Post through a **channel webhook** (no bot session needed). Edit the message as the prediction moves
   instead of posting again.
 - Start with a **short list** of shelves (Xanax ×4 countries + a few top-profit items), then grow.
-- Per-player DMs: maybe v3, only if usage and the budget allow.
+- Per-player DMs: built in a limited form as ⏰ Remind me (2026-10-16): capped by the daily limit, 3 waiting per player, ≤10/min.
 
 ## Free-tier budget (rough, 1,000 active players)
 | Resource | Free limit | Expected | Notes |
 |---|---|---|---|
 | Worker requests | 100k / day | ~20k (20 commands/player/day) | ✅ |
 | D1 reads | 5M / day | fine with a 1–5 min shared cache (like `/api/predictions`) | ✅ |
-| D1 writes | 100k / day | settings changes only | ✅ |
+| D1 writes | 100k / day (shared with the recorder, ≈35k) | ≤20k request counts (1 row each, WITHOUT ROWID) + a few per reminder | ⚠️ watch: first limit we would hit |
 | Cron CPU | 10 ms / run | **already near the limit** | alerts need their own minute slot (`minute % 5 === 2` is free since payments were removed) |
 | Discord | free | | ✅ |
 
@@ -160,9 +173,9 @@ after launch.
 3. **Open to the public:** after moderation is in place; cross-link from the userscript and the GreasyFork page.
 4. **Later, maybe:** supporter role / donations if costs appear; per-player DMs; Torn key linking.
 
-## ⏸ Where we left off (2026-10-15, end of session)
-**Code:** steps 1–4 built, tested (377 tests) and committed. **Not deployed yet**: the live Worker has no
-Discord code. Role ids for all 5 travel roles are in `worker/wrangler.jsonc`.
+## ⏸ Where we left off (2026-10-16)
+**Code:** steps 1–5 built (daily limit + Remind me added 2026-10-16), 411 tests pass. **Not deployed yet**: the
+live Worker has no Discord code. Role ids for all 5 travel roles are in `worker/wrangler.jsonc`.
 
 **Owner was in the middle of:** Server Settings → **Onboarding** (Community already enabled; roles
 created; `#channels-roles` info channel made; paste-ready text for it was given in chat, see below).
@@ -177,17 +190,25 @@ created; `#channels-roles` info channel made; paste-ready text for it was given 
    if wrangler asks.
 4. Portal → **Interactions Endpoint URL** = `https://tfsfa-api.flightadvisor.workers.dev/discord/interactions` → Save
    (only saves if our signature check works).
-5. Invite: https://discord.com/oauth2/authorize?client_id=1560361445181628426&scope=applications.commands
-6. Root `.env` (gitignored): `DISCORD_BOT_TOKEN=…` (Portal → Bot → Reset Token; never share), optional
-   `DISCORD_GUILD_ID=…` (right-click server icon → Copy Server ID) for instant commands.
+5. Invite: https://discord.com/oauth2/authorize?client_id=1560361445181628426&scope=bot+applications.commands&permissions=0
+   (Includes the `bot` scope so the bot can DM reminders. Needs no permissions.)
+6. Bot token (Portal → Bot → Reset Token; never share, never paste in chat) goes in TWO places:
+   - root `.env` (gitignored): `DISCORD_BOT_TOKEN=…`, optional `DISCORD_GUILD_ID=…` (right-click server icon →
+     Copy Server ID) for instant commands;
+   - the Worker: `cd worker && npx wrangler secret put DISCORD_BOT_TOKEN` (turns on the Remind-me button).
 7. `npm run discord:register` → expect "✅ Registered 5 commands".
-8. Try `/me` (should show your roles), then `/restock country: Japan item: Xanax`.
+8. Try `/me` (should show your roles), then `/restock country: Japan item: Xanax`. On a "Leave at" answer press
+   ⏰ Remind me and check the DM arrives (DMs from server members must be on).
+9. Optional: put your mods' role id in `DISCORD_UNLIMITED_ROLE_IDS` (wrangler.jsonc) so they have no daily limit.
+
+**If the release fails on the cron line:** Cloudflare may refuse two triggers with the same timing. Then change
+`*/1 * * * *` to `0-59 * * * *` in BOTH `worker/wrangler.jsonc` and `REMINDER_CRON`, and release again.
 
 **`#channels-roles` text** (pin it, make the channel read-only): explains Channels & Roles → Customize
 (computer) / server name → Channels & Roles (phone), the ✈️🛩️🛫💼 choice, 📘 book = 25% faster, `/me` to check,
 Standard used until a type is picked. Players pick in Discord's built-in page, not in this channel.
 
-**Then (Claude):** step 5 private beta; v2 shared role-ping alerts. Optional later: role buttons inside
+**Then (Claude):** step 6 private beta; step 7 paid extra requests once Torn staff answer; v2 shared role-ping alerts. Optional later: role buttons inside
 `#channels-roles` (needs bot token + Manage Roles, ~½ day); own `/verify` if YATA stays broken.
 
 ## Owner to-do (only you can do these)

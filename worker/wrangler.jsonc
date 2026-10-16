@@ -8,7 +8,9 @@
   "compatibility_date": "2025-09-01",
   "observability": { "enabled": true },
   // Records YATA + Prometheus feeds once a minute (see src/collector/feeds.ts).
-  "triggers": { "crons": ["* * * * *"] },
+  // The second one (same timing, written differently) is the Discord reminder sender: its own
+  // invocation, so DMs never eat into the recorder's 10 ms CPU (REMINDER_CRON in src/discord/reminders.ts).
+  "triggers": { "crons": ["* * * * *", "*/1 * * * *"] },
   "vars": {
     "TORN_API_BASE": "https://api.torn.com/v2",
     "SESSION_TTL_DAYS": "30",
@@ -32,13 +34,18 @@
     "DISCORD_ROLE_AIRSTRIP": "1560362247476486258",
     "DISCORD_ROLE_PRIVATE": "1560362315570745464",
     "DISCORD_ROLE_BUSINESS": "1560362401822539836",
-    "DISCORD_ROLE_BOOK": "1560362499222544584"
+    "DISCORD_ROLE_BOOK": "1560362499222544584",
+    // Counted requests per player per TCT day (/restock, /stock, /besttrips, Remind me). Owner 2026-10-16.
+    "DISCORD_DAILY_LIMIT": "20",
+    // Mod role ids with no daily limit, comma-separated. Server admins (the owner) never have one.
+    "DISCORD_UNLIMITED_ROLE_IDS": ""
   },
   // Secrets (set with `wrangler secret put`, or .dev.vars locally — never committed):
   //   API_KEY_PEPPER    – random 32+ byte string used to HMAC Torn API keys
   //   ALERT_WEBHOOK_URL – optional Discord webhook for recorder alerts
   //   TORN_MARKET_KEY   – owner's Public-only key (hourly market prices)
   //   DISCORD_PUBLIC_KEY – Discord app's public key (bot off without it; docs/discord-plan.md)
+  //   DISCORD_BOT_TOKEN  – bot token, for "Remind me" DMs (no Remind-me button without it)
   "d1_databases": [
     {
       "binding": "DB",

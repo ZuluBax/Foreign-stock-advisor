@@ -6,38 +6,13 @@ import { flightMinutes, BOOK_FACTOR } from '../src/discord/travel';
 import { tct, when } from '../src/discord/format';
 import { COMMANDS } from '../src/discord/commands';
 import { resetPredictionsCache } from '../src/routes/predictions';
+import { seedJapan } from './discord-helpers';
 
 const MIN = 60_000;
 const NOW = Date.now();
 const standard = { method: 'standard', travelBook: false, methodChosen: true };
 const airstrip = { method: 'airstrip', travelBook: false, methodChosen: true };
-
-// Synthetic test data only (same shape as stock.test.ts): Japan Xanax sold out 30 min ago after
-// 5 restocks that each followed a 2h empty spell; Japan Axe and Canada Xanax in stock.
-async function seed() {
-  const soldOut = NOW - 30 * MIN;
-  const state = {
-    countries: { jap: NOW - 2 * MIN, can: NOW - 2 * MIN },
-    shelves: { 'jap:206': [0, 830000], 'jap:8': [5, 4200], 'can:206': [120, 860000] },
-    names: { 206: 'Xanax', 8: 'Axe' },
-    published: {},
-    snapshotSlot: 0,
-    day: '',
-    writes: 0,
-    capped: false,
-    spells: { 'jap:206': soldOut },
-    lastLogged: {},
-    predictSlot: 0,
-  };
-  await env.DB.prepare(`INSERT INTO collector_state (provider, state_json, updated_at) VALUES ('yata', ?, ?)`).bind(JSON.stringify(state), NOW).run();
-  const restocks = [5, 4, 3, 2, 1].map((h) => [NOW - h * 5 * 60 * MIN, 120 * MIN]);
-  await env.DB.prepare(`INSERT INTO shelf_stats (country, torn_item_id, restocks_json, updated_at) VALUES ('jap', 206, ?, ?)`).bind(JSON.stringify(restocks), NOW).run();
-  for (const [at, qty] of [[NOW - 5 * 60 * MIN, 300], [soldOut, 0]]) {
-    await env.DB.prepare(
-      `INSERT INTO feed_runs (provider, country, torn_item_id, qty, price, first_seen_at, prev_last_seen_at, kind) VALUES ('yata', 'jap', 206, ?, 830000, ?, NULL, 'change')`,
-    ).bind(qty, at).run();
-  }
-}
+const seed = () => seedJapan(NOW);
 
 beforeEach(() => {
   resetDiscordCache();

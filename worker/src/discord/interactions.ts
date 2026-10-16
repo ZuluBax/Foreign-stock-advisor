@@ -7,7 +7,10 @@ import type { Env } from '../env';
 import { HttpError, json } from '../lib/http';
 import { verifyDiscordSignature } from './verify';
 import { describeTravel, travelFromRoles, type PlayerTravel } from './playerRoles';
-import { accuracyAnswer, bestTripsAnswer, itemChoices, restockAnswer, stockAnswer } from './answers';
+import { accuracyAnswer, bestTripsAnswer, itemChoices, restockReply, stockAnswer } from './answers';
+import { COUNTED_COMMANDS, countUse, dailyLimit, isUnlimited, leftNote, limitReached, usedToday, type Member } from './usage';
+import { MAX_ACTIVE, activeCount, canRemind, parseRemindId, remindButton, reminderSetNote, saveReminder } from './reminders';
+import { clip } from './format';
 
 export interface CommandOption {
   name: string;
@@ -22,8 +25,8 @@ const optionText = (options: CommandOption[], name: string) => {
 };
 
 // https://discord.com/developers/docs/interactions/receiving-and-responding
-export const InteractionType = { PING: 1, APPLICATION_COMMAND: 2, AUTOCOMPLETE: 4 } as const;
-export const ResponseType = { PONG: 1, CHANNEL_MESSAGE: 4, AUTOCOMPLETE_RESULT: 8 } as const;
+export const InteractionType = { PING: 1, APPLICATION_COMMAND: 2, MESSAGE_COMPONENT: 3, AUTOCOMPLETE: 4 } as const;
+export const ResponseType = { PONG: 1, CHANNEL_MESSAGE: 4, UPDATE_MESSAGE: 7, AUTOCOMPLETE_RESULT: 8 } as const;
 /** Message flag: only the player who ran the command sees the reply. */
 export const EPHEMERAL = 64;
 
@@ -32,14 +35,63 @@ const MAX_BODY_BYTES = 64 * 1024;
 
 interface Interaction {
   type: number;
-  data?: { name?: string; options?: CommandOption[] };
+  /** Commands: name + options. Buttons: custom_id. */
+  data?: { name?: string; options?: CommandOption[]; custom_id?: string };
   /** Present in a server; absent in DMs. */
-  member?: { roles?: string[]; user?: { id: string } };
+  member?: Member;
   user?: { id: string };
+  /** Buttons: the message the button is on. */
+  message?: { content?: string };
 }
 
 /** A private reply to the player who ran the command. */
-export const privateReply = (content: string) => json({ type: ResponseType.CHANNEL_MESSAGE, data: { content, flags: EPHEMERAL } });
+export const privateReply = (content: string, components?: unknown[]) =>
+  json({ type: ResponseType.CHANNEL_MESSAGE, data: { content, flags: EPHEMERAL, ...(components ? { components } : {}) } });
+
+/** Why a member can't use the bot here, or null when they can. */
+function turnedAway(env: Env, member: Member | undefined): string | null {
+  // Community server only (owner, 2026-10-15): commands in DMs have no member/roles to check.
+  if (!member?.user?.id) return 'Use me in the TFSFA Discord server.';
+  // Verified-only once YATA verification works; unset = open (invite-only private beta).
+  const verifiedRole = env.DISCORD_VERIFIED_ROLE_ID;
+  if (verifiedRole && !(member.roles ?? []).includes(verifiedRole)) return 'Verify with the YATA bot in #verify first, then try again.';
+  return null;
+}
+
+interface Allowance {
+  /** Counts this request, returning today's new total (null = unlimited or the count failed). */
+  spend: () => Promise<number | null>;
+  limit: number;
+}
+
+/** The daily limit (usage.ts): a refusal message, or an allowance to spend once the work succeeds. */
+async function checkAllowance(env: Env, member: Member): Promise<{ refusal: string } | Allowance> {
+  const limit = dailyLimit(env);
+  const id = member.user!.id;
+  if (isUnlimited(env, member)) return { spend: async () => null, limit };
+  try {
+    if ((await usedToday(env, id)) >= limit) return { refusal: limitReached(limit) };
+  } catch (err) {
+    // Fail open: a counting problem must not take the whole bot down.
+    console.warn('discord usage read failed', err instanceof Error ? err.message : String(err));
+  }
+  return {
+    limit,
+    spend: async () => {
+      try {
+        return await countUse(env, id);
+      } catch (err) {
+        console.warn('discord usage write failed', err instanceof Error ? err.message : String(err));
+        return null;
+      }
+    },
+  };
+}
+
+const withLeftNote = (content: string, used: number | null, limit: number) => {
+  const note = used === null ? null : leftNote(used, limit);
+  return note ? `${clip(content, 2000 - note.length - 1)}\n${note}` : content;
+};
 
 export async function handleDiscordInteraction(req: Request, env: Env): Promise<Response> {
   if (!env.DISCORD_PUBLIC_KEY) throw new HttpError(503, 'discord_off', 'Discord bot is not configured.');
@@ -71,21 +123,25 @@ export async function handleDiscordInteraction(req: Request, env: Env): Promise<
     return json({ type: ResponseType.AUTOCOMPLETE_RESULT, data: { choices } });
   }
 
+  if (interaction.type === InteractionType.MESSAGE_COMPONENT) return remindPressed(env, interaction);
+
   if (interaction.type === InteractionType.APPLICATION_COMMAND) {
-    // Community server only (owner, 2026-10-15): commands in DMs have no member/roles to check.
-    if (!interaction.member) return privateReply('Use me in the TFSFA Discord server.');
-    // Verified-only once YATA verification works; unset = open (invite-only private beta).
-    const roles = interaction.member.roles ?? [];
-    const verifiedRole = env.DISCORD_VERIFIED_ROLE_ID;
-    if (verifiedRole && !roles.includes(verifiedRole)) {
-      return privateReply('Verify with the YATA bot in #verify first, then try again.');
-    }
-    const travel = travelFromRoles(env, roles);
+    const away = turnedAway(env, interaction.member);
+    if (away) return privateReply(away);
+    const member = interaction.member!;
+    const travel = travelFromRoles(env, member.roles ?? []);
     const name = interaction.data?.name ?? '?';
     const options = interaction.data?.options ?? [];
     const country = optionText(options, 'country') ?? '';
     try {
-      return privateReply(await answer(name, env, travel, country, optionText(options, 'item') ?? ''));
+      if (!COUNTED_COMMANDS.has(name)) return privateReply(await freeAnswer(name, env, travel));
+      const allowance = await checkAllowance(env, member);
+      if ('refusal' in allowance) return privateReply(allowance.refusal);
+      const reply = await countedAnswer(name, env, travel, country, optionText(options, 'item') ?? '');
+      // Counted only once the answer worked: a feed outage doesn't eat a player's requests.
+      const used = await allowance.spend();
+      const offer = env.DISCORD_BOT_TOKEN && reply.itemId !== undefined && canRemind(reply.remindAt) ? remindButton(country, reply.itemId, reply.remindAt) : undefined;
+      return privateReply(withLeftNote(reply.text, used, allowance.limit), offer);
     } catch (err) {
       // Without a reply Discord shows only "This interaction failed". No data yet (503) is normal
       // right after a recorder outage; anything else is logged for the admin.
@@ -98,19 +154,53 @@ export async function handleDiscordInteraction(req: Request, env: Env): Promise<
   throw new HttpError(400, 'unknown_interaction', 'Unsupported interaction type.');
 }
 
-async function answer(name: string, env: Env, travel: PlayerTravel, country: string, item: string): Promise<string> {
+async function freeAnswer(name: string, env: Env, travel: PlayerTravel): Promise<string> {
   switch (name) {
     case 'me':
       return describeTravel(travel);
-    case 'restock':
-      return restockAnswer(env, travel, country, item);
-    case 'stock':
-      return stockAnswer(env, country);
-    case 'besttrips':
-      return bestTripsAnswer(env, travel);
     case 'accuracy':
       return accuracyAnswer(env);
     default:
       return `\`/${name}\` isn't a command I know.`;
+  }
+}
+
+async function countedAnswer(name: string, env: Env, travel: PlayerTravel, country: string, item: string): Promise<{ text: string; remindAt: number | null; itemId?: number }> {
+  switch (name) {
+    case 'restock':
+      return restockReply(env, travel, country, item);
+    case 'stock':
+      return { text: await stockAnswer(env, country), remindAt: null };
+    default:
+      return { text: await bestTripsAnswer(env, travel), remindAt: null };
+  }
+}
+
+/** "⏰ Remind me" pressed: save the reminder and turn the button into "Reminder set". */
+async function remindPressed(env: Env, interaction: Interaction): Promise<Response> {
+  const away = turnedAway(env, interaction.member);
+  if (away) return privateReply(away);
+  const member = interaction.member!;
+  const id = member.user!.id;
+  const req = parseRemindId(interaction.data?.custom_id);
+  if (!req) return privateReply("❌ I don't know that button. Run `/restock` again.");
+  if (!env.DISCORD_BOT_TOKEN) return privateReply('⏰ Reminders are switched off right now.');
+  const now = Date.now();
+  if (!canRemind(req.remindAt, now)) {
+    return privateReply(req.remindAt > now ? '❌ That reminder time is too far ahead.' : '⏳ That leave time is now or already past. Run `/restock` again for a fresh plan.');
+  }
+  try {
+    if ((await activeCount(env, id, req)) >= MAX_ACTIVE) {
+      return privateReply(`⏰ You already have **${MAX_ACTIVE}** reminders waiting. One has to be sent before you can set another.`);
+    }
+    const allowance = await checkAllowance(env, member);
+    if ('refusal' in allowance) return privateReply(allowance.refusal);
+    await saveReminder(env, id, travelFromRoles(env, member.roles ?? []), req, now);
+    const used = await allowance.spend();
+    const content = withLeftNote(`${interaction.message?.content ?? ''}\n\n${reminderSetNote(req.remindAt)}`, used, allowance.limit);
+    return json({ type: ResponseType.UPDATE_MESSAGE, data: { content: clip(content), components: remindButton(req.country, req.itemId, req.remindAt, true) } });
+  } catch (err) {
+    console.error('discord reminder failed', err instanceof Error ? err.stack : String(err));
+    return privateReply("❌ I couldn't save that reminder. Try again in a minute.");
   }
 }

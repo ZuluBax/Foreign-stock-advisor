@@ -30,4 +30,10 @@ export interface Env {
   DISCORD_ROLE_PRIVATE?: string;
   DISCORD_ROLE_BUSINESS?: string;
   DISCORD_ROLE_BOOK?: string;
+  /** Secret: the bot's token. Needed only to DM "Remind me" reminders; unset = no Remind-me button. */
+  DISCORD_BOT_TOKEN?: string;
+  /** Counted requests per player per TCT day (discord/usage.ts). Default 20. */
+  DISCORD_DAILY_LIMIT?: string;
+  /** Comma-separated role ids with no daily limit (mods). Server admins never have one. */
+  DISCORD_UNLIMITED_ROLE_IDS?: string;
 }

@@ -11,6 +11,8 @@ import { getShelfLives } from './routes/shelfLives';
 import { reportTrip } from './routes/trips';
 import { reportSighting } from './routes/sightings';
 import { handleDiscordInteraction } from './discord/interactions';
+import { REMINDER_CRON, sendDueReminders } from './discord/reminders';
+import { discordDm } from './discord/rest';
 
 type Handler = (req: Request, env: Env, ctx: ExecutionContext) => Promise<Response>;
 
@@ -98,7 +100,16 @@ export default {
   // Every minute: record the public foreign-stock feeds for the prediction engine.
   // Off unless COLLECTOR_ENABLED=true. Write volume depends on COLLECTOR_MODE (lean ≈ 35k D1 rows/day,
   // full ≈ 290k) and is hard-capped by DAILY_WRITE_BUDGET — see collector/feeds.ts.
-  async scheduled(_event, env, ctx): Promise<void> {
+  async scheduled(controller, env, ctx): Promise<void> {
+    // Discord "Remind me" DMs run on their own trigger (see wrangler.jsonc), whether or not the recorder is on.
+    if (controller.cron === REMINDER_CRON) {
+      ctx.waitUntil(
+        sendDueReminders(env, env.DISCORD_BOT_TOKEN ? discordDm(env.DISCORD_BOT_TOKEN) : null).then((s) => {
+          if (s.sent || s.blocked || s.retry || s.expired || s.moved) console.log('discord reminders', s);
+        }),
+      );
+      return;
+    }
     if (env.COLLECTOR_ENABLED !== 'true') return;
     ctx.waitUntil(
       collectFeeds(env).then((s) => {
