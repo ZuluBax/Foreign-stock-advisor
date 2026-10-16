@@ -106,7 +106,8 @@ async function discord<T>(method: string, path: string, body?: unknown): Promise
       console.error(`❌ Discord answered ${res.status} to ${method} ${path}: ${text.slice(0, 300)}`);
       throw new Stopped();
     }
-    return JSON.parse(text) as T;
+    // Some calls (reordering channels) answer 204 with no body.
+    return (text ? JSON.parse(text) : undefined) as T;
   }
   console.error('❌ Discord kept rate-limiting. Wait a minute and run this again (it skips what already exists).');
   throw new Stopped();
