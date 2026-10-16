@@ -193,7 +193,11 @@ only, 14 Torn-joke statuses, one per TCT day. Channels are visible to the **Veri
 and the check would lock out the owner/mods without the role). Flags show as letters ("jp") in channel names on
 Windows: a Windows limit, phones/Macs show flags.
 
-**Owner, next:**
+**Done by the owner, 2026-10-16:** Onboarding on (both questions, role ids checked against wrangler.jsonc via
+GET /guilds/{id}/onboarding), DMs allowed, `/me` + `/restock` + ⏰ Remind-me DM tested OK, `#channels-roles`
+text posted and pinned. Remaining: step 4 (optional) below.
+
+**Owner, next (original list):**
 1. Onboarding: default channels must be visible to @everyone (reported by users, not confirmed by Discord), so
    pick the public ones (#welcome, #verify, #rules, #general…, ≥7, 5 chat-able), NOT the Verified-only country
    channels. Questions, both **Pre-join**:
