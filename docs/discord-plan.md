@@ -185,8 +185,18 @@ PATCH /applications/@me), 5 commands registered in the server, 🌍 Countries ca
 `npm run discord:channels`. App + bot renamed **FSA** by the owner (player messages say FSA; the API address
 stays `tfsfa-api` on purpose, the userscript depends on it).
 
+**Later on 2026-10-16:** bot re-invited with permissions=68624 (View Channels, Send, History, Manage Channels);
+read-only **#📖-commands** guide posted; Hawaii uses 🇺🇸 in Discord (channel renamed #🇺🇸-hawaii; the userscript
+keeps 🏝️). Bot shows **Online 24/7** via the `fsa-presence` service on the Pi (`presence/README.md`): cosmetic
+only, 14 Torn-joke statuses, one per TCT day. Channels are visible to the **Verified** role only
+(`1560309774397210654`); `DISCORD_VERIFIED_ROLE_ID` left empty on purpose (channel visibility already gates it,
+and the check would lock out the owner/mods without the role). Flags show as letters ("jp") in channel names on
+Windows: a Windows limit, phones/Macs show flags.
+
 **Owner, next:**
-1. Onboarding: default channels (tick the 11 country channels + general ones, ≥7); Questions, both **Pre-join**:
+1. Onboarding: default channels must be visible to @everyone (reported by users, not confirmed by Discord), so
+   pick the public ones (#welcome, #verify, #rules, #general…, ≥7, 5 chat-able), NOT the Verified-only country
+   channels. Questions, both **Pre-join**:
    - "How do you fly?" single-select, required: ✈️ Standard / 🛩️ Airstrip / 🛫 Private / 💼 Business → each its role
    - "Do you have a travel book?" not required: 📘 Yes → `Travel book` role
 2. Server icon → Privacy Settings → allow Direct Messages (so Remind-me DMs reach you).
@@ -195,8 +205,9 @@ stays `tfsfa-api` on purpose, the userscript depends on it).
 5. Pin the `#channels-roles` text (below) and add: 20 requests a day (refill 00:00 TCT), /me and /accuracy free,
    ⏰ Remind me needs DMs on.
 
-Notes: YATA flags the bot as "not officially verified by Torn": expected, bots can't link to Torn. The bot shows
-offline forever: HTTP-interactions bots never connect to the gateway (that is why it is free).
+Notes: YATA flags the bot as "not officially verified by Torn": expected, bots can't link to Torn. HTTP-interactions bots never
+connect to the gateway (that is why it is free); the green dot comes from the Pi presence service, so if the Pi
+is off the bot shows offline but still answers.
 
 **`#channels-roles` text** (pin it, make the channel read-only): explains Channels & Roles → Customize
 (computer) / server name → Channels & Roles (phone), the ✈️🛩️🛫💼 choice, 📘 book = 25% faster, `/me` to check,
