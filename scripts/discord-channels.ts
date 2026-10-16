@@ -132,11 +132,22 @@ try {
   // Shortest flight first (DESTINATION_LIST order), the same order players see everywhere else.
   for (const d of DESTINATION_LIST) {
     const already = existing.find((c) => c.type === TEXT && countryFromChannel(c.name) === d.id);
+    const name = channelName(d);
+    // Only our own category's channels get renamed (e.g. 🏝️-hawaii → 🇺🇸-hawaii): a country channel the
+    // owner made elsewhere keeps the name they gave it.
+    if (already && already.name !== name && category && already.parent_id === category.id) {
+      if (dryRun) {
+        console.log(`✎ would rename #${already.name} → #${name}`);
+      } else {
+        await discord<Channel>('PATCH', `/channels/${already.id}`, { name });
+        console.log(`✎ Renamed #${already.name} → #${name}`);
+      }
+      continue;
+    }
     if (already) {
       console.log(`✓ #${already.name} already there (${d.name})`);
       continue;
     }
-    const name = channelName(d);
     if (dryRun) {
       console.log(`+ would create #${name}`);
       continue;

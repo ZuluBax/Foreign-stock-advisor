@@ -39,6 +39,11 @@ describe('which country a channel is about', () => {
     expect(countryFromChannel('dubai')).toBe('uae');
   });
 
+  it('Hawaii gets the US flag, and the old 🏝️ channel still counts as Hawaii', () => {
+    expect(channelName(DESTINATION_LIST.find((d) => d.id === 'haw')!)).toBe('🇺🇸-hawaii');
+    expect(countryFromChannel('🏝️-hawaii')).toBe('haw');
+  });
+
   it('other channels, and words that only contain a short name, are not countries', () => {
     for (const name of ['general', 'trip-planning', 'ukulele', 'africa', undefined, null, '']) expect(countryFromChannel(name)).toBeNull();
   });

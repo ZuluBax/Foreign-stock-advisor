@@ -13,7 +13,11 @@ export interface Destination {
   name: string;
   flag: string;
 }
-export const DESTINATION_LIST = DESTINATIONS as readonly Destination[];
+// Discord only (owner, 2026-10-16): Hawaii shows the US flag like every other country shows a flag. The
+// userscript keeps its 🏝️, because it draws flag pictures itself and has no US one.
+export const DESTINATION_LIST: readonly Destination[] = (DESTINATIONS as readonly Destination[]).map((d) =>
+  d.id === 'haw' ? { ...d, flag: '🇺🇸' } : d,
+);
 export const destination = (id: string) => DESTINATION_LIST.find((d) => d.id === id) ?? null;
 
 // 11 countries fit Discord's fixed choices (max 25), so no autocomplete needed for country.
