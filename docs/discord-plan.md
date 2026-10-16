@@ -222,9 +222,9 @@ Standard used until a type is picked. Players pick in Discord's built-in page, n
 
 ## Owner to-do (only you can do these)
 - [x] Ask YATA and Prometheus owners about Discord use: OK from both (2026-10-15)
-- [ ] Confirm with YATA that their bot can verify members in this server (YATA bot broken 2026-10-15, support asked)
+- [x] Confirm with YATA that their bot can verify members in this server: works for new players (2026-10-17)
 - [ ] Check Torn's rules on bots and data sharing
 - [x] Create the Discord server + application (app id 1560361445181628426); 5 travel roles made (2026-10-15)
-- [ ] Add the YATA bot, set up `#verify`, the Verified role, and hide other channels from unverified members
-- [ ] Turn off "Change Nickname" for @everyone and all roles; give "Manage Nicknames" only to trusted mods
+- [x] Add the YATA bot, set up `#verify`, the Verified role, and hide other channels from unverified members
+- [x] Turn off "Change Nickname" for @everyone and all roles (2026-10-16; 2FA for mod actions on too). No mods yet: owner is the only admin
 - [ ] Pick 1–2 mods
