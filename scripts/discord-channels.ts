@@ -83,6 +83,7 @@ interface Channel {
   name: string;
   type: number;
   parent_id?: string | null;
+  topic?: string | null;
 }
 
 async function discord<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -134,14 +135,15 @@ try {
   for (const d of DESTINATION_LIST) {
     const already = existing.find((c) => c.type === TEXT && countryFromChannel(c.name) === d.id);
     const name = channelName(d);
-    // Only our own category's channels get renamed (e.g. 🏝️-hawaii → 🇺🇸-hawaii): a country channel the
-    // owner made elsewhere keeps the name they gave it.
-    if (already && already.name !== name && category && already.parent_id === category.id) {
+    const topic = `${d.flag} ${d.name} trips. Type /restock or /stock here and I'll use ${d.name} for you. Answers are private.`;
+    // Only our own category's channels get updated (e.g. 🏝️-hawaii → 🇺🇸-hawaii, and its topic): a country
+    // channel the owner made elsewhere keeps the name and topic they gave it.
+    if (already && (already.name !== name || already.topic !== topic) && category && already.parent_id === category.id) {
       if (dryRun) {
-        console.log(`✎ would rename #${already.name} → #${name}`);
+        console.log(`✎ would update #${already.name} → #${name} (name/topic)`);
       } else {
-        await discord<Channel>('PATCH', `/channels/${already.id}`, { name });
-        console.log(`✎ Renamed #${already.name} → #${name}`);
+        await discord<Channel>('PATCH', `/channels/${already.id}`, { name, topic });
+        console.log(`✎ Updated #${already.name} → #${name} (name/topic)`);
       }
       continue;
     }
@@ -157,7 +159,7 @@ try {
       name,
       type: TEXT,
       parent_id: category?.id,
-      topic: `${d.flag} ${d.name} trips. Type /restock or /stock here and I'll use ${d.name} for you. Answers are private.`,
+      topic,
     });
     created++;
     console.log(`+ Created #${name}`);
