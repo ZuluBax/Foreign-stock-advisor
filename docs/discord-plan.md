@@ -179,37 +179,24 @@ after launch.
 4. **Later, maybe:** supporter role / donations if costs appear; per-player DMs; Torn key linking.
 
 ## ⏸ Where we left off (2026-10-16)
-**Code:** steps 1–5 built (daily limit + Remind me added 2026-10-16), 411 tests pass. **Not deployed yet**: the
-live Worker has no Discord code. Role ids for all 5 travel roles are in `worker/wrangler.jsonc`.
+**LIVE since v0.27.0 (2026-10-16):** Worker deployed with the bot, migration 0008 applied, both cron triggers
+accepted, secrets DISCORD_PUBLIC_KEY + DISCORD_BOT_TOKEN set, Interactions Endpoint URL saved (set via API:
+PATCH /applications/@me), 5 commands registered in the server, 🌍 Countries category + 11 channels created by
+`npm run discord:channels`. App + bot renamed **FSA** by the owner (player messages say FSA; the API address
+stays `tfsfa-api` on purpose, the userscript depends on it).
 
-**Owner was in the middle of:** Server Settings → **Onboarding** (Community already enabled; roles
-created; `#channels-roles` info channel made; paste-ready text for it was given in chat, see below).
-
-**Next, in order (owner):**
-1. Onboarding: default channels (Discord wants ≥7, ≥5 members can talk in); then Questions, both **Pre-join**:
+**Owner, next:**
+1. Onboarding: default channels (tick the 11 country channels + general ones, ≥7); Questions, both **Pre-join**:
    - "How do you fly?" single-select, required: ✈️ Standard / 🛩️ Airstrip / 🛫 Private / 💼 Business → each its role
    - "Do you have a travel book?" not required: 📘 Yes → `Travel book` role
-   - Enable, then test: Channels & Roles → Customize → pick → check your roles.
-2. Public key: `cd worker && npx wrangler secret put DISCORD_PUBLIC_KEY` (Portal → General Information).
-3. Bump `package.json` to 0.27.0 → `npm run release` (Worker only; no GreasyFork upload needed). Answer **y**
-   if wrangler asks.
-4. Portal → **Interactions Endpoint URL** = `https://tfsfa-api.flightadvisor.workers.dev/discord/interactions` → Save
-   (only saves if our signature check works).
-5. Invite: https://discord.com/oauth2/authorize?client_id=1560361445181628426&scope=bot+applications.commands&permissions=16
-   (`bot` scope so the bot can DM reminders; Manage Channels (16) only so `npm run discord:channels` can make the
-   country channels. You can untick Manage Channels on the bot's role afterwards.)
-6. Bot token (Portal → Bot → Reset Token; never share, never paste in chat) goes in TWO places:
-   - root `.env` (gitignored): `DISCORD_BOT_TOKEN=…`, optional `DISCORD_GUILD_ID=…` (right-click server icon →
-     Copy Server ID) for instant commands;
-   - the Worker: `cd worker && npx wrangler secret put DISCORD_BOT_TOKEN` (turns on the Remind-me button).
-7. `npm run discord:register` → expect "✅ Registered 5 commands". Then `npm run discord:channels` → makes the
-   "🌍 Countries" category and 11 channels (#🇯🇵-japan …). Safe to run again; `-- --dry-run` only shows the plan.
-8. Try `/me` (should show your roles), then `/restock country: Japan item: Xanax`. On a "Leave at" answer press
-   ⏰ Remind me and check the DM arrives (DMs from server members must be on).
-9. Optional: put your mods' role id in `DISCORD_UNLIMITED_ROLE_IDS` (wrangler.jsonc) so they have no daily limit.
+2. Server icon → Privacy Settings → allow Direct Messages (so Remind-me DMs reach you).
+3. Test in #🇯🇵-japan: `/me`, then `/restock` → Xanax → ⏰ Remind me → wait for the DM.
+4. Optional: untick Manage Channels on the bot's role; put mod role ids in `DISCORD_UNLIMITED_ROLE_IDS`.
+5. Pin the `#channels-roles` text (below) and add: 20 requests a day (refill 00:00 TCT), /me and /accuracy free,
+   ⏰ Remind me needs DMs on.
 
-**If the release fails on the cron line:** Cloudflare may refuse two triggers with the same timing. Then change
-`*/1 * * * *` to `0-59 * * * *` in BOTH `worker/wrangler.jsonc` and `REMINDER_CRON`, and release again.
+Notes: YATA flags the bot as "not officially verified by Torn": expected, bots can't link to Torn. The bot shows
+offline forever: HTTP-interactions bots never connect to the gateway (that is why it is free).
 
 **`#channels-roles` text** (pin it, make the channel read-only): explains Channels & Roles → Customize
 (computer) / server name → Channels & Roles (phone), the ✈️🛩️🛫💼 choice, 📘 book = 25% faster, `/me` to check,
