@@ -17,7 +17,7 @@ ssh admin@overclocked-potato.local 'journalctl -u fsa-presence -n 30'       # re
 ssh admin@overclocked-potato.local 'sudo systemctl restart fsa-presence'    # restart
 ```
 
-**Changed the status text or code:** copy the files up, then restart.
+**Changed the statuses (STATUSES in presence.py, one a day at 00:00 TCT) or code:** copy the files up, then restart.
 
 ```sh
 scp presence/presence.py presence/requirements.txt admin@overclocked-potato.local:/home/admin/fsa-presence/
