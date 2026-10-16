@@ -11,6 +11,8 @@ import { accuracyAnswer, bestTripsAnswer, itemChoices, restockReply, stockAnswer
 import { COUNTED_COMMANDS, countUse, dailyLimit, isUnlimited, leftNote, limitReached, usedToday, type Member } from './usage';
 import { MAX_ACTIVE, activeCount, canRemind, parseRemindId, remindButton, reminderSetNote, saveReminder } from './reminders';
 import { clip } from './format';
+import { countryFromChannel } from './channels';
+import { destination } from './commands';
 
 export interface CommandOption {
   name: string;
@@ -40,6 +42,8 @@ interface Interaction {
   /** Present in a server; absent in DMs. */
   member?: Member;
   user?: { id: string };
+  /** Where it was used. Discord sends the channel's name, which picks the country in a country channel. */
+  channel?: { name?: string };
   /** Buttons: the message the button is on. */
   message?: { content?: string };
 }
@@ -116,7 +120,9 @@ export async function handleDiscordInteraction(req: Request, env: Env): Promise<
     const typed = String(options.find((o) => o.focused)?.value ?? '');
     let choices: { name: string; value: string }[] = [];
     try {
-      if (interaction.data?.name === 'restock') choices = await itemChoices(env, optionText(options, 'country'), typed);
+      if (interaction.data?.name === 'restock') {
+        choices = await itemChoices(env, optionText(options, 'country') ?? countryFromChannel(interaction.channel?.name) ?? undefined, typed);
+      }
     } catch (err) {
       console.warn('discord autocomplete failed', err instanceof Error ? err.message : String(err));
     }
@@ -132,12 +138,16 @@ export async function handleDiscordInteraction(req: Request, env: Env): Promise<
     const travel = travelFromRoles(env, member.roles ?? []);
     const name = interaction.data?.name ?? '?';
     const options = interaction.data?.options ?? [];
-    const country = optionText(options, 'country') ?? '';
+    // An item picked from the every-country list arrives as "jap:206" and brings its country with it.
+    const picked = pickedItem(optionText(options, 'item'));
+    const item = picked ? String(picked.itemId) : (optionText(options, 'item') ?? '');
+    const country = optionText(options, 'country') ?? picked?.country ?? countryFromChannel(interaction.channel?.name) ?? '';
+    if (NEEDS_COUNTRY.has(name) && !country) return privateReply(WHICH_COUNTRY);
     try {
       if (!COUNTED_COMMANDS.has(name)) return privateReply(await freeAnswer(name, env, travel));
       const allowance = await checkAllowance(env, member);
       if ('refusal' in allowance) return privateReply(allowance.refusal);
-      const reply = await countedAnswer(name, env, travel, country, optionText(options, 'item') ?? '');
+      const reply = await countedAnswer(name, env, travel, country, item);
       // Counted only once the answer worked: a feed outage doesn't eat a player's requests.
       const used = await allowance.spend();
       const offer = env.DISCORD_BOT_TOKEN && reply.itemId !== undefined && canRemind(reply.remindAt) ? remindButton(country, reply.itemId, reply.remindAt) : undefined;
@@ -152,6 +162,15 @@ export async function handleDiscordInteraction(req: Request, env: Env): Promise<
   }
 
   throw new HttpError(400, 'unknown_interaction', 'Unsupported interaction type.');
+}
+
+const NEEDS_COUNTRY: ReadonlySet<string> = new Set(['restock', 'stock']);
+const WHICH_COUNTRY = "🌍 Which country? Pick one in `country`, or use me in a country channel (like **#🇯🇵-japan**) and I'll know.";
+
+/** "jap:206" (autocomplete outside a country channel) → its country and item; anything else → null. */
+function pickedItem(value: string | undefined): { country: string; itemId: number } | null {
+  const m = /^([a-z]{3}):(\d+)$/.exec(value ?? '');
+  return m && destination(m[1]!) ? { country: m[1]!, itemId: Number(m[2]) } : null;
 }
 
 async function freeAnswer(name: string, env: Env, travel: PlayerTravel): Promise<string> {

@@ -45,8 +45,16 @@ describe('format', () => {
 describe('command list', () => {
   it('has every country as a fixed choice (Discord allows 25) and item autocomplete', () => {
     const restock = COMMANDS.find((c) => c.name === 'restock')!;
-    expect(restock.options[0].choices).toHaveLength(11);
-    expect(restock.options[1]).toMatchObject({ name: 'item', autocomplete: true });
+    expect(restock.options[0]).toMatchObject({ name: 'item', autocomplete: true, required: true });
+    expect(restock.options[1]).toMatchObject({ name: 'country', required: false });
+    expect(restock.options[1].choices).toHaveLength(11);
+  });
+
+  it('required options come before optional ones (Discord rejects the list otherwise)', () => {
+    for (const c of COMMANDS) {
+      const req = ((c as { options?: { required?: boolean }[] }).options ?? []).map((o) => Boolean(o.required));
+      expect(req).toEqual([...req].sort((a, b) => Number(b) - Number(a)));
+    }
   });
 });
 

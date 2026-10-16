@@ -44,13 +44,14 @@ export async function itemChoices(env: Env, countryId: string | undefined, typed
   const { countries } = await loadStock(env);
   const pool = countryId ? countries.filter((c) => c.id === countryId) : countries;
   const q = typed.trim().toLowerCase();
-  const seen = new Set<number>();
   const out: { name: string; value: string }[] = [];
   for (const c of pool) {
+    // No country picked: the same item is offered once per country, and the value carries the country.
+    const dest = countryId ? null : destination(c.id);
     for (const it of c.items) {
-      if (seen.has(it.id) || (q && !it.name.toLowerCase().includes(q))) continue;
-      seen.add(it.id);
-      out.push({ name: it.qty > 0 ? `${it.name} (${qty(it.qty)} in stock)` : `${it.name} (sold out)`, value: String(it.id) });
+      if (q && !it.name.toLowerCase().includes(q)) continue;
+      const label = dest ? `${it.name} · ${dest.flag} ${dest.name}` : it.name;
+      out.push({ name: it.qty > 0 ? `${label} (${qty(it.qty)} in stock)` : `${label} (sold out)`, value: dest ? `${c.id}:${it.id}` : String(it.id) });
     }
   }
   // Sold-out items first: those are the ones people want a restock time for.

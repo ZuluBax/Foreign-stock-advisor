@@ -17,11 +17,12 @@ export const DESTINATION_LIST = DESTINATIONS as readonly Destination[];
 export const destination = (id: string) => DESTINATION_LIST.find((d) => d.id === id) ?? null;
 
 // 11 countries fit Discord's fixed choices (max 25), so no autocomplete needed for country.
+// Optional (owner, 2026-10-16): in a country channel (#🇯🇵-japan, channels.ts) the channel decides.
 const countryOption = {
   type: OptionType.STRING,
   name: 'country',
-  description: 'Which country',
-  required: true,
+  description: 'Which country (not needed in a country channel)',
+  required: false,
   choices: DESTINATION_LIST.map((d) => ({ name: `${d.flag} ${d.name}`, value: d.id })),
 };
 
@@ -30,9 +31,11 @@ export const COMMANDS = [
     name: 'restock',
     description: 'When an item restocks and when YOU should leave Torn to land just after it.',
     options: [
-      countryOption,
-      // Autocomplete from that country's shelves; the value is the item id (or typed text, matched by name).
+      // Item first: Discord requires required options before optional ones. Autocomplete from the
+      // country's shelves (value = item id), or from every country outside a country channel (value =
+      // "jap:206", so the pick carries its country). Typed text is matched by name.
       { type: OptionType.STRING, name: 'item', description: 'Item (start typing)', required: true, autocomplete: true },
+      countryOption,
     ],
   },
   { name: 'stock', description: "What's on the shelves in a country right now.", options: [countryOption] },

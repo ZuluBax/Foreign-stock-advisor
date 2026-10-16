@@ -17,7 +17,7 @@ Status: **building v1** (2026-10-15). Owner decisions so far are marked ✅.
    countdown; no time-zone roles needed). Feed down → friendly "unavailable" reply, autocomplete → empty list.
 4. ✅ `npm run discord:register` (2026-10-15, `scripts/discord-register.ts`): PUTs `COMMANDS` to Discord. Bot token
    from the gitignored root `.env` (`DISCORD_BOT_TOKEN`); optional `DISCORD_GUILD_ID` = instant, server-only.
-   Application ID 1560361445181628426. Invite: https://discord.com/oauth2/authorize?client_id=1560361445181628426&scope=bot+applications.commands&permissions=0
+   Application ID 1560361445181628426. Invite: https://discord.com/oauth2/authorize?client_id=1560361445181628426&scope=bot+applications.commands&permissions=16
 5. ✅ **Daily limit + ⏰ Remind me** (2026-10-16, owner: build both before go-live; migration 0008).
    - Limit (`discord/usage.ts`): `DISCORD_DAILY_LIMIT` (20) counted requests per player per TCT day, reset
      00:00 TCT. Counted: `/restock`, `/stock`, `/besttrips`, Remind-me presses, and only when the answer
@@ -31,7 +31,12 @@ Status: **building v1** (2026-10-15). Owner decisions so far are marked ✅.
      The raw Discord id is kept only until the DM is sent. Needs the bot invited with the `bot` scope.
    - Tests: `worker/test/discord-limits.test.ts`.
 6. ⬜ Release via `npm run release`; private beta.
-7. ⬜ Paid extra requests, once Torn staff answer (Xanax payments are the OK'd route; real money unconfirmed).
+7. ✅ **Country channels** (2026-10-16, owner): in #🇯🇵-japan, `/restock` and `/stock` need no country: it comes from
+   the channel NAME (`discord/channels.ts`: flag, name or alias like `uk`, `dubai`). `country` is now optional and
+   `/restock` asks for `item` first; outside a country channel the item list covers every country and a pick
+   carries its country (`jap:206`). No country at all → asks, not counted. `scripts/discord-channels.ts` creates
+   the channels (`npm run discord:channels`). Re-run `npm run discord:register` after this change.
+8. ⬜ Paid extra requests, once Torn staff answer (Xanax payments are the OK'd route; real money unconfirmed).
 
 Note: `planFlight` and `nextReachableRestock` were already in `prediction-engine/src/flight.ts`; `bestTrips`,
 profit and `FLIGHT_TABLE` (userscript) are pure and can be imported by the Worker as they are. Don't call
@@ -190,13 +195,15 @@ created; `#channels-roles` info channel made; paste-ready text for it was given 
    if wrangler asks.
 4. Portal → **Interactions Endpoint URL** = `https://tfsfa-api.flightadvisor.workers.dev/discord/interactions` → Save
    (only saves if our signature check works).
-5. Invite: https://discord.com/oauth2/authorize?client_id=1560361445181628426&scope=bot+applications.commands&permissions=0
-   (Includes the `bot` scope so the bot can DM reminders. Needs no permissions.)
+5. Invite: https://discord.com/oauth2/authorize?client_id=1560361445181628426&scope=bot+applications.commands&permissions=16
+   (`bot` scope so the bot can DM reminders; Manage Channels (16) only so `npm run discord:channels` can make the
+   country channels. You can untick Manage Channels on the bot's role afterwards.)
 6. Bot token (Portal → Bot → Reset Token; never share, never paste in chat) goes in TWO places:
    - root `.env` (gitignored): `DISCORD_BOT_TOKEN=…`, optional `DISCORD_GUILD_ID=…` (right-click server icon →
      Copy Server ID) for instant commands;
    - the Worker: `cd worker && npx wrangler secret put DISCORD_BOT_TOKEN` (turns on the Remind-me button).
-7. `npm run discord:register` → expect "✅ Registered 5 commands".
+7. `npm run discord:register` → expect "✅ Registered 5 commands". Then `npm run discord:channels` → makes the
+   "🌍 Countries" category and 11 channels (#🇯🇵-japan …). Safe to run again; `-- --dry-run` only shows the plan.
 8. Try `/me` (should show your roles), then `/restock country: Japan item: Xanax`. On a "Leave at" answer press
    ⏰ Remind me and check the DM arrives (DMs from server members must be on).
 9. Optional: put your mods' role id in `DISCORD_UNLIMITED_ROLE_IDS` (wrangler.jsonc) so they have no daily limit.
@@ -208,7 +215,7 @@ created; `#channels-roles` info channel made; paste-ready text for it was given 
 (computer) / server name → Channels & Roles (phone), the ✈️🛩️🛫💼 choice, 📘 book = 25% faster, `/me` to check,
 Standard used until a type is picked. Players pick in Discord's built-in page, not in this channel.
 
-**Then (Claude):** step 6 private beta; step 7 paid extra requests once Torn staff answer; v2 shared role-ping alerts. Optional later: role buttons inside
+**Then (Claude):** step 6 private beta; step 8 paid extra requests once Torn staff answer; v2 shared role-ping alerts. Optional later: role buttons inside
 `#channels-roles` (needs bot token + Manage Roles, ~½ day); own `/verify` if YATA stays broken.
 
 ## Owner to-do (only you can do these)
