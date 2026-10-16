@@ -1,7 +1,7 @@
 import { SELF, env } from 'cloudflare:test';
 import { describe, expect, it, beforeEach } from 'vitest';
 import { getItem } from '../src/routes/stock';
-import { _resetAccuracyCache } from '../src/routes/accuracy';
+import { _resetAccuracyCache, getAccuracy, refreshAccuracy } from '../src/routes/accuracy';
 
 const MIN = 60_000;
 const NOW = Date.now();
@@ -69,5 +69,21 @@ describe('GET /api/accuracy', () => {
   it('is empty (not made up) before anything has been checked', async () => {
     const body = await (await SELF.fetch('https://api.test/api/accuracy')).json<any>();
     expect(body.models).toEqual([]);
+  });
+
+  it('serves the cron-saved answer instead of reading every prediction again', async () => {
+    await seedScored('empty-conditional', [1, 2, -1, 8]);
+    await refreshAccuracy(env, NOW);
+    await seedScored('interval-median', [9, 12]); // arrives after the save: not shown until the next one
+    const body = await (await getAccuracy(env, NOW + MIN)).json<any>();
+    expect(body.models.map((m: any) => m.model)).toEqual(['empty-conditional']);
+    expect(body.generatedAt).toBe(NOW);
+  });
+
+  it('works it out live when the saved answer is over an hour old (cron stopped)', async () => {
+    await refreshAccuracy(env, NOW - 61 * MIN);
+    await seedScored('empty-conditional', [1, 2]);
+    const body = await (await getAccuracy(env, NOW)).json<any>();
+    expect(body.models.map((m: any) => m.model)).toEqual(['empty-conditional']);
   });
 });

@@ -208,7 +208,7 @@ async function store(env: Env, provider: string, stockHistory: 'always' | 'full-
     `SELECT provider, updated_at, CASE WHEN provider = ?1 THEN state_json END AS state_json,
             CASE WHEN json_valid(state_json) THEN json_extract(state_json, '$.day') END AS day,
             CASE WHEN json_valid(state_json) THEN json_extract(state_json, '$.writes') END AS writes
-     FROM collector_state WHERE provider NOT IN ('health', 'market')`,
+     FROM collector_state WHERE provider NOT IN ('health', 'market', 'accuracy')`,
   ).bind(provider).all<{ provider: string; updated_at: number; state_json: string | null; day: string | null; writes: number | null }>();
   let state = emptyState();
   let prevRunAt: number | null = null;

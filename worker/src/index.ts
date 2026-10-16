@@ -4,7 +4,7 @@ import { LEGACY_PLAN, authenticate, exchangeApiKey } from './auth/sessions';
 import { getConfig } from './routes/config';
 import { collectFeeds } from './collector/feeds';
 import { getItem, getStock } from './routes/stock';
-import { getAccuracy } from './routes/accuracy';
+import { REFRESH_EVERY_MIN, getAccuracy, refreshAccuracy } from './routes/accuracy';
 import { getAdminSummary } from './routes/admin';
 import { getAllPredictions } from './routes/predictions';
 import { getShelfLives } from './routes/shelfLives';
@@ -108,6 +108,10 @@ export default {
           if (s.sent || s.blocked || s.retry || s.expired || s.moved) console.log('discord reminders', s);
         }),
       );
+      // On this light trigger, not the recorder's: that one is near the Free plan's CPU limit per run.
+      if (new Date(controller.scheduledTime).getUTCMinutes() % REFRESH_EVERY_MIN === 7) {
+        ctx.waitUntil(refreshAccuracy(env).catch((err) => console.warn('accuracy refresh failed', err)));
+      }
       return;
     }
     if (env.COLLECTOR_ENABLED !== 'true') return;
