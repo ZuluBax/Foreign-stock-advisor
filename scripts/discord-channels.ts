@@ -26,6 +26,24 @@ if (!token || !guild) {
   process.exit(1);
 }
 
+const TORN_ERRORS: Record<number, { title: string; flavour: string; fix: string }> = {
+  401: {
+    title: '🚔 401: Arrested at the city gates',
+    flavour: "Your bot tried to get in with a forged passport. The token is wrong, or it's an old one from before a reset.",
+    fix: 'Developer Portal → Bot → Reset Token, then put the new one in .env as DISCORD_BOT_TOKEN.',
+  },
+  403: {
+    title: '🏥 403: Hospitalised by the Faction bouncer',
+    flavour: "Your bot walked into the server, but it doesn't have the rank to build anything here. No Manage Channels, no entry.",
+    fix: 'Invite the bot again with the link in docs/discord-plan.md (it asks for Manage Channels), then run this again.',
+  },
+  404: {
+    title: '✈️ 404: Lost abroad',
+    flavour: "Your bot flew out but there's no server at that address. Either the Server ID is a typo or the bot was never invited.",
+    fix: "Right-click the server icon → Copy Server ID, put it in .env as DISCORD_GUILD_ID, and check the bot shows up in the member list.",
+  },
+};
+
 interface Channel {
   id: string;
   name: string;
@@ -48,51 +66,59 @@ async function discord<T>(method: string, path: string, body?: unknown): Promise
     }
     const text = await res.text();
     if (!res.ok) {
+      // Torn-flavoured headline for the owner; the plain fix underneath is what matters.
+      const headline = TORN_ERRORS[res.status];
+      if (headline) console.error(`\n${headline.title}\n   ${headline.flavour}\n\n   How to fix: ${headline.fix}\n`);
       console.error(`❌ Discord answered ${res.status} to ${method} ${path}: ${text.slice(0, 300)}`);
-      if (res.status === 401) console.error('   The token is wrong or was reset. Copy a fresh one: Developer Portal → Bot → Reset Token.');
-      if (res.status === 403) console.error('   The bot needs "Manage Channels". Invite it again with the link in docs/discord-plan.md.');
-      if (res.status === 404) console.error('   Check DISCORD_GUILD_ID, and that the bot is in that server.');
-      process.exit(1);
+      throw new Stopped();
     }
     return JSON.parse(text) as T;
   }
   console.error('❌ Discord kept rate-limiting. Wait a minute and run this again (it skips what already exists).');
-  process.exit(1);
+  throw new Stopped();
 }
 
-const existing = await discord<Channel[]>('GET', `/guilds/${guild}/channels`);
+// Exiting right after a fetch trips a Node-on-Windows assertion, so errors unwind to here and set the exit code instead.
+class Stopped extends Error {}
 
-let category = existing.find((c) => c.type === CATEGORY && c.name === CATEGORY_NAME);
-if (category) {
-  console.log(`✓ Category "${CATEGORY_NAME}" already there`);
-} else if (dryRun) {
-  console.log(`+ would create category "${CATEGORY_NAME}"`);
-} else {
-  category = await discord<Channel>('POST', `/guilds/${guild}/channels`, { name: CATEGORY_NAME, type: CATEGORY });
-  console.log(`+ Created category "${CATEGORY_NAME}"`);
-}
+try {
+  const existing = await discord<Channel[]>('GET', `/guilds/${guild}/channels`);
 
-let created = 0;
-// Shortest flight first (DESTINATION_LIST order), the same order players see everywhere else.
-for (const d of DESTINATION_LIST) {
-  const already = existing.find((c) => c.type === TEXT && countryFromChannel(c.name) === d.id);
-  if (already) {
-    console.log(`✓ #${already.name} already there (${d.name})`);
-    continue;
+  let category = existing.find((c) => c.type === CATEGORY && c.name === CATEGORY_NAME);
+  if (category) {
+    console.log(`✓ Category "${CATEGORY_NAME}" already there`);
+  } else if (dryRun) {
+    console.log(`+ would create category "${CATEGORY_NAME}"`);
+  } else {
+    category = await discord<Channel>('POST', `/guilds/${guild}/channels`, { name: CATEGORY_NAME, type: CATEGORY });
+    console.log(`+ Created category "${CATEGORY_NAME}"`);
   }
-  const name = channelName(d);
-  if (dryRun) {
-    console.log(`+ would create #${name}`);
-    continue;
-  }
-  await discord<Channel>('POST', `/guilds/${guild}/channels`, {
-    name,
-    type: TEXT,
-    parent_id: category?.id,
-    topic: `${d.flag} ${d.name} trips. Type /restock or /stock here and I'll use ${d.name} for you. Answers are private.`,
-  });
-  created++;
-  console.log(`+ Created #${name}`);
-}
 
-console.log(dryRun ? 'Dry run: nothing was changed.' : `✅ Done: ${created} channel${created === 1 ? '' : 's'} created.`);
+  let created = 0;
+  // Shortest flight first (DESTINATION_LIST order), the same order players see everywhere else.
+  for (const d of DESTINATION_LIST) {
+    const already = existing.find((c) => c.type === TEXT && countryFromChannel(c.name) === d.id);
+    if (already) {
+      console.log(`✓ #${already.name} already there (${d.name})`);
+      continue;
+    }
+    const name = channelName(d);
+    if (dryRun) {
+      console.log(`+ would create #${name}`);
+      continue;
+    }
+    await discord<Channel>('POST', `/guilds/${guild}/channels`, {
+      name,
+      type: TEXT,
+      parent_id: category?.id,
+      topic: `${d.flag} ${d.name} trips. Type /restock or /stock here and I'll use ${d.name} for you. Answers are private.`,
+    });
+    created++;
+    console.log(`+ Created #${name}`);
+  }
+
+  console.log(dryRun ? 'Dry run: nothing was changed.' : `✅ Done: ${created} channel${created === 1 ? '' : 's'} created.`);
+} catch (err) {
+  if (!(err instanceof Stopped)) throw err;
+  process.exitCode = 1;
+}
