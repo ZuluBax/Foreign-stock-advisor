@@ -9,6 +9,7 @@
 import type { Env } from '../env';
 import { hmacSha256Hex } from '../lib/crypto';
 import { when } from './format';
+import { MSG } from './messages';
 
 export const DEFAULT_DAILY_LIMIT = 20;
 /** Below this many left, counted answers say how many are left so the limit is never a surprise. */
@@ -78,8 +79,7 @@ export async function deleteOldUsage(env: Env, now = Date.now()): Promise<number
 
 export const limitReached = (limit: number, now = Date.now()) =>
   [
-    `🚦 You've used all **${limit}** of today's requests.`,
-    `They reset at ${when(nextResetAt(now))}.`,
+    MSG.limitReached(limit, when(nextResetAt(now))),
     '-# `/me` and `/accuracy` are always free.',
   ].join('\n');
 

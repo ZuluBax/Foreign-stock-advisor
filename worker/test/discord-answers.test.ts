@@ -142,3 +142,14 @@ describe('/besttrips and /accuracy', () => {
     expect(await accuracyAnswer(env)).toContain('Not enough');
   });
 });
+
+describe('player error messages', () => {
+  it('every one is a bold Torn joke followed by a plain sentence', async () => {
+    const { MSG } = await import('../src/discord/messages');
+    for (const [key, m] of Object.entries(MSG)) {
+      const text = typeof m === 'function' ? (m as (...a: unknown[]) => string)('Japan', 'Xanax') : m;
+      expect(text, key).toMatch(/^\S+ \*\*[^*]+\*\* \S/);
+      expect(text.length, key).toBeLessThan(400);
+    }
+  });
+});

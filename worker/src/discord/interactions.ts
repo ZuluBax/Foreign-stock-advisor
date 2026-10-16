@@ -12,6 +12,7 @@ import { COUNTED_COMMANDS, countUse, dailyLimit, isUnlimited, leftNote, limitRea
 import { MAX_ACTIVE, activeCount, canRemind, parseRemindId, remindButton, reminderSetNote, saveReminder } from './reminders';
 import { clip } from './format';
 import { countryFromChannel } from './channels';
+import { MSG } from './messages';
 import { destination } from './commands';
 
 export interface CommandOption {
@@ -55,10 +56,10 @@ export const privateReply = (content: string, components?: unknown[]) =>
 /** Why a member can't use the bot here, or null when they can. */
 function turnedAway(env: Env, member: Member | undefined): string | null {
   // Community server only (owner, 2026-10-15): commands in DMs have no member/roles to check.
-  if (!member?.user?.id) return 'Use me in the TFSFA Discord server.';
+  if (!member?.user?.id) return MSG.notInServer;
   // Verified-only once YATA verification works; unset = open (invite-only private beta).
   const verifiedRole = env.DISCORD_VERIFIED_ROLE_ID;
-  if (verifiedRole && !(member.roles ?? []).includes(verifiedRole)) return 'Verify with the YATA bot in #verify first, then try again.';
+  if (verifiedRole && !(member.roles ?? []).includes(verifiedRole)) return MSG.notVerified;
   return null;
 }
 
@@ -142,7 +143,7 @@ export async function handleDiscordInteraction(req: Request, env: Env): Promise<
     const picked = pickedItem(optionText(options, 'item'));
     const item = picked ? String(picked.itemId) : (optionText(options, 'item') ?? '');
     const country = optionText(options, 'country') ?? picked?.country ?? countryFromChannel(interaction.channel?.name) ?? '';
-    if (NEEDS_COUNTRY.has(name) && !country) return privateReply(WHICH_COUNTRY);
+    if (NEEDS_COUNTRY.has(name) && !country) return privateReply(MSG.whichCountry);
     try {
       if (!COUNTED_COMMANDS.has(name)) return privateReply(await freeAnswer(name, env, travel));
       const allowance = await checkAllowance(env, member);
@@ -157,7 +158,7 @@ export async function handleDiscordInteraction(req: Request, env: Env): Promise<
       // right after a recorder outage; anything else is logged for the admin.
       const noData = err instanceof HttpError && err.status === 503;
       if (!noData) console.error('discord command failed', { name, err: err instanceof Error ? err.stack : String(err) });
-      return privateReply(noData ? '⏳ Stock data is unavailable right now (the feed may be down). Try again in a few minutes.' : '❌ Something went wrong. Try again in a minute.');
+      return privateReply(noData ? MSG.feedDown : MSG.crashed);
     }
   }
 
@@ -165,7 +166,6 @@ export async function handleDiscordInteraction(req: Request, env: Env): Promise<
 }
 
 const NEEDS_COUNTRY: ReadonlySet<string> = new Set(['restock', 'stock']);
-const WHICH_COUNTRY = "🌍 Which country? Pick one in `country`, or use me in a country channel (like **#🇯🇵-japan**) and I'll know.";
 
 /** "jap:206" (autocomplete outside a country channel) → its country and item; anything else → null. */
 function pickedItem(value: string | undefined): { country: string; itemId: number } | null {
@@ -180,7 +180,7 @@ async function freeAnswer(name: string, env: Env, travel: PlayerTravel): Promise
     case 'accuracy':
       return accuracyAnswer(env);
     default:
-      return `\`/${name}\` isn't a command I know.`;
+      return MSG.unknownCommand(name);
   }
 }
 
@@ -202,15 +202,15 @@ async function remindPressed(env: Env, interaction: Interaction): Promise<Respon
   const member = interaction.member!;
   const id = member.user!.id;
   const req = parseRemindId(interaction.data?.custom_id);
-  if (!req) return privateReply("❌ I don't know that button. Run `/restock` again.");
-  if (!env.DISCORD_BOT_TOKEN) return privateReply('⏰ Reminders are switched off right now.');
+  if (!req) return privateReply(MSG.badButton);
+  if (!env.DISCORD_BOT_TOKEN) return privateReply(MSG.remindersOff);
   const now = Date.now();
   if (!canRemind(req.remindAt, now)) {
-    return privateReply(req.remindAt > now ? '❌ That reminder time is too far ahead.' : '⏳ That leave time is now or already past. Run `/restock` again for a fresh plan.');
+    return privateReply(req.remindAt > now ? MSG.remindTooFar : MSG.remindStale);
   }
   try {
     if ((await activeCount(env, id, req)) >= MAX_ACTIVE) {
-      return privateReply(`⏰ You already have **${MAX_ACTIVE}** reminders waiting. One has to be sent before you can set another.`);
+      return privateReply(MSG.remindTooMany(MAX_ACTIVE));
     }
     const allowance = await checkAllowance(env, member);
     if ('refusal' in allowance) return privateReply(allowance.refusal);
@@ -220,6 +220,6 @@ async function remindPressed(env: Env, interaction: Interaction): Promise<Respon
     return json({ type: ResponseType.UPDATE_MESSAGE, data: { content: clip(content), components: remindButton(req.country, req.itemId, req.remindAt, true) } });
   } catch (err) {
     console.error('discord reminder failed', err instanceof Error ? err.stack : String(err));
-    return privateReply("❌ I couldn't save that reminder. Try again in a minute.");
+    return privateReply(MSG.remindSaveFailed);
   }
 }

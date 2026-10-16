@@ -9,6 +9,7 @@ import { chanceStillStocked } from '../../../prediction-engine/src/depletion.ts'
 import { bestTrips } from '../../../userscript/src/util/bestTrips.js';
 import { profitEach, feeFor } from '../../../userscript/src/util/profit.js';
 import { destination, methodLabel, type Destination } from './commands';
+import { MSG } from './messages';
 import { loadAccuracy, loadItem, loadPredictions, loadShelfLives, loadStock, type StockItem } from './data';
 import { flightMinutes } from './travel';
 import type { PlayerTravel } from './playerRoles';
@@ -72,18 +73,18 @@ export const restockAnswer = async (env: Env, travel: PlayerTravel, countryId: s
 
 export async function restockReply(env: Env, travel: PlayerTravel, countryId: string, itemInput: string, now = Date.now()): Promise<RestockReply> {
   const dest = destination(countryId);
-  if (!dest) return noReminder('❌ Unknown country.');
+  if (!dest) return noReminder(MSG.unknownCountry);
   const shelves = await countryShelves(env, countryId);
   const item = shelves ? findItem(shelves.items, itemInput) : null;
-  if (!item) return noReminder(`❌ ${dest.name} doesn't sell "${itemInput}". Pick an item from the list as you type.`);
+  if (!item) return noReminder(MSG.notSoldThere(dest.name, itemInput));
   const flight = flightMinutes(countryId, travel);
-  if (!flight) return noReminder(`❌ No flight time for ${dest.name}.`);
+  if (!flight) return noReminder(MSG.noFlight(dest.name));
 
   let detail;
   try {
     detail = await loadItem(env, countryId, item.id);
   } catch (err) {
-    if (err instanceof HttpError && err.status === 404) return noReminder(`❌ No data for ${item.name} in ${dest.name} yet.`);
+    if (err instanceof HttpError && err.status === 404) return noReminder(MSG.noItemData(item.name, dest.name));
     throw err;
   }
   const lines = [`${dest.flag} **${item.name}** · ${dest.name}`, `-# ${travelLine(travel, flight)}`];
@@ -144,9 +145,9 @@ export async function restockReply(env: Env, travel: PlayerTravel, countryId: st
 
 export async function stockAnswer(env: Env, countryId: string, now = Date.now()): Promise<string> {
   const dest: Destination | null = destination(countryId);
-  if (!dest) return '❌ Unknown country.';
+  if (!dest) return MSG.unknownCountry;
   const shelves = await countryShelves(env, countryId);
-  if (!shelves) return `❌ No stock data for ${dest.name} yet.`;
+  if (!shelves) return MSG.noStockData(dest.name);
   const ageMin = (now - shelves.updatedAt) / 60_000;
   const rows = shelves.items
     .map((it) => ({ it, each: profitEach(it.marketPrice, it.price) as number | null }))
@@ -197,7 +198,7 @@ export async function accuracyAnswer(env: Env): Promise<string> {
   const { models, baseline } = await loadAccuracy(env);
   const ours = models.filter((m) => m.model !== baseline && m.scored > 0).sort((a, b) => b.within5m - a.within5m)[0];
   const base = models.find((m) => m.model === baseline);
-  if (!ours) return 'Not enough restocks checked yet to show accuracy.';
+  if (!ours) return MSG.noAccuracy;
   const lines = [
     '📊 **How good are the restock predictions?**',
     `Our best model: **${pct(ours.within5m)} within ±5 min** of the real restock (${qty(ours.scored)} checked, typical miss ${ours.medianAbsErrorMin} min).`,
