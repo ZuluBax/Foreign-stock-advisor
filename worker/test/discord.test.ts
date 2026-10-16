@@ -53,7 +53,7 @@ describe('POST /discord/interactions', () => {
 
   it('tells DM users to use the server', async () => {
     const res = await SELF.fetch(await signedRequest(command(null)));
-    expect((await res.json<any>()).data.content).toContain('TFSFA Discord server');
+    expect((await res.json<any>()).data.content).toContain('FSA Discord server');
   });
 
   it('is open to every member while no Verified role is set (YATA down)', async () => {

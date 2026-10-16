@@ -3,7 +3,7 @@
 // is the optional bit. Tests match on the plain part.
 
 export const MSG = {
-  notInServer: "✈️ **Flying solo?** I only work inside the TFSFA Discord server. Use me there.",
+  notInServer: "✈️ **Flying solo?** I only work inside the FSA Discord server. Use me there.",
   notVerified: '🛂 **Passport control.** Verify with the YATA bot in #verify first, then try again.',
   feedDown: '🏥 **The stock feed is in hospital.** Stock data is unavailable right now. Try again in a few minutes.',
   crashed: '💥 **I got mugged in an alley.** Something went wrong on my side. Try again in a minute.',
