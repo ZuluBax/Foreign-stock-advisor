@@ -17,7 +17,7 @@ Status: **building v1** (2026-10-15). Owner decisions so far are marked ✅.
    countdown; no time-zone roles needed). Feed down → friendly "unavailable" reply, autocomplete → empty list.
 4. ✅ `npm run discord:register` (2026-10-15, `scripts/discord-register.ts`): PUTs `COMMANDS` to Discord. Bot token
    from the gitignored root `.env` (`DISCORD_BOT_TOKEN`); optional `DISCORD_GUILD_ID` = instant, server-only.
-   Application ID 1560361445181628426. Invite: https://discord.com/oauth2/authorize?client_id=1560361445181628426&scope=bot+applications.commands&permissions=16
+   Application ID 1560361445181628426. Invite: https://discord.com/oauth2/authorize?client_id=1560361445181628426&scope=bot+applications.commands&permissions=68624
 5. ✅ **Daily limit + ⏰ Remind me** (2026-10-16, owner: build both before go-live; migration 0008).
    - Limit (`discord/usage.ts`): `DISCORD_DAILY_LIMIT` (20) counted requests per player per TCT day, reset
      00:00 TCT. Counted: `/restock`, `/stock`, `/besttrips`, Remind-me presses, and only when the answer

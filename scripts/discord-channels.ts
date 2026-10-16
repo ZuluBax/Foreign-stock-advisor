@@ -1,6 +1,7 @@
-// Creates the country channels in the TFSFA Discord server (owner, 2026-10-16): a "🌍 Countries" category
-// with one text channel per country (#🇯🇵-japan …), named so the bot knows the country from the channel
-// (worker/src/discord/channels.ts). Safe to run again: anything that already exists is left alone.
+// Creates the country channels in the FSA Discord server (owner, 2026-10-16): a "🌍 Countries" category
+// with a read-only #📖-commands guide on top and one text channel per country (#🇯🇵-japan …), named so the
+// bot knows the country from the channel (worker/src/discord/channels.ts). Safe to run again: anything that
+// already exists is left alone, and the guide message is updated if its text changed (worker/src/discord/guide.ts).
 //
 //   npm run discord:channels            (creates what's missing)
 //   npm run discord:channels -- --dry-run   (only shows what it would do)
@@ -11,12 +12,45 @@
 
 import { DESTINATION_LIST } from '../worker/src/discord/commands.ts';
 import { channelName, countryFromChannel } from '../worker/src/discord/channels.ts';
+import { GUIDE_CHANNEL_NAME, guideText } from '../worker/src/discord/guide.ts';
+import { readFileSync } from 'node:fs';
 
 const API = 'https://discord.com/api/v10';
 const CATEGORY_NAME = '🌍 Countries';
 // Discord channel types.
 const TEXT = 0;
 const CATEGORY = 4;
+// Discord permission bits (https://discord.com/developers/docs/topics/permissions).
+const VIEW_CHANNEL = 1n << 10n;
+const SEND_MESSAGES = 1n << 11n;
+const READ_MESSAGE_HISTORY = 1n << 16n;
+const CREATE_PUBLIC_THREADS = 1n << 35n;
+const CREATE_PRIVATE_THREADS = 1n << 36n;
+const SEND_MESSAGES_IN_THREADS = 1n << 38n;
+// Slash commands still work there (Use Application Commands is a separate permission): answers are private.
+const NO_CHAT = SEND_MESSAGES | CREATE_PUBLIC_THREADS | CREATE_PRIVATE_THREADS | SEND_MESSAGES_IN_THREADS;
+const BOT_CAN_POST = VIEW_CHANNEL | SEND_MESSAGES | READ_MESSAGE_HISTORY;
+
+// Manage Channels + View Channels + Send Messages + Read Message History. Re-inviting with this link adds them.
+const INVITE_URL = `https://discord.com/oauth2/authorize?client_id=1560361445181628426&scope=bot+applications.commands&permissions=${(1n << 4n) | BOT_CAN_POST}`;
+const PERMISSION_NAMES: [bigint, string][] = [[VIEW_CHANNEL, 'View Channels'], [SEND_MESSAGES, 'Send Messages'], [READ_MESSAGE_HISTORY, 'Read Message History']];
+
+/** What the bot lacks server-wide (its roles + @everyone) to post in the guide channel. */
+async function missingBotPermissions(botId: string): Promise<string[]> {
+  const member = await discord<{ roles: string[] }>('GET', `/guilds/${guild}/members/${botId}`);
+  const roles = await discord<{ id: string; permissions: string }[]>('GET', `/guilds/${guild}/roles`);
+  const ADMINISTRATOR = 1n << 3n;
+  let perms = 0n;
+  for (const r of roles) if (r.id === guild || member.roles.includes(r.id)) perms |= BigInt(r.permissions);
+  if (perms & ADMINISTRATOR) return [];
+  return PERMISSION_NAMES.filter(([bit]) => !(perms & bit)).map(([, name]) => name);
+}
+
+/** The live limit, read from worker/wrangler.jsonc so the guide always says the real number. */
+function dailyLimit(): number {
+  const config = readFileSync(new URL('../worker/wrangler.jsonc', import.meta.url), 'utf8');
+  return Number(/"DISCORD_DAILY_LIMIT":\s*"(\d+)"/.exec(config)?.[1] ?? 20);
+}
 
 const dryRun = process.argv.includes('--dry-run');
 const token = process.env.DISCORD_BOT_TOKEN?.trim();
@@ -115,6 +149,61 @@ try {
     });
     created++;
     console.log(`+ Created #${name}`);
+  }
+
+  // #📖-commands: read-only for players, the bot keeps one guide message in it. The bot can only give itself
+  // channel permissions it already holds server-wide, and servers that hide channels from @everyone (YATA
+  // verification) leave it without View Channels, so check first and say exactly what to tick.
+  const me = await discord<{ id: string }>('GET', '/users/@me');
+  const missing = await missingBotPermissions(me.id);
+  let guide = existing.find((c) => c.type === TEXT && c.name === GUIDE_CHANNEL_NAME);
+  if (missing.length) {
+    console.error(`\n🚫 Can't post #${GUIDE_CHANNEL_NAME} yet: the bot's role is missing ${missing.join(', ')}.`);
+    console.error('   The bot is standing outside the building with no keycard.');
+    console.error(`\n   How to fix: invite the bot again with ${INVITE_URL}`);
+    console.error('   (same server, Authorise: it just adds those permissions), then run this again.\n');
+    process.exitCode = 1;
+  } else if (guide) {
+    console.log(`✓ #${GUIDE_CHANNEL_NAME} already there`);
+  } else if (dryRun) {
+    console.log(`+ would create #${GUIDE_CHANNEL_NAME} (read-only) with the command guide`);
+  } else {
+    guide = await discord<Channel>('POST', `/guilds/${guild}/channels`, {
+      name: GUIDE_CHANNEL_NAME,
+      type: TEXT,
+      parent_id: category?.id,
+      topic: 'Every FSA command. Read-only: ask questions in the country channels.',
+      // Overwrites can only be set when creating: changing them later needs Manage Roles, which the bot doesn't have.
+      // The @everyone role's id is the server id.
+      permission_overwrites: [
+        { id: guild, type: 0, deny: String(NO_CHAT) },
+        { id: me.id, type: 1, allow: String(BOT_CAN_POST) },
+      ],
+    });
+    created++;
+    console.log(`+ Created #${GUIDE_CHANNEL_NAME} (players can read, not chat)`);
+  }
+
+  if (guide && !dryRun && !missing.length) {
+    const text = guideText(dailyLimit());
+    const recent = await discord<{ id: string; author: { id: string }; content: string }[]>('GET', `/channels/${guide.id}/messages?limit=20`);
+    const mine = recent.find((m) => m.author.id === me.id);
+    if (!mine) {
+      await discord('POST', `/channels/${guide.id}/messages`, { content: text, allowed_mentions: { parse: [] } });
+      console.log('+ Posted the command guide');
+    } else if (mine.content !== text) {
+      await discord('PATCH', `/channels/${guide.id}/messages/${mine.id}`, { content: text });
+      console.log('✎ Updated the command guide');
+    } else {
+      console.log('✓ Command guide is up to date');
+    }
+
+    // Guide first, then countries by flight time. Positions only order channels within the category.
+    const now = await discord<Channel[]>('GET', `/guilds/${guild}/channels`);
+    const order = [guide.id, ...DESTINATION_LIST.map((d) => now.find((c) => c.type === TEXT && c.parent_id === guide!.parent_id && countryFromChannel(c.name) === d.id)?.id)]
+      .filter((id): id is string => Boolean(id));
+    await discord('PATCH', `/guilds/${guild}/channels`, order.map((id, position) => ({ id, position })));
+    console.log(`✓ Order: #${GUIDE_CHANNEL_NAME} first, then countries by flight time`);
   }
 
   console.log(dryRun ? 'Dry run: nothing was changed.' : `✅ Done: ${created} channel${created === 1 ? '' : 's'} created.`);

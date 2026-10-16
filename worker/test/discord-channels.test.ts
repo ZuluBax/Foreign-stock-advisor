@@ -98,3 +98,15 @@ describe('item suggestions', () => {
     expect(res.data.choices).toEqual([{ name: 'Xanax (120 in stock)', value: '206' }]);
   });
 });
+
+describe('#📖-commands guide', () => {
+  it('mentions every command, the daily limit, and fits in one Discord message', async () => {
+    const { guideText, GUIDE_CHANNEL_NAME } = await import('../src/discord/guide');
+    const { COMMANDS } = await import('../src/discord/commands');
+    const text = guideText(20);
+    for (const c of COMMANDS) expect(text).toContain(`\`/${c.name}\``);
+    expect(text).toContain('20 requests a day');
+    expect(text.length).toBeLessThanOrEqual(2000);
+    expect(countryFromChannel(GUIDE_CHANNEL_NAME)).toBeNull(); // never mistaken for a country channel
+  });
+});
