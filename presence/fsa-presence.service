@@ -1,0 +1,15 @@
+[Unit]
+Description=FSA Discord bot online status (presence only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=admin
+WorkingDirectory=/home/admin/fsa-presence
+EnvironmentFile=/home/admin/fsa-presence/.env
+ExecStart=/home/admin/fsa-presence/venv/bin/python presence.py
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
