@@ -14,7 +14,7 @@ import os
 
 import discord
 
-STATUS_TEXT = "✈️ Type /restock in a country channel"
+STATUS_TEXT = "🏥 In hospital after flying with $50m in cash"
 
 
 class Presence(discord.Client):
