@@ -26,6 +26,13 @@ STATUSES = [
     "🌸 Smuggling flowers since 2004",
     "🧳 Packing 29 plushies into one suitcase",
     "👴 Asking Chedburn for more flights",
+    "🐪 Hunting Camel plushies in the UAE",
+    "🏔️ Stuck at Swiss customs with 29 Edelweiss",
+    "🚔 Busting out of jail to catch my flight",
+    "💸 Mugged in Mexico. Again.",
+    "😴 Snoozing on the long flight to South Africa",
+    "🐼 Smuggling Panda plushies out of China",
+    "⚡ Out of energy, still at the airport",
 ]
 
 
