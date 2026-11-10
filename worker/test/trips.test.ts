@@ -1,4 +1,4 @@
-import { SELF, env } from 'cloudflare:test';
+import { env, exports } from 'cloudflare:workers';
 import { assertNoPendingMocks, blockNetwork, mockFetchOnce } from './fetch-mock';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
@@ -9,7 +9,7 @@ afterEach(() => assertNoPendingMocks());
 
 async function signIn(tornId: number, key: string) {
   mockFetchOnce('https://torn.test', '/v2/user/basic', 200, JSON.stringify({ profile: { id: tornId, name: 'T', level: 1, gender: 'Male', status: {} } }));
-  const res = await SELF.fetch('https://api.test/api/auth/validate', {
+  const res = await exports.default.fetch('https://api.test/api/auth/validate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ apiKey: key }),
@@ -18,7 +18,7 @@ async function signIn(tornId: number, key: string) {
 }
 
 const post = (token: string | null, body: unknown) =>
-  SELF.fetch('https://api.test/api/trips', {
+  exports.default.fetch('https://api.test/api/trips', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(body),

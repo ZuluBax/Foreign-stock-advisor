@@ -1,4 +1,4 @@
-import { SELF, env } from 'cloudflare:test';
+import { env, exports } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getAllPredictions, resetPredictionsCache } from '../src/routes/predictions';
 
@@ -33,7 +33,7 @@ describe('GET /api/predictions', () => {
 
   it('is open to everyone, signed in or not, through the real route', async () => {
     await seed();
-    const res = await SELF.fetch('https://api.test/api/predictions');
+    const res = await exports.default.fetch('https://api.test/api/predictions');
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toContain('public');
   });

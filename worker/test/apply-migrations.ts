@@ -1,12 +1,17 @@
-import { applyD1Migrations, env, reset, type D1Migration } from 'cloudflare:test';
+import { applyD1Migrations, reset, type D1Migration } from 'cloudflare:test';
+import { env } from 'cloudflare:workers';
 import { beforeEach } from 'vitest';
 import type { Env as WorkerEnv } from '../src/env';
 
-// Types `env` in tests as the Worker's own Env plus the test-only migrations binding.
+// Types `env` in tests as the Worker's own Env plus the test-only migrations binding, and
+// `exports.default` (from 'cloudflare:workers') as the Worker's own fetch/scheduled handler.
 declare global {
   namespace Cloudflare {
     interface Env extends WorkerEnv {
       TEST_MIGRATIONS: D1Migration[];
+    }
+    interface GlobalProps {
+      mainModule: typeof import('../src/index');
     }
   }
 }

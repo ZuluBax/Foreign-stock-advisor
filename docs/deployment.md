@@ -55,6 +55,12 @@ npx wrangler secret bulk pepper.json && rm pepper.json
 npx wrangler deploy
 ```
 
+**Expected warning on every deploy** (since wrangler 4.159): "The local configuration ... differs from the
+remote configuration", showing `database_name` and `migrations_dir` under `d1_databases`. Cloudflare doesn't
+store those two fields, so they always look "different". Harmless: the same database (`database_id`) stays
+connected and secrets are untouched. Don't remove them to silence it; the `wrangler d1 ... tfsfa` commands,
+migrations and the release script need them. Any *other* field in that warning is a real difference: check it.
+
 ## Check it's working
 
 ```bash

@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:test';
+import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { collectFeeds, parseFeed, SNAPSHOT_OFFSET_MS, PREDICT_OFFSET_MS } from '../src/collector/feeds';
 

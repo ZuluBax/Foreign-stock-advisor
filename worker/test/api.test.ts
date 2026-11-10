@@ -1,4 +1,4 @@
-import { SELF, env } from 'cloudflare:test';
+import { env, exports } from 'cloudflare:workers';
 import { assertNoPendingMocks, blockNetwork, mockFetchOnce } from './fetch-mock';
 import { beforeAll, afterEach, describe, expect, it } from 'vitest';
 
@@ -14,7 +14,7 @@ function mockTorn(body: unknown) {
 }
 
 const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
-  SELF.fetch(`https://api.test${path}`, {
+  exports.default.fetch(`https://api.test${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
     body: typeof body === 'string' ? body : JSON.stringify(body),
@@ -22,13 +22,13 @@ const post = (path: string, body: unknown, headers: Record<string, string> = {})
 
 describe('public endpoints', () => {
   it('health', async () => {
-    const res = await SELF.fetch('https://api.test/api/health');
+    const res = await exports.default.fetch('https://api.test/api/health');
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ok: true });
   });
 
   it('config returns seeded destinations and items', async () => {
-    const res = await SELF.fetch('https://api.test/api/config');
+    const res = await exports.default.fetch('https://api.test/api/config');
     const data = await res.json<any>();
     expect(data.destinations).toHaveLength(11);
     expect(data.destinations.find((d: any) => d.id === 'jap').flightMinutes).toBe(213); // Torn's times since June 2026 (migration 0005)
@@ -37,17 +37,17 @@ describe('public endpoints', () => {
   });
 
   it('unknown route is 404 JSON', async () => {
-    const res = await SELF.fetch('https://api.test/api/nope');
+    const res = await exports.default.fetch('https://api.test/api/nope');
     expect(res.status).toBe(404);
     expect((await res.json<any>()).error.code).toBe('not_found');
   });
 
   it('a browser on a wrong address gets the friendly 404 page (the script still gets JSON)', async () => {
-    const res = await SELF.fetch('https://api.test/', { headers: { Accept: 'text/html,application/xhtml+xml' } });
+    const res = await exports.default.fetch('https://api.test/', { headers: { Accept: 'text/html,application/xhtml+xml' } });
     expect(res.status).toBe(404);
     expect(res.headers.get('Content-Type')).toContain('text/html');
     expect(await res.text()).toContain('This page flew to Mexico');
-    const api = await SELF.fetch('https://api.test/api/nope', { headers: { Accept: 'application/json' } });
+    const api = await exports.default.fetch('https://api.test/api/nope', { headers: { Accept: 'application/json' } });
     expect((await api.json<any>()).error.code).toBe('not_found');
   });
 });
@@ -83,7 +83,7 @@ describe('auth', () => {
     const sess = await env.DB.prepare('SELECT token_hash FROM sessions').all<{ token_hash: string }>();
     expect(sess.results.some((r) => r.token_hash === token)).toBe(false);
 
-    const me = await SELF.fetch('https://api.test/api/user', { headers: { Authorization: `Bearer ${token}` } });
+    const me = await exports.default.fetch('https://api.test/api/user', { headers: { Authorization: `Bearer ${token}` } });
     expect(me.status).toBe(200);
     expect((await me.json<any>()).user.tornUserId).toBe(1234567);
   });
@@ -93,7 +93,7 @@ describe('auth', () => {
     const signIn = await (await post('/api/auth/validate', { apiKey: 'ZZZZyyyyXXXX9876' })).json<any>();
     expect(signIn.user).toEqual({ tornUserId: 7654321, isAdmin: false });
     expect(signIn.payment).toBeUndefined();
-    const me = await (await SELF.fetch('https://api.test/api/user', { headers: { Authorization: `Bearer ${signIn.token}` } })).json<any>();
+    const me = await (await exports.default.fetch('https://api.test/api/user', { headers: { Authorization: `Bearer ${signIn.token}` } })).json<any>();
     expect(me).toEqual({ user: { tornUserId: 7654321, isAdmin: false } });
   });
 
@@ -102,13 +102,13 @@ describe('auth', () => {
   });
 
   it('rejects missing, garbage, and expired tokens', async () => {
-    expect((await SELF.fetch('https://api.test/api/user')).status).toBe(401);
-    const garbage = await SELF.fetch('https://api.test/api/user', { headers: { Authorization: 'Bearer xxxxxxxxxxxxxxxxxxxxxxxxxxxx' } });
+    expect((await exports.default.fetch('https://api.test/api/user')).status).toBe(401);
+    const garbage = await exports.default.fetch('https://api.test/api/user', { headers: { Authorization: 'Bearer xxxxxxxxxxxxxxxxxxxxxxxxxxxx' } });
     expect(garbage.status).toBe(401);
 
     mockTorn({ profile: { id: 555, name: 'Old', level: 1, gender: 'Male', status: {} } });
     const { token } = await (await post('/api/auth/validate', { apiKey: 'OLDoldOLDold1234' })).json<any>();
     await env.DB.prepare('UPDATE sessions SET expires_at = 0').run();
-    expect((await SELF.fetch('https://api.test/api/user', { headers: { Authorization: `Bearer ${token}` } })).status).toBe(401);
+    expect((await exports.default.fetch('https://api.test/api/user', { headers: { Authorization: `Bearer ${token}` } })).status).toBe(401);
   });
 });

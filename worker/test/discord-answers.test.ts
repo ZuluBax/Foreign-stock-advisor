@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:test';
+import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { accuracyAnswer, bestTripsAnswer, findItem, itemChoices, restockAnswer, stockAnswer } from '../src/discord/answers';
 import { resetDiscordCache } from '../src/discord/data';

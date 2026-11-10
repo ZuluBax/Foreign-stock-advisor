@@ -1,4 +1,4 @@
-import { SELF, env } from 'cloudflare:test';
+import { env, exports } from 'cloudflare:workers';
 import { describe, expect, it, beforeEach } from 'vitest';
 import { getItem } from '../src/routes/stock';
 import { _resetAccuracyCache, getAccuracy, refreshAccuracy } from '../src/routes/accuracy';
@@ -58,7 +58,7 @@ describe('GET /api/accuracy', () => {
   it('reports every model\'s real record, best first, for everyone', async () => {
     await seedScored('interval-median', [9, 12, 1, 20]);
     await seedScored('empty-conditional', [1, 2, -1, 8]);
-    const res = await SELF.fetch('https://api.test/api/accuracy');
+    const res = await exports.default.fetch('https://api.test/api/accuracy');
     expect(res.status).toBe(200);
     const body = await res.json<any>();
     expect(body.models.map((m: any) => m.model)).toEqual(['empty-conditional', 'interval-median']);
@@ -67,7 +67,7 @@ describe('GET /api/accuracy', () => {
   });
 
   it('is empty (not made up) before anything has been checked', async () => {
-    const body = await (await SELF.fetch('https://api.test/api/accuracy')).json<any>();
+    const body = await (await exports.default.fetch('https://api.test/api/accuracy')).json<any>();
     expect(body.models).toEqual([]);
   });
 

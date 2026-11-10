@@ -1,5 +1,5 @@
 // Shared by the Discord tests: signed interaction requests and a small synthetic Japan dataset.
-import { env } from 'cloudflare:test';
+import { env } from 'cloudflare:workers';
 
 // Test-only private key matching DISCORD_PUBLIC_KEY in vitest.config.ts. Not the real app's key.
 const TEST_PRIVATE_PKCS8 = 'MC4CAQAwBQYDK2VwBCIEIOTeFpTbR2WvjfdjwCwIbvUH0pb77W1N+b92QEzqr7Bp';

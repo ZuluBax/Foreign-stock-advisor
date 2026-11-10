@@ -22,5 +22,9 @@
     "happy-dom": "^21.0.4",
     "vitest": "^4.1.12"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "allowScripts": {
+    "esbuild": false,
+    "workerd": false
+  }
 }

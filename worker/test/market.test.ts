@@ -1,4 +1,4 @@
-import { SELF, env } from 'cloudflare:test';
+import { env, exports } from 'cloudflare:workers';
 import { assertNoPendingMocks, blockNetwork, mockFetchOnce } from './fetch-mock';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AVG_MAX_AGE_MS, itemCategory, loadMarket, marketPriceFor, parseItemMarketAverage, parseMarketPrices, pickAverageBatch, refreshMarketIfDue } from '../src/collector/market';
@@ -91,12 +91,12 @@ describe('market prices in the API', () => {
     await env.DB.prepare(`INSERT INTO collector_state (provider, state_json, updated_at) VALUES ('market', ?, 0)`)
       .bind(JSON.stringify({ prices: { 206: 840000 }, fetchedAt: 123, lastAttemptAt: 123, error: null })).run();
 
-    const stock = await (await SELF.fetch('https://api.test/api/stock?country=jap')).json<any>();
+    const stock = await (await exports.default.fetch('https://api.test/api/stock?country=jap')).json<any>();
     const items = Object.fromEntries(stock.countries[0].items.map((i: any) => [i.name, i.marketPrice]));
     expect(items).toEqual({ Axe: null, Xanax: 840000 });
     expect(stock.marketPricesAt).toBe(123);
 
-    const item = await (await SELF.fetch('https://api.test/api/item?country=jap&item=206')).json<any>();
+    const item = await (await exports.default.fetch('https://api.test/api/item?country=jap&item=206')).json<any>();
     expect(item.market).toEqual({ price: 840000, source: 'market_value', at: 123 });
   });
 });

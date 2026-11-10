@@ -61,6 +61,11 @@
   - `ALERT_WEBHOOK_URL` set again (it was missing after the 2026-11-05 secret changes); test message reached Discord.
   - `LEGACY_PLAN` removed (commit ff67373, worker 39d33869): sign-in and `/api/user` send only
     `{ tornUserId, isAdmin }`. Installs still on v0.25.x hide predictions again until they update.
+  - Follow-ups done the same day: worker tests use `env` / `exports.default.fetch` from `cloudflare:workers`
+    (the `cloudflare:test` versions are deprecated); esbuild + workerd install scripts denied in
+    `package.json` `allowScripts` (they only download a binary npm already installs; deny = no warning, less
+    risk; approve one only if its binary goes missing); wrangler's D1 "config differs" warning documented as
+    expected in `docs/deployment.md` → Deploy (can't be fixed without breaking the `tfsfa` commands).
   - Tests now: 188 userscript + 74 engine + 166 worker.
 
 ## Early findings (first ~10 minutes of real data, 2026-09-23 — NOT conclusive)
@@ -130,12 +135,6 @@
 - Ensemble weighted by measured accuracy per shelf; depletion model ("still in stock when I land?").
 - ~1 day in: pull real Xanax cycle counts per country and give dated estimates for LOW/MEDIUM/HIGH confidence.
 - Share the script (Free plan) with ~5 testers for feedback (feed owners have approved).
-- Small follow-ups from 2026-11-10 (none urgent):
-  - `wrangler deploy` warns the dashboard's D1 settings differ from `wrangler.jsonc` (only `database_name` /
-    `migrations_dir`; the local file wins on each deploy, so it's harmless).
-  - Worker tests import `env` from `cloudflare:test`, which is now deprecated in favour of `cloudflare:workers`.
-  - npm now blocks install scripts for esbuild / sharp / workerd (`npm install-scripts ls`). Builds, tests and
-    deploys all work without them; approve them only if something breaks.
 - Before GreasyFork: licence holder name in LICENSE (currently "Torn player [3954550]"), privacy note,
   TornPDA support (built v0.19.0 — test in the app), @homepageURL/@supportURL.
 

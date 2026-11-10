@@ -1,4 +1,4 @@
-import { SELF, env } from 'cloudflare:test';
+import { env, exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { handleDiscordInteraction } from '../src/discord/interactions';
 import { HttpError } from '../src/lib/http';
@@ -12,23 +12,23 @@ const command = (roles: string[] | null) => ({
 
 describe('POST /discord/interactions', () => {
   it('answers a signed PING with PONG (Discord checks this when the URL is saved)', async () => {
-    const res = await SELF.fetch(await signedRequest({ type: 1 }));
+    const res = await exports.default.fetch(await signedRequest({ type: 1 }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ type: 1 });
   });
 
   it('rejects a missing signature with 401', async () => {
-    const res = await SELF.fetch('https://api.test/discord/interactions', { method: 'POST', body: JSON.stringify({ type: 1 }) });
+    const res = await exports.default.fetch('https://api.test/discord/interactions', { method: 'POST', body: JSON.stringify({ type: 1 }) });
     expect(res.status).toBe(401);
   });
 
   it('rejects a body changed after signing with 401', async () => {
-    const res = await SELF.fetch(await signedRequest({ type: 1 }, { tamper: true }));
+    const res = await exports.default.fetch(await signedRequest({ type: 1 }, { tamper: true }));
     expect(res.status).toBe(401);
   });
 
   it('rejects a garbage signature with 401', async () => {
-    const res = await SELF.fetch('https://api.test/discord/interactions', {
+    const res = await exports.default.fetch('https://api.test/discord/interactions', {
       method: 'POST',
       headers: { 'X-Signature-Ed25519': 'zz'.repeat(64), 'X-Signature-Timestamp': '1' },
       body: '{"type":1}',
@@ -37,7 +37,7 @@ describe('POST /discord/interactions', () => {
   });
 
   it('turns away members without the Verified role, privately', async () => {
-    const res = await SELF.fetch(await signedRequest(command(['999'])));
+    const res = await exports.default.fetch(await signedRequest(command(['999'])));
     const data = await res.json<any>();
     expect(data.type).toBe(4);
     expect(data.data.flags).toBe(64);
@@ -45,14 +45,14 @@ describe('POST /discord/interactions', () => {
   });
 
   it('lets Verified members through', async () => {
-    const res = await SELF.fetch(await signedRequest(command(['111'])));
+    const res = await exports.default.fetch(await signedRequest(command(['111'])));
     const data = await res.json<any>();
     expect(data.data.content).toContain('Travel:');
     expect(data.data.flags).toBe(64);
   });
 
   it('tells DM users to use the server', async () => {
-    const res = await SELF.fetch(await signedRequest(command(null)));
+    const res = await exports.default.fetch(await signedRequest(command(null)));
     expect((await res.json<any>()).data.content).toContain('FSA Discord server');
   });
 
@@ -67,7 +67,7 @@ describe('POST /discord/interactions', () => {
 });
 
 const me = (roles: string[]) => ({ type: 2, data: { name: 'me' }, member: { roles: ['111', ...roles], user: { id: '42' } } });
-const reply = async (payload: unknown) => (await (await SELF.fetch(await signedRequest(payload))).json<any>()).data;
+const reply = async (payload: unknown) => (await (await exports.default.fetch(await signedRequest(payload))).json<any>()).data;
 
 describe('travel from roles (/me)', () => {
   it('no travel role: Standard, no book, and tells them where to pick', async () => {
@@ -109,7 +109,7 @@ describe('when stock data is unavailable (feed down / empty database)', () => {
   });
 
   it('autocomplete returns an empty list', async () => {
-    const res = await SELF.fetch(await signedRequest({ type: 4, data: { name: 'restock', options: [{ name: 'country', value: 'jap' }, { name: 'item', value: 'xa', focused: true }] } }));
+    const res = await exports.default.fetch(await signedRequest({ type: 4, data: { name: 'restock', options: [{ name: 'country', value: 'jap' }, { name: 'item', value: 'xa', focused: true }] } }));
     expect(await res.json()).toEqual({ type: 8, data: { choices: [] } });
   });
 });

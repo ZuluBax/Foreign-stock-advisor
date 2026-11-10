@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:test';
+import { env } from 'cloudflare:workers';
 import { describe, expect, it, vi } from 'vitest';
 import { collectFeeds } from '../src/collector/feeds';
 import { evaluate, checkHealth, emptyHealth } from '../src/collector/health';

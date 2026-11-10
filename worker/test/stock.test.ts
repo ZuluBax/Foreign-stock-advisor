@@ -1,4 +1,4 @@
-import { SELF, env } from 'cloudflare:test';
+import { env, exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
 const MIN = 60_000;
@@ -41,7 +41,7 @@ async function seedHistory() {
 describe('GET /api/stock', () => {
   it('returns every shelf with names, grouped by country, and flags stale countries', async () => {
     await seedState();
-    const res = await SELF.fetch('https://api.test/api/stock');
+    const res = await exports.default.fetch('https://api.test/api/stock');
     expect(res.status).toBe(200);
     const body = await res.json<any>();
     const jap = body.countries.find((c: any) => c.id === 'jap');
@@ -56,20 +56,20 @@ describe('GET /api/stock', () => {
     await seedState();
     const health = { failingSince: { yata: NOW - 7 * MIN }, open: {}, events: [] };
     await env.DB.prepare(`INSERT INTO collector_state (provider, state_json, updated_at) VALUES ('health', ?, ?)`).bind(JSON.stringify(health), NOW).run();
-    const body = await (await SELF.fetch('https://api.test/api/stock')).json<any>();
+    const body = await (await exports.default.fetch('https://api.test/api/stock')).json<any>();
     expect(body.recorderFeedFailingSince).toBe(NOW - 7 * MIN);
   });
 
   it('filters by country and validates input', async () => {
     await seedState();
-    const one = await (await SELF.fetch('https://api.test/api/stock?country=can')).json<any>();
+    const one = await (await exports.default.fetch('https://api.test/api/stock?country=can')).json<any>();
     expect(one.countries).toHaveLength(1);
-    expect((await SELF.fetch('https://api.test/api/stock?country=JAPAN')).status).toBe(400);
-    expect((await SELF.fetch('https://api.test/api/stock?country=zzz')).status).toBe(404);
+    expect((await exports.default.fetch('https://api.test/api/stock?country=JAPAN')).status).toBe(400);
+    expect((await exports.default.fetch('https://api.test/api/stock?country=zzz')).status).toBe(404);
   });
 
   it('says "no data yet" instead of returning an empty or fake list', async () => {
-    const res = await SELF.fetch('https://api.test/api/stock');
+    const res = await exports.default.fetch('https://api.test/api/stock');
     expect(res.status).toBe(503);
   });
 });
@@ -79,7 +79,7 @@ describe('GET /api/item', () => {
     const soldOut = await seedHistory();
     await seedState(NOW - 2 * MIN, { 'jap:206': soldOut });
     // Through the real route with no sign-in: predictions are free for everyone.
-    const res = await SELF.fetch('https://api.test/api/item?country=jap&item=206');
+    const res = await exports.default.fetch('https://api.test/api/item?country=jap&item=206');
     expect(res.headers.get('Cache-Control')).toContain('public');
     const body = await res.json<any>();
     expect(body.item).toEqual({ id: 206, name: 'Xanax' });
@@ -127,15 +127,15 @@ describe('GET /api/item', () => {
 
   it('gives no prediction (not a guess) when history is missing', async () => {
     await seedState();
-    const body = await (await SELF.fetch('https://api.test/api/item?country=jap&item=206')).json<any>();
+    const body = await (await exports.default.fetch('https://api.test/api/item?country=jap&item=206')).json<any>();
     expect(body.prediction).toBeNull();
     expect(body.stats.restocksSeen).toBe(0);
   });
 
   it('validates input', async () => {
     await seedState();
-    expect((await SELF.fetch('https://api.test/api/item?country=jap&item=abc')).status).toBe(400);
-    expect((await SELF.fetch('https://api.test/api/item?country=j&item=206')).status).toBe(400);
-    expect((await SELF.fetch('https://api.test/api/item?country=jap&item=999999')).status).toBe(404);
+    expect((await exports.default.fetch('https://api.test/api/item?country=jap&item=abc')).status).toBe(400);
+    expect((await exports.default.fetch('https://api.test/api/item?country=j&item=206')).status).toBe(400);
+    expect((await exports.default.fetch('https://api.test/api/item?country=jap&item=999999')).status).toBe(404);
   });
 });
