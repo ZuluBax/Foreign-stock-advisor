@@ -100,6 +100,14 @@ To also get a Discord message:
    node -e 'require("fs").writeFileSync("hook.json", JSON.stringify({ALERT_WEBHOOK_URL: process.argv[1]}))' "<webhook url>"
    npx wrangler secret bulk hook.json && rm hook.json
    ```
+3. Send a test message. On Windows use Node, not curl: curl through the shell garbles emoji and Discord
+   answers 400.
+   ```bash
+   node -e 'fetch(process.argv[1],{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({content:"Test alert"})}).then(r=>console.log(r.status))' "<webhook url>"
+   ```
+
+**Status:** set. Re-added 2026-11-10 after it went missing in the 2026-11-05 secret changes; the test message
+arrived. If the URL leaks: delete the webhook in Discord, make a new one, and repeat steps 1–3.
 
 ## Live prediction scoring
 

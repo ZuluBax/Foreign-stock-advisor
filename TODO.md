@@ -49,6 +49,18 @@
   by its past median miss (46%→48% = noise; Xanax looked better but only 8 cases). **Re-test both after
   1–2 weeks of data** — Xanax misses were mostly early (−5…−15 min), which a per-shelf shift would fix if it holds.
 
+- **Maintenance 2026-11-10** (no version bump; userscript unchanged, GreasyFork stays 0.27.0):
+  - Health check first: all tests passed, live API and recorder fine, GreasyFork version = repo version.
+  - `npm audit` 13 -> 0 (dev tools only, nothing shipped to players): vitest 3 -> 4.1, happy-dom 18 -> 21,
+    wrangler 4.20 -> 4.159, `@cloudflare/vitest-pool-workers` (deprecated) -> its renamed successor
+    `@cloudflare/vitest-plugin` 1.6. The new plugin has no `fetchMock` (-> `worker/test/fetch-mock.ts`) and no
+    automatic per-test storage (-> `reset()` + migrations before each test in `worker/test/apply-migrations.ts`).
+  - `worker/src/index.ts`: pass-through routes now `await` their handler. The new plugin flagged instant
+    rejections (bad-request 400s) as unhandled; the replies were already correct. Commit 79d893b.
+  - Worker deployed (version 7e6db7a1) with `wrangler deploy` only; live checks passed and the recorder kept saving.
+  - `ALERT_WEBHOOK_URL` set again (it was missing after the 2026-11-05 secret changes); test message reached Discord.
+  - Tests now: 188 userscript + 74 engine + 166 worker.
+
 ## Early findings (first ~10 minutes of real data, 2026-09-23 — NOT conclusive)
 - Restocks did not land on :00/:15/:30/:45 (0 of 7), even though Prometheus publishes them that way.
 - 39 of 63 Prometheus predictions were already in the past when fetched.
@@ -113,7 +125,12 @@
 - Ensemble weighted by measured accuracy per shelf; depletion model ("still in stock when I land?").
 - ~1 day in: pull real Xanax cycle counts per country and give dated estimates for LOW/MEDIUM/HIGH confidence.
 - Share the script (Free plan) with ~5 testers for feedback (feed owners have approved).
-- Optional: Discord webhook for alerts (see docs/deployment.md → Alerts).
+- Small follow-ups from 2026-11-10 (none urgent):
+  - `wrangler deploy` warns the dashboard's D1 settings differ from `wrangler.jsonc` (only `database_name` /
+    `migrations_dir`; the local file wins on each deploy, so it's harmless).
+  - Worker tests import `env` from `cloudflare:test`, which is now deprecated in favour of `cloudflare:workers`.
+  - npm now blocks install scripts for esbuild / sharp / workerd (`npm install-scripts ls`). Builds, tests and
+    deploys all work without them; approve them only if something breaks.
 - Before GreasyFork: licence holder name in LICENSE (currently "Torn player [3954550]"), privacy note,
   TornPDA support (built v0.19.0 — test in the app), @homepageURL/@supportURL.
 
@@ -451,9 +468,6 @@ cost editor, category filter, company +5 slot, manual Tourism Day box, languages
 
 ## Known small issues
 - API-key box is `type=password`; password managers may pop up over it.
-- 2026-11-10: dev tools updated for `npm audit` (13 -> 0 issues; dev-only, nothing shipped to players): vitest 3 -> 4,
-  happy-dom 18 -> 21, wrangler 4.159, `@cloudflare/vitest-pool-workers` -> its renamed successor `@cloudflare/vitest-plugin`
-  (no built-in fetchMock -> `worker/test/fetch-mock.ts`; no auto per-test storage -> `reset()` in `test/apply-migrations.ts`).
 - One unexplained failure of the full `npm test` run on 2026-09-23; didn't recur in 3 later runs.
 - **CAUSE FOUND 2026-09-25:** the ruflo-core plugin's PostToolUse hook (`ruflo-hook.cjs`) passes every Bash command
   to `npx ruflo` through cmd.exe (`shell: true`), and cmd.exe runs the `>`, `|`, `&&` inside it for real. That
