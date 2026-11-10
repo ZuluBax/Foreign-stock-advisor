@@ -1,4 +1,5 @@
-import { SELF, env, fetchMock } from 'cloudflare:test';
+import { SELF, env } from 'cloudflare:test';
+import { assertNoPendingMocks, blockNetwork, mockFetchOnce } from './fetch-mock';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { collectFeeds } from '../src/collector/feeds';
 import { deleteOldTripReports } from '../src/collector/retention';
@@ -8,10 +9,9 @@ const MIN = 60_000;
 const SEC = 1_000;
 
 beforeAll(() => {
-  fetchMock.activate();
-  fetchMock.disableNetConnect();
+  blockNetwork();
 });
-afterEach(() => fetchMock.assertNoPendingInterceptors());
+afterEach(() => assertNoPendingMocks());
 
 describe('matchSighting (owner rule: only when the feed saw the same restock)', () => {
   // Feed: still 0 at minute 10, stocked at minute 12 -> it would record minute 11.
@@ -54,7 +54,7 @@ describe('classifySighting (admin review of unused sightings)', () => {
 });
 
 async function signIn(tornId: number, key: string) {
-  fetchMock.get('https://torn.test').intercept({ path: '/v2/user/basic' }).reply(200, JSON.stringify({ profile: { id: tornId, name: 'T', level: 1, gender: 'Male', status: {} } }));
+  mockFetchOnce('https://torn.test', '/v2/user/basic', 200, JSON.stringify({ profile: { id: tornId, name: 'T', level: 1, gender: 'Male', status: {} } }));
   const res = await SELF.fetch('https://api.test/api/auth/validate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

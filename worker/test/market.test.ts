@@ -1,4 +1,5 @@
-import { SELF, env, fetchMock } from 'cloudflare:test';
+import { SELF, env } from 'cloudflare:test';
+import { assertNoPendingMocks, blockNetwork, mockFetchOnce } from './fetch-mock';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AVG_MAX_AGE_MS, itemCategory, loadMarket, marketPriceFor, parseItemMarketAverage, parseMarketPrices, pickAverageBatch, refreshMarketIfDue } from '../src/collector/market';
 
@@ -77,10 +78,9 @@ describe('market prices', () => {
 
 describe('market prices in the API', () => {
   beforeAll(() => {
-    fetchMock.activate();
-    fetchMock.disableNetConnect();
+    blockNetwork();
   });
-  afterEach(() => fetchMock.assertNoPendingInterceptors());
+  afterEach(() => assertNoPendingMocks());
 
   it('adds marketPrice to every shelf (null when unknown) and to item details', async () => {
     const state = {

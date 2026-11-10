@@ -56,7 +56,7 @@ plan switch and Xanax payments were removed). Sign-in is only needed for trip re
 | `userscript/src` | Panel UI, watch alerts, recorder watch (admins), Torn page readers, API client |
 | `userscript/test` | Vitest tests (panel DOM, alerts, pages, profit, best trips, recorder watch) |
 | `worker/src` | Cloudflare Worker: API routes, the per-minute feed recorder (cron), health |
-| `worker/test` | Worker tests against a real local D1 (vitest-pool-workers) |
+| `worker/test` | Worker tests against a real local D1 (`@cloudflare/vitest-plugin`, fresh database per test; `test/fetch-mock.ts` blocks real network) |
 | `prediction-engine/src` | Restock detection, models, flight planner, accuracy/model choice, bias shift |
 | `database/migrations` | D1 schema (source of truth) + seed config |
 | `docs/` | `deployment.md` (ops), `prediction-model.md`, `torn-pages.md` (observed Torn layouts), `greasyfork-description.md` |

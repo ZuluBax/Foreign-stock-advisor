@@ -1,14 +1,14 @@
-import { SELF, env, fetchMock } from 'cloudflare:test';
+import { SELF, env } from 'cloudflare:test';
+import { assertNoPendingMocks, blockNetwork, mockFetchOnce } from './fetch-mock';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 beforeAll(() => {
-  fetchMock.activate();
-  fetchMock.disableNetConnect();
+  blockNetwork();
 });
-afterEach(() => fetchMock.assertNoPendingInterceptors());
+afterEach(() => assertNoPendingMocks());
 
 async function signIn(tornId: number, key: string) {
-  fetchMock.get('https://torn.test').intercept({ path: '/v2/user/basic' }).reply(200, JSON.stringify({ profile: { id: tornId, name: 'T', level: 1, gender: 'Male', status: {} } }));
+  mockFetchOnce('https://torn.test', '/v2/user/basic', 200, JSON.stringify({ profile: { id: tornId, name: 'T', level: 1, gender: 'Male', status: {} } }));
   const res = await SELF.fetch('https://api.test/api/auth/validate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

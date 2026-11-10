@@ -10,10 +10,10 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@cloudflare/vitest-pool-workers": "^0.8.0",
+    "@cloudflare/vitest-plugin": "^1.6.1",
     "@cloudflare/workers-types": "^4.20250101.0",
     "typescript": "^5.6.0",
-    "vitest": "^3.2.0",
-    "wrangler": "^4.20.0"
+    "vitest": "^4.1.12",
+    "wrangler": "^4.159.0"
   }
 }

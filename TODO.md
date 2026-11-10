@@ -451,7 +451,9 @@ cost editor, category filter, company +5 slot, manual Tourism Day box, languages
 
 ## Known small issues
 - API-key box is `type=password`; password managers may pop up over it.
-- `@cloudflare/vitest-pool-workers` bundles an older wrangler that warns about `ratelimits` (harmless).
+- 2026-11-10: dev tools updated for `npm audit` (13 -> 0 issues; dev-only, nothing shipped to players): vitest 3 -> 4,
+  happy-dom 18 -> 21, wrangler 4.159, `@cloudflare/vitest-pool-workers` -> its renamed successor `@cloudflare/vitest-plugin`
+  (no built-in fetchMock -> `worker/test/fetch-mock.ts`; no auto per-test storage -> `reset()` in `test/apply-migrations.ts`).
 - One unexplained failure of the full `npm test` run on 2026-09-23; didn't recur in 3 later runs.
 - **CAUSE FOUND 2026-09-25:** the ruflo-core plugin's PostToolUse hook (`ruflo-hook.cjs`) passes every Bash command
   to `npx ruflo` through cmd.exe (`shell: true`), and cmd.exe runs the `>`, `|`, `&&` inside it for real. That

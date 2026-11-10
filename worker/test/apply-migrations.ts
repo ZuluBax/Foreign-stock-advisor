@@ -1,13 +1,19 @@
-import { applyD1Migrations, env } from 'cloudflare:test';
+import { applyD1Migrations, env, reset, type D1Migration } from 'cloudflare:test';
+import { beforeEach } from 'vitest';
+import type { Env as WorkerEnv } from '../src/env';
 
-declare module 'cloudflare:test' {
-  interface ProvidedEnv {
-    DB: D1Database;
-    TEST_MIGRATIONS: D1Migration[];
-    API_KEY_PEPPER: string;
-    TORN_API_BASE: string;
-    SESSION_TTL_DAYS: string;
+// Types `env` in tests as the Worker's own Env plus the test-only migrations binding.
+declare global {
+  namespace Cloudflare {
+    interface Env extends WorkerEnv {
+      TEST_MIGRATIONS: D1Migration[];
+    }
   }
 }
 
-await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+// Every test starts from a fresh, migrated database. The old vitest-pool-workers did this by itself
+// (isolated storage per test); @cloudflare/vitest-plugin keeps data across tests in a file unless reset.
+beforeEach(async () => {
+  await reset();
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+});

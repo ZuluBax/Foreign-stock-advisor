@@ -1,16 +1,16 @@
-import { SELF, env, fetchMock } from 'cloudflare:test';
+import { SELF, env } from 'cloudflare:test';
+import { assertNoPendingMocks, blockNetwork, mockFetchOnce } from './fetch-mock';
 import { beforeAll, afterEach, describe, expect, it } from 'vitest';
 
 const GOOD_KEY = 'AAAAbbbbCCCC1234';
 
 beforeAll(() => {
-  fetchMock.activate();
-  fetchMock.disableNetConnect();
+  blockNetwork();
 });
-afterEach(() => fetchMock.assertNoPendingInterceptors());
+afterEach(() => assertNoPendingMocks());
 
 function mockTorn(body: unknown) {
-  fetchMock.get('https://torn.test').intercept({ path: '/v2/user/basic' }).reply(200, JSON.stringify(body));
+  mockFetchOnce('https://torn.test', '/v2/user/basic', 200, JSON.stringify(body));
 }
 
 const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>

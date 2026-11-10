@@ -19,24 +19,26 @@ type Handler = (req: Request, env: Env, ctx: ExecutionContext) => Promise<Respon
 const ADMIN_MIN_INTERVAL_MS = 30_000;
 const adminCache = new Map<string, { at: number; body: string }>();
 
+// Pass-through routes say `=> await fn(...)`, not `=> fn(...)`: a bad request makes fn reject at once, and
+// `await` catches that straight away instead of a tick later (which counts as an unhandled rejection).
 const routes: Record<string, Handler> = {
   'GET /api/health': async () => json({ ok: true, service: 'tfsfa-api', time: Date.now() }),
 
-  'GET /api/config': async (_req, env) => getConfig(env),
+  'GET /api/config': async (_req, env) => await getConfig(env),
 
   // Note: the Cache API is a no-op on *.workers.dev, so these hit D1 every time until the Worker
   // moves to a custom domain. Reads are cheap (Free: 5M rows/day); revisit if traffic grows.
-  'GET /api/stock': async (req, env) => getStock(env, new URL(req.url)),
+  'GET /api/stock': async (req, env) => await getStock(env, new URL(req.url)),
 
-  'GET /api/item': async (req, env) => getItem(env, new URL(req.url)),
+  'GET /api/item': async (req, env) => await getItem(env, new URL(req.url)),
 
-  'GET /api/accuracy': async (_req, env) => getAccuracy(env),
+  'GET /api/accuracy': async (_req, env) => await getAccuracy(env),
 
   // Every empty shelf's restock prediction in one call — for the panel's Best trips list.
-  'GET /api/predictions': async (_req, env) => getAllPredictions(env),
+  'GET /api/predictions': async (_req, env) => await getAllPredictions(env),
 
   // How long stock lasts after each shelf's restocks (free) — Best trips' "still in stock when you land".
-  'GET /api/shelf-lives': async (_req, env) => getShelfLives(env),
+  'GET /api/shelf-lives': async (_req, env) => await getShelfLives(env),
 
   'POST /api/auth/validate': async (req, env) => {
     if (env.AUTH_LIMITER) {
@@ -70,13 +72,13 @@ const routes: Record<string, Handler> = {
   },
 
   // The player's userscript reports a landing abroad (their "share trip reports" switch is on).
-  'POST /api/trips': async (req, env) => reportTrip(env, await authenticate(env, req), await readJsonObject(req)),
+  'POST /api/trips': async (req, env) => await reportTrip(env, await authenticate(env, req), await readJsonObject(req)),
 
   // A restock seen live on a player's open shop page (same 'Share trip reports' switch as trips).
-  'POST /api/sightings': async (req, env) => reportSighting(env, await authenticate(env, req), await readJsonObject(req)),
+  'POST /api/sightings': async (req, env) => await reportSighting(env, await authenticate(env, req), await readJsonObject(req)),
 
   // Discord slash commands (community server bot, docs/discord-plan.md). Signature-checked inside.
-  'POST /discord/interactions': async (req, env) => handleDiscordInteraction(req, env),
+  'POST /discord/interactions': async (req, env) => await handleDiscordInteraction(req, env),
 };
 
 export default {
