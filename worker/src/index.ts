@@ -1,6 +1,6 @@
 import type { Env } from './env';
 import { HttpError, errorResponse, json, readJsonObject } from './lib/http';
-import { LEGACY_PLAN, authenticate, exchangeApiKey } from './auth/sessions';
+import { authenticate, exchangeApiKey } from './auth/sessions';
 import { getConfig } from './routes/config';
 import { collectFeeds } from './collector/feeds';
 import { getItem, getStock } from './routes/stock';
@@ -52,7 +52,7 @@ const routes: Record<string, Handler> = {
 
   'GET /api/user': async (req, env) => {
     const u = await authenticate(env, req);
-    return json({ user: { tornUserId: u.tornUserId, ...LEGACY_PLAN, isAdmin: u.isAdmin } });
+    return json({ user: { tornUserId: u.tornUserId, isAdmin: u.isAdmin } });
   },
 
   // A client bug (userscript v0.4.1) re-requested this ~10x/second in a loop. Each call reads a lot

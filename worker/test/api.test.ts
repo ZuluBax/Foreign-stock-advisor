@@ -88,14 +88,13 @@ describe('auth', () => {
     expect((await me.json<any>()).user.tornUserId).toBe(1234567);
   });
 
-  it('tells older userscripts (v0.25.x) every player has full access, with no end date and no payment box', async () => {
+  it('sends no plan fields at all (Premium removed 2026-10-07; v0.25.x compatibility dropped 2026-11-10)', async () => {
     mockTorn({ profile: { id: 7654321, name: 'Anyone', level: 1, gender: 'Female', status: {} } });
     const signIn = await (await post('/api/auth/validate', { apiKey: 'ZZZZyyyyXXXX9876' })).json<any>();
-    expect(signIn.user).toMatchObject({ subscriptionStatus: 'premium', subscriptionExpiresAt: null, promo: false });
+    expect(signIn.user).toEqual({ tornUserId: 7654321, isAdmin: false });
     expect(signIn.payment).toBeUndefined();
     const me = await (await SELF.fetch('https://api.test/api/user', { headers: { Authorization: `Bearer ${signIn.token}` } })).json<any>();
-    expect(me.user).toMatchObject({ subscriptionStatus: 'premium', subscriptionExpiresAt: null, promo: false, isAdmin: false });
-    expect(me.payment).toBeUndefined();
+    expect(me).toEqual({ user: { tornUserId: 7654321, isAdmin: false } });
   });
 
   it('the old Free/Premium tester switch is gone', async () => {

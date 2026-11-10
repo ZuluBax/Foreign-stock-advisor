@@ -46,8 +46,9 @@ plan switch and Xanax payments were removed). Sign-in is only needed for trip re
   restock) are ignored for history, scoring and alerts. `BLIP` in `prediction-engine/src/events.ts`.
 - **No Premium (since v0.26.0, 2026-10-07).** The Xanax payment code and `/api/tester/plan` were deleted
   (git history has them). The `subscriptions` table and the old `payments` collector_state row are left in
-  D1 unused. `/api/user` and sign-in still send `subscriptionStatus: 'premium'` (`LEGACY_PLAN` in
-  `worker/src/auth/sessions.ts`) so installs still on v0.25.x unlock everything; drop it once they've updated.
+  D1 unused. Since 2026-11-10 `/api/user` and sign-in send only `{ tornUserId, isAdmin }`: the old
+  `subscriptionStatus: 'premium'` kept for v0.25.x installs (`LEGACY_PLAN`) was removed, so those old
+  installs hide predictions again until they update from GreasyFork.
 
 ## Layout
 

@@ -12,13 +12,6 @@ export interface AuthedUser {
   isAdmin: boolean;
 }
 
-/**
- * Everything is free for everyone (owner decision 2026-10-07: Premium removed). Userscripts up to
- * v0.25.x still hide features unless they see this, so sign-in answers keep sending it.
- * Safe to drop once GreasyFork installs are all on v0.26+.
- */
-export const LEGACY_PLAN = { subscriptionStatus: 'premium', subscriptionExpiresAt: null, promo: false } as const;
-
 const inList = (list: string | undefined, tornUserId: number) =>
   (list ?? '').split(',').map((x) => Number(x.trim())).includes(tornUserId);
 
@@ -70,7 +63,7 @@ export async function exchangeApiKey(env: Env, apiKey: unknown, now = Date.now()
     ),
   ]);
 
-  return { token, user: { tornUserId: identity.tornUserId, ...LEGACY_PLAN, isAdmin: isAdmin(env, identity.tornUserId) } };
+  return { token, user: { tornUserId: identity.tornUserId, isAdmin: isAdmin(env, identity.tornUserId) } };
 }
 
 /** Resolves `Authorization: Bearer <token>` to a user, or throws 401. */
