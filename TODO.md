@@ -59,6 +59,8 @@
     rejections (bad-request 400s) as unhandled; the replies were already correct. Commit 79d893b.
   - Worker deployed (version 7e6db7a1) with `wrangler deploy` only; live checks passed and the recorder kept saving.
   - `ALERT_WEBHOOK_URL` set again (it was missing after the 2026-11-05 secret changes); test message reached Discord.
+  - `LEGACY_PLAN` removed (commit ff67373, worker 39d33869): sign-in and `/api/user` send only
+    `{ tornUserId, isAdmin }`. Installs still on v0.25.x hide predictions again until they update.
   - Tests now: 188 userscript + 74 engine + 166 worker.
 
 ## Early findings (first ~10 minutes of real data, 2026-09-23 — NOT conclusive)
