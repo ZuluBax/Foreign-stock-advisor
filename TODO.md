@@ -119,8 +119,11 @@
    COLLECTOR_ENABLED=false on the old Worker → owner decides when to delete the old Worker + D1.
 
 ## Next
-- **Discord community server + bot** — v1 code built + committed 2026-10-15, NOT deployed. Paused mid-setup
-  (owner in Discord Onboarding). **Pick up at "⏸ Where we left off" in `docs/discord-plan.md`.**
+- **Discord community server + bot (FSA)** — **LIVE since v0.27.0 (2026-10-16)**: 5 commands, country channels,
+  daily limit + ⏰ Remind me, YATA verification (works since 2026-10-17), Pi presence service. Owner setup done
+  except: optional step 4 (untick Manage Channels, mod role ids), check Torn's rules on bots, pick 1–2 mods.
+  Next for Claude: private beta, then paid extra requests (waiting on Torn staff), v2 shared role-ping alerts.
+  **Details: "⏸ Where we left off" + "Owner to-do" in `docs/discord-plan.md`.**
 - Collect ≥ 1–2 weeks, then read the benchmark and pick/weight models per item.
 - Ensemble weighted by measured accuracy per shelf; depletion model ("still in stock when I land?").
 - ~1 day in: pull real Xanax cycle counts per country and give dated estimates for LOW/MEDIUM/HIGH confidence.
