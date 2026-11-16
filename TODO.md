@@ -49,6 +49,23 @@
   by its past median miss (46%→48% = noise; Xanax looked better but only 8 cases). **Re-test both after
   1–2 weeks of data** — Xanax misses were mostly early (−5…−15 min), which a per-shelf shift would fix if it holds.
 
+- **v0.28.0 (2026-11-15) — "landed 13 min before the restock" (owner, Japan Xanax).** Replayed ~1,200 real Xanax
+  restocks: the guess is unbiased and no other predictor beat it (Torn's wait after a sell-out is random in ~110–130
+  min); the misses are late-skewed and Japan Xanax now sells out in ~3–4 min. Changes: Xanax bias shift OFF
+  (`BIAS_SHIFT_ITEMS: ""`), landing aim = latest within 3 points of the best, slow-selling shelves (stock 30+ min)
+  may aim up to +10. Xanax walk-forward: got 43% -> 51%, early 42% -> 32%, sold out 15% -> 16%. Details:
+  docs/prediction-model.md. Old installs still clamp the aim at +5 until they update (harmless).
+  **Re-check in ~2 weeks:** `node scripts/landing-backtest.mjs 206`.
+  Same release: ⏱ **"Max wait abroad"** setting (owner, max 20 min, default don't wait): server sends an aim per
+  choice (`prediction.aims`), the panel uses the player's. Xanax walk-forward: got stock 52% -> 67% (5 min) ->
+  76% (10) -> 80% (20), typical wait 2–5 min. Not done: Discord bot answers always use "don't wait".
+  **v0.28.1** (owner bug report 2026-11-16, "it's not showing when to leave"): **missed restocks**. (Userscript 0.28.0 was
+  uploaded to GreasyFork before the Worker was deployed: harmless, its Max wait falls back to "don't wait" on the old server.) Japan Xanax
+  sells out in 1.5–5 min, so a restock can come and go between checks; the spell then outlasts every usual wait and
+  the models returned nothing (Japan ~48 h in total). Now: past the longest wait = "overdue, any minute"; past 1.3x
+  the usual = assume a missed restock and predict on from it (MISSED_RESTOCK in models.ts, max 3 steps, wider
+  window, confidence never HIGH, card says so). These guesses are NOT logged/scored. Japan walk-forward: 18 of 27
+  within ±15 min (was: no prediction). Canada weaker (13 of 40). **Re-check later:** is "overdue" at 1.3x right?
 - **Maintenance 2026-11-10** (no version bump; userscript unchanged, GreasyFork stays 0.27.0):
   - Health check first: all tests passed, live API and recorder fine, GreasyFork version = repo version.
   - `npm audit` 13 -> 0 (dev tools only, nothing shipped to players): vitest 3 -> 4.1, happy-dom 18 -> 21,

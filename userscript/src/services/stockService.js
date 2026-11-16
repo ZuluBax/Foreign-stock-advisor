@@ -7,7 +7,10 @@
 // the stock list, which still refreshes every 30 s.
 export const ITEM_TTL_MS = 5 * 60_000;
 
-export function createStockService({ api, now = () => Date.now(), ttlMs = 60_000, itemTtlMs = ITEM_TTL_MS }) {
+import { withWaitAim } from '../util/waitAim.js';
+
+/** maxWaitMin: reads the player's "Max wait abroad" each call, so a Settings change applies without a new request. */
+export function createStockService({ api, now = () => Date.now(), ttlMs = 60_000, itemTtlMs = ITEM_TTL_MS, maxWaitMin = () => 0 }) {
   const cache = new Map(); // key -> { at, value } | { promise }
   let lastFresh = { at: 0, value: null, promise: null }; // last refresh(); kept apart so invalidate() can't drop it
   // What Torn's own abroad shop page showed the player: { countryId, at, items: Map(id -> { qty, price }) }.
@@ -104,7 +107,10 @@ export function createStockService({ api, now = () => Date.now(), ttlMs = 60_000
     },
     /** Restock predictions for all empty shelves; the server shares one answer for 5 min. */
     predictions() {
-      return api.predictions ? cached('predictions', () => api.predictions(), 5 * 60_000) : Promise.resolve(null);
+      if (!api.predictions) return Promise.resolve(null);
+      return cached('predictions', () => api.predictions(), 5 * 60_000).then((res) => (Array.isArray(res?.shelves)
+        ? { ...res, shelves: res.shelves.map((s) => ({ ...s, prediction: withWaitAim(s.prediction, maxWaitMin()) })) }
+        : res));
     },
     /** How long stock lasted after every shelf's recent restocks (free); the server shares one answer for 5 min. */
     shelfLives() {
@@ -113,7 +119,8 @@ export function createStockService({ api, now = () => Date.now(), ttlMs = 60_000
     /** Full /api/item payload (lite: no price history — for background alerts). */
     item(countryId, itemId, { lite = false } = {}) {
       return cached(`item:${countryId}:${itemId}${lite ? ':lite' : ''}`, () => api.item(countryId, itemId, { lite }), lite ? ttlMs : itemTtlMs)
-        .then((d) => itemWithPage(withLatestRow(d, countryId, itemId), countryId, itemId));
+        .then((d) => itemWithPage(withLatestRow(d, countryId, itemId), countryId, itemId))
+        .then((d) => (d?.prediction ? { ...d, prediction: withWaitAim(d.prediction, maxWaitMin()) } : d));
     },
     /**
      * The player is looking at this country's shop on Torn (read off the page, never fetched).

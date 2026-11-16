@@ -16,7 +16,7 @@ import {
   applyBiasShift,
   biasShiftItems,
   biasShiftMs,
-  bestLandingAim,
+  landingAims,
   trackRecord,
   runsToSnapshots,
   restockCycle,
@@ -164,8 +164,9 @@ export async function getItem(env: Env, url: URL, now = Date.now()): Promise<Res
   // Xanax (by default): move the guess by this shelf's usual miss. See BIAS_SHIFT in accuracy.ts.
   if (prediction && biasShiftItems(env.BIAS_SHIFT_ITEMS).has(itemId)) prediction = applyBiasShift(prediction, biasShiftMs(scored, choice.model), now);
   // Where to land for the best measured chance of stock (+1..+5, owner 2026-09-29). None = the +5 fallback.
-  const aim = prediction ? bestLandingAim(scored, choice.model, restocks, (prediction as { biasShiftMs?: number }).biasShiftMs ?? 0) : null;
-  if (prediction && aim) prediction = { ...prediction, aim };
+  // aims: the same for every "Max wait abroad" choice (2026-11-15); the panel picks the player's. aim = no wait.
+  const aims = prediction ? landingAims(scored, choice.model, restocks, (prediction as { biasShiftMs?: number }).biasShiftMs ?? 0) : null;
+  if (prediction && aims) prediction = { ...prediction, aim: aims['0'], aims };
   const c = measuredConfidence(chosenTrack, prediction);
   const confidence = { label: c.confidence, reasons: c.reasons, measured: c.measured };
 

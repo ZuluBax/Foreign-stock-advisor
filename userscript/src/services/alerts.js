@@ -156,7 +156,7 @@ export function createAlerter({ stock, prefs, storage, notify, flightMinutesFor,
       const plan = planFlight({ prediction: p.prediction, flightMinutes, now: now() });
       if (plan.state === 'FLIGHT_WINDOW_OPEN' && now() >= plan.departOptimal) {
         p.leaveSent = true;
-        notify(`🚨 Time to leave for ${place} — ${row.name}`, `Fly now to land ${tctWithLocal(plan.arriveIfLeaveNow)}, just after the predicted restock (≈ ${tctWithLocal(p.prediction.optimal)}).`);
+        notify(`🚨 Time to leave for ${place} — ${row.name}`, `Fly now to land ${tctWithLocal(plan.arriveIfLeaveNow)}, ${plan.arriveIfLeaveNow < p.prediction.optimal ? 'a little before (you chose to wait)' : 'just after'} the predicted restock (≈ ${tctWithLocal(p.prediction.optimal)}).`);
       }
       // Long flight, next restock already out of reach: alert for the first later one we can still make.
       if (plan.state === 'LATE') {

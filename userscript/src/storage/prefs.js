@@ -29,6 +29,8 @@ export const DEFAULT_PREFS = Object.freeze({
   cities: {},
   /** Last Travel Agency pick { countryId, method, minutes, at }: ties the next flight to its method and start. */
   lastPick: null,
+  /** "Max wait abroad" in minutes (0, 5, 10, 15, 20; owner 2026-11-15): may land before the restock and wait. */
+  maxWaitMin: 0,
   /** Send trip reports (landings) to our server. Owner decision 2026-09-25: on by default, player can turn off. */
   shareTrips: true,
   // height: null = fit the content (up to the screen); a number once the player drags it taller/shorter.

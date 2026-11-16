@@ -10,7 +10,7 @@ GreasyFork: https://greasyfork.org/en/scripts/597089-torn-foreign-stock-flight-a
 
 Full product spec: `docs/spec.md` (the original brief). **Where things stand and what's next: `TODO.md`.**
 
-## What it does (v0.26.0)
+## What it does (v0.28.1)
 
 **Everything is free for everyone, signed in or not** (owner decision 2026-10-07: Premium, the tester
 plan switch and Xanax payments were removed). Sign-in is only needed for trip reports and the admin section.
@@ -24,6 +24,7 @@ plan switch and Xanax payments were removed). Sign-in is only needed for trip re
 | Learns the player's real flight times from Torn's Travel Agency page | Everyone |
 | ✈ In the air: landing time, early / on time / late vs the restock. While flying abroad the panel shows only the landing country (no Best trips) and all alerts pause ("restocked" and "time to leave") | Everyone |
 | Cash to take for a full load (top of the likely price) | Everyone |
+| ⏱ "Max wait abroad" (⚙ Settings: don't wait / up to 5, 10, 15, 20 min): land a little before the restock and wait, for a better chance of stock | Everyone |
 | Chance of stock when you land: "if you leave now" (in stock) / "if you land +1" (with the prediction) | Everyone |
 | "In stock X% of the time" (red under 25%) | Everyone |
 | Market price: Torn Item Market average (fresh, top items) else Torn market value | Everyone |
@@ -31,8 +32,9 @@ plan switch and Xanax payments were removed). Sign-in is only needed for trip re
 | Trip reports sent on landing (switch in ⚙ Settings, on by default) | Signed in |
 | Admin section; desktop alert if the server's stock recorder stops | Admins only |
 
-- **Landing rule (owner 2026-09-24, per-shelf aim since 2026-09-29):** "Leave at" aims for the landing time (+1..+5 min
-  after the predicted restock) that found stock most often on that shelf's own past guesses (`bestLandingAim` in
+- **Landing rule (owner 2026-09-24, per-shelf aim since 2026-09-29, revised 2026-11-15):** "Leave at" aims for the
+  LATEST landing time (+1..+5 min after the predicted restock; up to +10 on shelves whose stock lasts 30+ min) whose
+  stock-found rate on that shelf's own past guesses is within 3 points of the best (`bestLandingAim` in
   `prediction-engine/src/accuracy.ts`); +5 when a shelf has too little history. Early = standing abroad with cash
   (mugged); late = empty shelf. Window and fallback: `landingWindow` / `LANDING_WINDOW` in `prediction-engine/src/flight.ts`.
 - **Restock sightings** (2026-09-29): a shelf going 0 -> stock on a player's open shop page is sent to the server
@@ -40,8 +42,8 @@ plan switch and Xanax payments were removed). Sign-in is only needed for trip re
   restock (`worker/src/collector/sightings.ts`); the rest are kept for review. Deleted after 28 days.
 - **Long flights** (flight longer than the gap between restocks, e.g. Japan by Airstrip) need a
   "two restocks ahead" guess. These are the least reliable; the panel labels them "less certain".
-- **Xanax guesses are shifted** by each shelf's usual miss (`BIAS_SHIFT_ITEMS`), shown in the panel
-  as "Moved N min earlier". Thin evidence so far — re-check planned (see `TODO.md`).
+- **Xanax bias shift is OFF since 2026-11-15** (`BIAS_SHIFT_ITEMS: ""`): on 7 weeks of data the raw guess runs
+  slightly late, so moving it earlier made landings earlier. The code stays; set `"206"` to turn it back on.
 - **Blips are not restocks** (v0.15.2): a few units showing for a minute (under 10% of that shelf's usual
   restock) are ignored for history, scoring and alerts. `BLIP` in `prediction-engine/src/events.ts`.
 - **No Premium (since v0.26.0, 2026-10-07).** The Xanax payment code and `/api/tester/plan` were deleted

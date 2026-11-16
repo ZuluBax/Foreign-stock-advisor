@@ -53,6 +53,18 @@ describe('live prediction scoring', () => {
     expect(h.at(-1)).toEqual([at(60.5), at(60.5) - at(-1)]);
   });
 
+  it('does not log "overdue" or "missed restock" guesses, so they never count in accuracy or landing aims (2026-11-16)', async () => {
+    await seedShelfHistory(5, 60); // usual wait 60 min, stock lasts 40 min
+    await run(-2, 100);
+    await run(-1, 0);
+    await run(0, 0); // normal guesses logged here
+    await run(75, 0); // empty 76 min: past every usual wait, under 1.3x -> overdue
+    await run(105, 0); // empty 106 min: a restock was probably missed
+    const rows = await env.DB.prepare(`SELECT model, made_at FROM prediction_log WHERE model LIKE 'empty-%'`).all<any>().then((r) => r.results);
+    expect(rows).toHaveLength(3);
+    expect(rows.every((r: any) => r.made_at <= at(0))).toBe(true); // all from before the spell ran long
+  });
+
   it('does not predict a spell that was already empty when first seen', async () => {
     await seedShelfHistory(5);
     await run(-1, 0); // first ever sighting: already empty

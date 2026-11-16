@@ -4,7 +4,7 @@
 
 import { median } from './stats.ts';
 import { ODD_SPELL } from './models.ts';
-import { confidenceFor, type Confidence } from './flight.ts';
+import { confidenceFor, LANDING_WINDOW, type Confidence } from './flight.ts';
 import { DEFAULT_CONFIG, type Prediction } from './types.ts';
 
 export interface ScoredRow {
@@ -72,6 +72,15 @@ const MEDIUM_HIT_RATE = DEFAULT_CONFIG.windowCoverage - 0.2;
 
 export function measuredConfidence(track: ModelTrack | null, prediction: Prediction | null): { confidence: Confidence; reasons: string[]; measured: boolean } {
   if (!prediction) return { ...confidenceFor(null), measured: false };
+  // Off the usual pattern (MISSED_RESTOCK in models.ts, 2026-11-16): never HIGH, and say why first.
+  const offPattern = prediction.missedRestocks
+    ? `A restock was probably missed (it came and sold out between our checks)${prediction.missedRestocks > 1 ? ` ${prediction.missedRestocks} times` : ''}, so this guess counts on from it.`
+    : prediction.overdue ? 'The restock is overdue: empty longer than any usual wait here.' : null;
+  if (offPattern) {
+    const { overdue: _o, missedRestocks: _m, ...plain } = prediction;
+    const c = measuredConfidence(track, plain);
+    return { ...c, confidence: c.confidence === 'HIGH' ? 'MEDIUM' : c.confidence, reasons: [offPattern, ...c.reasons] };
+  }
   if (!track || track.scored < MIN_SCORED_TO_MEASURE) {
     const rule = confidenceFor(prediction);
     return {
@@ -163,9 +172,23 @@ export function realRestocks<T extends KnownRestock>(restocks: T[]): T[] {
 // only 41% of the time; 49% landed before the restock and stood abroad with cash. For each shelf we replay
 // its own scored guesses: "had the player landed N min after this guess, was there stock?" and aim for the
 // N that worked most often. Owner cap: never more than +5 (every extra minute abroad risks a mugging).
+// Owner decision 2026-11-15 (replay of ~1,200 real Xanax restocks, 2026-09-23..11-15): guesses miss late
+// more than early (Japan by Airstrip, last 28 days: p25 −7, p75 +18 min), so the odds of stock are almost
+// flat from +1 to +8 while "landed before the restock" falls (Japan 56% at +1, 48% at +4). So: take the
+// LATEST aim within nearBest of the best odds, and let shelves whose stock lasts 30+ min aim up to +10
+// (UK Xanax, ~4 h on the shelf: +7 got stock 92% vs 58% at +1, never sold out).
 export const LANDING_AIM = {
   minMin: 1,
+  /** Cap for fast-selling shelves (stock gone in under slowShelfLifeMin). */
   maxMin: 5,
+  /** Cap for slow-selling shelves: a later landing there costs no stock. */
+  slowShelfMaxMin: LANDING_WINDOW.maxAimMin,
+  /** Median minutes the stock lasts after a restock, at or above which a shelf counts as slow-selling. */
+  slowShelfLifeMin: 30,
+  /** A later aim is taken when its odds are at most this far (share of cases) below the best aim's. */
+  nearBest: 0.03,
+  /** Longest "Max wait abroad" a player can choose (owner 2026-11-15). */
+  maxWaitMin: LANDING_WINDOW.maxWaitMin,
   /** Fewer checked guesses than this and the shelf uses the fallback, LANDING_WINDOW.aimMin (too little to judge). */
   minCases: 15,
   /** Only guesses made this far ahead: players can't fly on a guess made 5 minutes before. */
@@ -174,13 +197,23 @@ export const LANDING_AIM = {
   buyMin: 1,
 } as const;
 
+/**
+ * "Max wait abroad" choices (owner 2026-11-15, max 20). Replay of the last 28 days, Japan Xanax by Airstrip:
+ * stock found 24% with no wait, 41% waiting up to 10, 57% up to 20 (typical wait about half the max);
+ * Canada 42% -> 73% -> 92%. The cost is time standing abroad with cash (mugging risk): the player's call.
+ */
+export const WAIT_CHOICES = [0, 5, 10, 15, 20] as const;
+
 export interface LandingAim {
-  /** Land this many minutes after the (shifted) predicted restock. */
+  /** Land this many minutes after the (shifted) predicted restock; negative = before it, then wait. */
   minutes: number;
   /** Share of this shelf's past guesses where landing then found stock (0–1). */
   chance: number;
   /** How many past guesses that was measured on. */
   cases: number;
+  /** Only with a wait: the longest wait abroad allowed, and the typical wait when the restock came after landing. */
+  maxWaitMin?: number;
+  typicalWaitMin?: number;
 }
 
 /** Minutes each restock's stock lasted, keyed by the restock time (same pairing as landing-backtest.mjs). */
@@ -196,12 +229,16 @@ export function lifeByRestock(restocks: KnownRestock[]): Map<number, number> {
 }
 
 /**
- * The landing offset (LANDING_AIM.minMin..maxMin) with the most stock found, replaying this shelf's scored
- * guesses of `model`. shiftMs = the bias shift applied to the live prediction (the log holds raw guesses).
+ * The landing offset to aim for, replaying this shelf's scored guesses of `model`: the LATEST offset whose
+ * stock-found count is within LANDING_AIM.nearBest of the best one (later = less often landing before the
+ * restock), from +minMin up to +maxMin, or +slowShelfMaxMin when the stock usually lasts slowShelfLifeMin+.
+ * shiftMs = the bias shift applied to the live prediction (the log holds raw guesses).
+ * maxWaitMin (0..LANDING_AIM.maxWaitMin): the player will stand abroad up to this long for the restock, so a
+ * landing before it also counts when the restock came within that wait; offsets then start at minMin − wait.
  * Rows need madeAt. Null when there are too few usable guesses: callers then use LANDING_WINDOW.aimMin.
- * Ties go to the earlier landing (less time abroad with cash).
  */
-export function bestLandingAim(rows: (ScoredRow & { madeAt?: number })[], model: string, restocks: KnownRestock[], shiftMs = 0): LandingAim | null {
+export function bestLandingAim(rows: (ScoredRow & { madeAt?: number })[], model: string, restocks: KnownRestock[], shiftMs = 0, maxWaitMin = 0): LandingAim | null {
+  const wait = Math.min(LANDING_AIM.maxWaitMin, Math.max(0, Math.round(Number.isFinite(maxWaitMin) ? maxWaitMin : 0)));
   const lives = lifeByRestock(restocks);
   const cases: { late: number; life: number }[] = [];
   for (const r of rows) {
@@ -213,10 +250,28 @@ export function bestLandingAim(rows: (ScoredRow & { madeAt?: number })[], model:
     cases.push({ late: (r.errorS * 1000 - shiftMs) / 60_000, life });
   }
   if (cases.length < LANDING_AIM.minCases) return null;
-  let best: LandingAim | null = null;
-  for (let m = LANDING_AIM.minMin; m <= LANDING_AIM.maxMin; m++) {
-    const got = cases.filter((c) => m >= c.late && m <= c.late + c.life - LANDING_AIM.buyMin).length;
-    if (!best || got > best.chance * cases.length) best = { minutes: m, chance: got / cases.length, cases: cases.length };
+  const slowShelf = lives.size > 0 && median([...lives.values()]) >= LANDING_AIM.slowShelfLifeMin;
+  const maxMin = slowShelf ? LANDING_AIM.slowShelfMaxMin : LANDING_AIM.maxMin;
+  const got: { minutes: number; n: number }[] = [];
+  for (let m = LANDING_AIM.minMin - wait; m <= maxMin; m++) {
+    got.push({ minutes: m, n: cases.filter((c) => m >= c.late - wait && m <= c.late + c.life - LANDING_AIM.buyMin).length });
   }
-  return best;
+  const bestN = Math.max(...got.map((g) => g.n));
+  // Small epsilon: 0.03 x 100 cases must allow exactly 3 fewer despite floating-point rounding.
+  const chosen = got.filter((g) => g.n >= bestN - LANDING_AIM.nearBest * cases.length - 1e-9).at(-1)!;
+  const aim: LandingAim = { minutes: chosen.minutes, chance: chosen.n / cases.length, cases: cases.length };
+  if (wait === 0) return aim;
+  const waits = cases.filter((c) => chosen.minutes < c.late && chosen.minutes >= c.late - wait).map((c) => c.late - chosen.minutes);
+  return { ...aim, maxWaitMin: wait, typicalWaitMin: waits.length ? Math.round(median(waits)) : 0 };
+}
+
+/** bestLandingAim for every WAIT_CHOICES value, keyed "0".."20" (same cases each time, so all or none). */
+export function landingAims(rows: (ScoredRow & { madeAt?: number })[], model: string, restocks: KnownRestock[], shiftMs = 0): Record<string, LandingAim> | null {
+  const out: Record<string, LandingAim> = {};
+  for (const w of WAIT_CHOICES) {
+    const aim = bestLandingAim(rows, model, restocks, shiftMs, w);
+    if (!aim) return null;
+    out[String(w)] = aim;
+  }
+  return out;
 }

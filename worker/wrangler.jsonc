@@ -22,7 +22,9 @@
     "DAILY_WRITE_BUDGET": "60000",
     // Move these items' restock guesses by their shelf's usual miss (Xanax restocks came early,
     // 2026-09-24; see BIAS_SHIFT in prediction-engine/src/accuracy.ts). "" turns it off.
-    "BIAS_SHIFT_ITEMS": "206",
+    // OFF since 2026-11-15 (owner): on 7 weeks of data the raw Xanax guess runs slightly LATE
+    // (median miss +1..+2 min), so moving it earlier made landings earlier still. "206" to turn back on.
+    "BIAS_SHIFT_ITEMS": "",
     // Torn player ids who can open the admin dashboard in the panel.
     // Premium, the Free/Premium tester switch and Xanax payments were removed 2026-10-07: everything is free.
     "ADMIN_TORN_IDS": "3954550",

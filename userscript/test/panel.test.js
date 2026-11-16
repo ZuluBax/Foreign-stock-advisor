@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mountPanel } from '../src/ui/panel.js';
 import { createPrefsStore } from '../src/storage/prefs.js';
-import { bestInStockId, adminView } from '../src/ui/views.js';
+import { bestInStockId, adminView, inAirView } from '../src/ui/views.js';
 
 // Shadow root is closed in production; open it here so tests can inspect it.
 const realAttach = Element.prototype.attachShadow;
@@ -1074,5 +1074,92 @@ describe('panel', () => {
     expect(api.validateKey).toHaveBeenCalledWith('ABCDEFGH12345678');
     expect(prefs.getToken()).toBe('sess');
     expect(text()).toContain('Signed in as 123');
+  });
+});
+
+describe('in-air box with "Max wait abroad"', () => {
+  it('a landing before the restock but inside the chosen wait reads as planned, not "after it"', () => {
+    const el = inAirView({
+      flight: { arrivalAt: NOW + 10 * MIN, countryId: 'jap', to: 'Tokyo' }, destination: { name: 'Japan' },
+      check: { kind: 'onTime', restockAt: NOW + 15 * MIN, offsetMin: -5, restocksAhead: 0 }, itemName: 'Xanax', now: NOW,
+    });
+    expect(el.textContent).toContain('you land about 5 min before it');
+    expect(el.textContent).toContain('within the wait you chose');
+    expect(el.textContent).not.toContain('after it');
+  });
+});
+
+describe('panel: "Max wait abroad" setting (owner 2026-11-15)', () => {
+  let prefs;
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    prefs = createPrefsStore(memStorage());
+  });
+  const mount = (stock, extra = {}) => mountPanel({ prefs, stock, api: null, now: () => NOW, autoRefresh: false, ...extra });
+
+  it('is in Settings, saves the choice and reloads the item with it', async () => {
+    const stock = fakeStock();
+    mount(stock);
+    await flush();
+    openSettings();
+    const sel = lastShadow.querySelector('[aria-label="Max wait abroad"]');
+    expect(sel).not.toBeNull();
+    expect([...sel.options].map((o) => o.value)).toEqual(['0', '5', '10', '15', '20']);
+    expect(sel.value).toBe('0');
+    expect(text()).toContain('mugging');
+    const before = stock.item.mock.calls.length;
+    sel.value = '15';
+    sel.dispatchEvent(new Event('change'));
+    await flush();
+    expect(prefs.load().maxWaitMin).toBe(15);
+    expect(stock.item.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  it('item card explains a landing before the restock, the chosen wait and the typical wait', async () => {
+    const d = xanaxDetail();
+    d.prediction = { ...d.prediction, aim: { minutes: -7, chance: 0.5, cases: 200, maxWaitMin: 15, typicalWaitMin: 8 } };
+    mount(fakeStock({ detail: d }));
+    await flush();
+    expect(text()).toContain('Aiming to land 7 min before the predicted restock');
+    expect(text()).toContain('waiting up to 15 min (typically 8)');
+    expect(text()).toContain('found stock 50%');
+    expect(text()).not.toContain('Chance of stock if you land -7');
+    expect(text()).toContain('to land between 7 min before and 4 min after the restock');
+    expect(text()).not.toContain('-7');
+  });
+});
+
+describe('item card: overdue / missed restock (2026-11-16)', () => {
+  let prefs;
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    prefs = createPrefsStore(memStorage());
+  });
+  const mount = (stock) => mountPanel({ prefs, stock, api: null, now: () => NOW, autoRefresh: false });
+
+  it('a guess counted on from a missed restock says so, and still says when to leave', async () => {
+    const d = xanaxDetail();
+    d.prediction = { ...d.prediction, missedRestocks: 1 };
+    mount(fakeStock({ detail: d }));
+    await flush();
+    expect(text()).toContain('A restock was probably missed');
+    expect(text()).toContain('sold out between our checks');
+    expect(text()).toContain('Leave at');
+  });
+
+  it('an overdue restock says it could come any minute', async () => {
+    const d = xanaxDetail();
+    d.prediction = { ...d.prediction, overdue: true };
+    mount(fakeStock({ detail: d }));
+    await flush();
+    expect(text()).toContain('Restock overdue');
+    expect(text()).toContain('could come any minute');
+  });
+
+  it('a normal guess shows neither', async () => {
+    mount(fakeStock({ detail: xanaxDetail() }));
+    await flush();
+    expect(text()).not.toContain('probably missed');
+    expect(text()).not.toContain('overdue');
   });
 });

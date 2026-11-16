@@ -39,8 +39,14 @@ export interface Prediction {
   latest: number;
   /** Samples the model used; 0 means it could not predict. */
   sampleSize: number;
+  /** Empty longer than any usual wait, but not yet long enough to assume a missed restock: could come any minute. */
+  overdue?: boolean;
+  /** Restocks assumed to have come and sold out between our checks (MISSED_RESTOCK in models.ts); the guess counts on from them. */
+  missedRestocks?: number;
   /** Where to land relative to optimal, measured per shelf by the server (bestLandingAim). Missing = +1. */
-  aim?: { minutes: number; chance: number; cases: number };
+  aim?: { minutes: number; chance: number; cases: number; maxWaitMin?: number; typicalWaitMin?: number };
+  /** The aim for each "Max wait abroad" choice (WAIT_CHOICES), keyed "0".."20"; "0" equals aim. */
+  aims?: Record<string, { minutes: number; chance: number; cases: number; maxWaitMin?: number; typicalWaitMin?: number }>;
 }
 
 export interface EngineConfig {

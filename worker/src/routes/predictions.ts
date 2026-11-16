@@ -19,7 +19,7 @@ import {
   applyBiasShift,
   biasShiftItems,
   biasShiftMs,
-  bestLandingAim,
+  landingAims,
   trackRecord,
   scoredOnRealSpells,
 } from '../../../prediction-engine/src/index.ts';
@@ -74,8 +74,8 @@ export async function getAllPredictions(env: Env, now = Date.now()): Promise<Res
     if (shiftItems.has(Number(idStr))) prediction = applyBiasShift(prediction, biasShiftMs(scored, choice.model), now);
     // Same per-shelf landing aim as /api/item. This sample spans every shelf, so a quiet shelf may have
     // too few rows here and use the +5 fallback while its item card shows a measured aim.
-    const aim = bestLandingAim(scored, choice.model, restocks, (prediction as { biasShiftMs?: number }).biasShiftMs ?? 0);
-    if (aim) prediction = { ...prediction, aim };
+    const aims = landingAims(scored, choice.model, restocks, (prediction as { biasShiftMs?: number }).biasShiftMs ?? 0);
+    if (aims) prediction = { ...prediction, aim: aims['0'], aims };
     const c = measuredConfidence(tracks.find((t) => t.model === choice.model) ?? null, prediction);
     shelves.push({ country, itemId: Number(idStr), prediction, confidence: c.confidence });
   }

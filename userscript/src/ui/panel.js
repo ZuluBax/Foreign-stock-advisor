@@ -1,6 +1,7 @@
 // Floating panel. Pure DOM, rendered into a shadow root. All dynamic values go
 // through textContent (never innerHTML) so nothing from the network can inject markup.
 
+import { MAX_WAIT_CHOICES } from '../util/waitAim.js';
 import { PANEL_CSS } from './styles.js';
 import { h } from './dom.js';
 import { itemList, itemDetail, adminView, accuracyLine, tripsView, bestTripsView, inAirView } from './views.js';
@@ -262,6 +263,19 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       testAlertResult ? h('div', { class: 'small' }, testAlertResult) : null);
   }
 
+  // "Max wait abroad" (owner 2026-11-15): the stock service applies it; reload the item so the card follows.
+  function waitSection() {
+    const current = MAX_WAIT_CHOICES.includes(Number(state.maxWaitMin)) ? Number(state.maxWaitMin) : 0;
+    return h('div', { class: 'alerts-box' },
+      h('label', { class: 'row' },
+        h('span', { style: 'flex:1' }, '⏱ Max wait abroad'),
+        h('select', {
+          'aria-label': 'Max wait abroad',
+          onchange: (e) => { state = prefs.update({ maxWaitMin: Number(e.target.value) }); render(); loadDetail(); },
+        }, ...MAX_WAIT_CHOICES.map((m) => h('option', { value: String(m), selected: m === current }, m === 0 ? "Don't wait (land just after)" : `Up to ${m} min`)))),
+      h('div', { class: 'small' }, 'Landing a little before the predicted restock and waiting finds stock more often (Japan Xanax by Airstrip: about 1 in 4 with no wait, over half waiting up to 20 min). While you wait you stand abroad with cash, so mugging is a risk.'));
+  }
+
   async function signIn(key) {
     const trimmed = key.trim();
     if (!/^[A-Za-z0-9]{16}$/.test(trimmed)) {
@@ -461,6 +475,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
           h('button', { class: 'btn secondary', onclick: () => { showSettings = false; render(); } }, '← Back'),
           h('span', { class: 'section-title' }, 'Settings')),
         alertsSection(),
+        waitSection(),
         tripsSection(),
         accountSection(),
         adminSection(),

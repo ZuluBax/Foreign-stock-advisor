@@ -31,6 +31,7 @@ Please sign in (⚙ → Account) and keep **Share trip reports** on if you can: 
 - **Predicted restock time** (always an estimate, shown with a likely window)
 - **Chance of stock when you land** just after the restock — some shelves sell out in minutes
 - **When to leave Torn** so you land on time — for your travel method
+- **⏱ Max wait abroad** (⚙ Settings) — happy to wait a few minutes in the shop? Choose up to 5, 10, 15 or 20 minutes and the advice lands you a little *before* the predicted restock, so a late restock doesn't catch you out. On past Xanax data this found stock about 3 times in 4 with a 10-minute wait, against about half the time with no wait; the typical wait was 2–5 minutes. You stand abroad with cash while you wait, so think about mugging. Default: don't wait.
 - **Best trips include sold-out items** predicted to restock around when you land
 - **"Time to leave" alerts** for your starred items
 - **"Restock soon" alerts** when you're already abroad: 10 minutes before a starred item's predicted restock, so you can get your cash ready

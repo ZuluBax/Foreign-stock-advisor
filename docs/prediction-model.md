@@ -75,6 +75,44 @@ found stock most often; fewer than 15 usable guesses = +5 fallback. Walk-forward
 sold out 13% -> 15%. Xanax alone (95 guesses): 41% -> 45%. A fixed +5 scored about the same overall (52%); the
 per-shelf aim is kept because it can move a shelf earlier once its own history shows that works.
 
+**Revised 2026-11-15 (v0.28.0, owner):** replay of ~1,200 real Xanax restocks (2026-09-23..11-15) showed the
+waits after a sell-out are random within ~110–130 min (no time-of-day pattern, consecutive waits barely
+correlated, stable for 7 weeks), and three alternative predictors did no better than the current one. Guesses miss
+late more than early (Japan by Airstrip, last 28 days: p25 −7, p75 +18 min), so stock-found is nearly flat from +1
+to +8 while "landed before the restock" keeps falling. Now: take the LATEST aim within 3 points of the best
+(`LANDING_AIM.nearBest`), and let shelves whose stock usually lasts 30+ min aim up to +10. Also the Xanax bias
+shift was turned off (it moved guesses earlier; the raw miss is now +1..+2 min late). Walk-forward on Xanax
+(189 guesses): got stock 43% -> 51%, landed before the restock 42% -> 32%, sold out 15% -> 16%. All shelves
+(8,787): per-shelf aim 59% got, 33% early, 8% sold out. Limit: Japan Xanax now sells out in ~3–4 min (was
+10–13 in October) and Airstrip guesses two restocks ahead (±12 min), so ~1 in 4 lands inside the stock there
+whatever the aim; landing early means a typical ~15 min wait abroad.
+
+## Missed restocks (2026-11-16, v0.28.1)
+
+Owner bug report: Japan Xanax showed no "Leave at". The shelf had been empty 179 min (usual 108–132): a restock had
+come and sold out between our checks (Japan Xanax now lasts 1.5–5 min). The conditional models keep only past waits
+longer than the time already waited, so past the longest one they returned null. Such spells are ~2x (sometimes 3x)
+the usual: Japan 13 of 146 in November, Canada 24 of 131, rising as Xanax sells faster.
+`MISSED_RESTOCK` (models.ts): past the longest usual wait but under 1.3x the median the guess is "overdue" (now, to
+when we'd assume a miss); past 1.3x it assumes a restock at the usual wait that sold out after the usual stock life,
+and predicts on from there (up to 3 times; window widened 10 min each side per step). Never assumed while that
+missed restock would still be in stock now (slow-selling shelves). `measuredConfidence` caps these at MEDIUM and
+gives the reason first; the recorder does not log them, so they never enter accuracy, bias or landing aims.
+Walk-forward (scratch replay of the Xanax feed): Japan 27 spells, 18 within ±15 min, median miss +1.7 min;
+switching at 1.0x instead put 13 of 40 a whole restock too late. Canada 13 of 40 within ±15 (messier gaps).
+
+## Max wait abroad (2026-11-15, v0.28.0)
+
+Owner request after the analysis above: let the player trade time standing abroad for a better chance of stock.
+`bestLandingAim(..., maxWaitMin)` counts a landing up to that many minutes BEFORE the restock as a hit (the player
+waits), so the aim can be negative (land before the guess); it reports `maxWaitMin` and `typicalWaitMin`.
+`landingAims` returns one aim per choice (`WAIT_CHOICES` 0/5/10/15/20, owner max 20); `/api/item` and
+`/api/predictions` send them as `prediction.aims` next to `prediction.aim` (= no wait, so old installs and the
+Discord bot are unchanged). The panel's ⚙ Settings choice swaps the aim in `stockService` (`util/waitAim.js`),
+so the item card, alerts, Best trips and the in-air check all follow it. Default: don't wait.
+Walk-forward on Xanax (189 guesses, same method as landing-backtest.mjs): got stock 52% (no wait), 67% (5),
+76% (10), 78% (15), 80% (20); typical actual wait 2–5 min.
+
 ## Restock sightings (2026-09-29)
 
 The feed brackets a restock between two reports and records the middle. Players' open shop pages update live,

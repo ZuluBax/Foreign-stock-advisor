@@ -15,18 +15,22 @@ import type { Prediction } from './types.ts';
  * aim comes with its prediction (p.aim, bestLandingAim in accuracy.ts). aimMin here is the fallback for
  * shelves with too little history: +5. Walk-forward backtest that day (3,424 guesses made 20+ min ahead):
  * got stock +1 39% / per-shelf with +5 fallback 52%; landed before the restock 49% -> 33%; sold out 13% -> 15%.
+ * maxAimMin: since 2026-11-15 a shelf whose stock lasts 30+ min may aim up to +10 (LANDING_AIM in accuracy.ts):
+ * landing later there costs no stock and means landing before the restock less often.
  * Use landingWindow(p), not these numbers.
  */
-export const LANDING_WINDOW = { afterMin: 1, aimMin: 5, byMin: 4 } as const;
+export const LANDING_WINDOW = { afterMin: 1, aimMin: 5, byMin: 4, maxAimMin: 10, maxWaitMin: 20 } as const;
 
 /**
  * Where to land for this prediction, in minutes after its optimal: aim at the shelf's measured best
  * (else +1), anywhere from +1 up to +4 (or the aim, when it's later) still counts as "go".
+ * A player who chose "Max wait abroad" (2026-11-15) may get an aim BEFORE the restock (down to -maxWaitMin):
+ * the go-window then starts at that aim.
  */
 export function landingWindow(p: Pick<Prediction, 'aim'> | null | undefined): { afterMin: number; aimMin: number; byMin: number } {
   const measured = p?.aim?.minutes;
-  const aimMin = Number.isFinite(measured) ? Math.min(5, Math.max(LANDING_WINDOW.afterMin, Math.round(measured!))) : LANDING_WINDOW.aimMin;
-  return { afterMin: LANDING_WINDOW.afterMin, aimMin, byMin: Math.max(LANDING_WINDOW.byMin, aimMin) };
+  const aimMin = Number.isFinite(measured) ? Math.min(LANDING_WINDOW.maxAimMin, Math.max(-LANDING_WINDOW.maxWaitMin, Math.round(measured!))) : LANDING_WINDOW.aimMin;
+  return { afterMin: Math.min(LANDING_WINDOW.afterMin, aimMin), aimMin, byMin: Math.max(LANDING_WINDOW.byMin, aimMin) };
 }
 const windowMs = (p: Pick<Prediction, 'aim'> | null | undefined) => {
   const w = landingWindow(p);

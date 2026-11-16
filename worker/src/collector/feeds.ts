@@ -425,7 +425,9 @@ async function logPredictions(db: D1Database, state: CollectorState, now: number
     const preds: (Prediction | null)[] = Object.values(SUMMARY_MODELS).map((m) => m(summary, now, DEFAULT_CONFIG));
     const [country, item] = key.split(':');
     for (const p of preds) {
-      if (!p) continue;
+      // Overdue / missed-restock guesses (MISSED_RESTOCK in the engine) are shown, not scored: a spell that
+      // turns out only a bit long would score them a whole restock out and skew accuracy and landing aims.
+      if (!p || p.overdue || p.missedRestocks) continue;
       const last = state.lastLogged[key]?.[p.model];
       if (last !== undefined && Math.abs(p.optimal - last) < RELOG_IF_MOVED_MS) continue;
       (state.lastLogged[key] ??= {})[p.model] = p.optimal;

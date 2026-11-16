@@ -10,8 +10,18 @@ import { getDestination } from '../config/destinations.js';
 
 const PROMETHEUS_EVERY_MS = 15 * 60_000; // worker LEAN_SECONDARY_EVERY_MIN
 
-// The landing window depends on the shelf (its measured aim, owner 2026-09-29): +1–4, or up to +5.
-const landingText = (p) => { const w = landingWindow(p); return `${w.afterMin}–${w.byMin} min after the restock`; };
+// The landing window depends on the shelf (its measured aim, owner 2026-09-29): +1–4, or up to the aim (max +5; +10 on slow-selling shelves since 2026-11-15).
+const landingText = (p) => {
+  const w = landingWindow(p);
+  return w.afterMin < 0 ? `between ${-w.afterMin} min before and ${w.byMin} min after the restock` : `${w.afterMin}–${w.byMin} min after the restock`;
+};
+/** The 🎯 line: where we aim to land, and with "Max wait abroad" how long you may wait (2026-11-15). */
+function aimText(aim) {
+  const odds = `found stock ${pct(aim.chance)} of the time in ${aim.cases} past guesses here`;
+  if (!aim.maxWaitMin) return `🎯 Aiming to land ${aim.minutes} min after the restock: that ${odds}.`;
+  const where = aim.minutes < 0 ? `${-aim.minutes} min before the predicted restock` : aim.minutes === 0 ? 'right at the predicted restock' : `${aim.minutes} min after the predicted restock`;
+  return `🎯 Aiming to land ${where}, waiting up to ${aim.maxWaitMin} min (typically ${aim.typicalWaitMin ?? 0}) if it's late: that ${odds}.`;
+}
 import { profitEach, profitPerTrip, parseCapacity, profitAfterFee, FEE_OPTIONS, feeFor, tripAfterFee, cashToTake } from '../util/profit.js';
 
 const perHourText = (r) => `${signedMoney(r.perHour)}/hour${r.perHourIsPerItem ? ' per item' : ''}`;
@@ -65,6 +75,8 @@ function checkLine(check, itemName) {
     case 'inStock':
       return h('div', {}, `🟢 ${itemName} in stock now (${fmtQty(check.qty)}) — it may sell out before you land.`);
     case 'onTime':
+      // Before the restock but inside the player's "Max wait abroad" (2026-11-15).
+      if (check.offsetMin < 0) return h('div', {}, h('div', {}, '🟢 ', ...due(check.restockAt), ` — you land about ${mins(check.offsetMin)} before it, within the wait you chose.`), ahead);
       return h('div', {}, h('div', {}, '🟢 ', ...due(check.restockAt), ` — you land ${mins(check.offsetMin)} after it. Right on time.`), ahead);
     case 'early':
       return h('div', {}, h('div', {}, '🟠 ', ...due(check.restockAt),
@@ -302,16 +314,24 @@ export function itemDetail({ detail: full, row = null, countryUpdatedAt = null, 
       h('div', {}, 'Predicted restock: approximately ', h('strong', {}, tctWithLocal(prediction.optimal))),
       // "Restock", not just "window": players read a bare window as a time to leave (2026-09-24).
       h('div', {}, `Restock likely between: ${tctRangeWithLocal(prediction.earliest, prediction.latest)}`),
+      // Off the usual pattern (MISSED_RESTOCK in prediction-engine/src/models.ts, 2026-11-16): say so, never hide it.
+      prediction.overdue && !prediction.missedRestocks
+        ? h('div', { class: 'small warn' }, '⏰ Restock overdue: empty longer than any usual wait here, so it could come any minute.')
+        : null,
+      prediction.missedRestocks
+        ? h('div', { class: 'small warn' }, `A restock was probably missed: stock came and sold out between our checks${prediction.missedRestocks > 1 ? ` (${prediction.missedRestocks} times)` : ''}, so this guess counts on from it and is less certain.${prediction.overdue ? ' The next one is now overdue too: it could come any minute.' : ''}`)
+        : null,
       // Server moved this guess by the shelf's usual miss (Xanax, 2026-09-24): say so, never hide it.
       Math.abs(prediction.biasShiftMs ?? 0) >= 60_000
         ? h('div', { class: 'small' }, `Moved ${Math.round(Math.abs(prediction.biasShiftMs) / 60_000)} min ${prediction.biasShiftMs < 0 ? 'earlier: restocks here have been coming early' : 'later: restocks here have been coming late'}.`)
         : null,
       // Measured on this shelf: which landing time found stock most often (owner 2026-09-29). Shown so a
       // "Leave at" later than +1 is never a surprise.
-      prediction.aim
-        ? h('div', { class: 'small' }, `🎯 Aiming to land ${prediction.aim.minutes} min after the restock: that found stock ${pct(prediction.aim.chance)} of the time in ${prediction.aim.cases} past guesses here.`)
+      prediction.aim ? h('div', { class: 'small' }, aimText(prediction.aim)) : null,
+      // Landing before the restock (a chosen wait): the 🎯 line already gives the measured odds.
+      landingWindow(prediction).aimMin >= 1
+        ? landingChance(stats?.shelfLives, landingWindow(prediction).aimMin, 0, `if you land ${landingWindow(prediction).aimMin} min after the restock`)
         : null,
-      landingChance(stats?.shelfLives, landingWindow(prediction).aimMin, 0, `if you land ${landingWindow(prediction).aimMin} min after the restock`),
     );
   } else if (stats?.sellOutSeen === false) {
     // We started watching after it sold out, so we don't know how long it has been empty.

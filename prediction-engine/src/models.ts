@@ -75,12 +75,40 @@ export function withoutOddSpells(samples: Weighted[]): Weighted[] {
   return kept.length >= ODD_SPELL.minKept ? kept : samples;
 }
 
-function fromEmptyDurations(name: string, emptySince: number, asOf: number, cfg: EngineConfig, samples: Weighted[], conditional: boolean): Prediction | null {
+/**
+ * Owner-approved 2026-11-16. Japan Xanax now sells out in 1.5–5 min, so a restock can come and go between
+ * our checks; we then see one empty spell ~2x (sometimes 3x) the usual (Japan 13 of 146 spells in Nov 2026,
+ * Canada 24 of 131). Once the spell outlasted every past wait, the conditional models had nothing left and
+ * showed no prediction at all ("no Leave at"), ~48 h in total for Japan Xanax.
+ * - Past the longest usual wait but under `after` x the median: "overdue", could come any minute.
+ * - Past `after` x the median: assume a restock was missed at the usual wait, sold out after the usual
+ *   stock life, and predict on from that; repeat up to maxSteps times, then give up (feed likely broken).
+ * Walk-forward on Japan Xanax (27 such spells): 18 within ±15 min, median miss +1.7 min. `after` 1.0 instead:
+ * 13 of 40 guesses came a whole restock too late (the spell was only a bit long). Canada is weaker (13 of 40).
+ * The window is widened by padMinPerStep each side per missed restock.
+ */
+export const MISSED_RESTOCK = { after: 1.3, maxSteps: 3, padMinPerStep: 10 } as const;
+
+function fromEmptyDurations(name: string, emptySince: number, asOf: number, cfg: EngineConfig, samples: Weighted[], conditional: boolean, lifeMs: number | null = null, missed = 0): Prediction | null {
   const elapsed = asOf - emptySince;
   const clean = withoutOddSpells(samples);
   // Conditional: the shelf is still empty now, so cycles that ended sooner are impossible.
   const usable = conditional ? clean.filter((s) => s.value > elapsed) : clean;
-  if (usable.length === 0) return null;
+  if (usable.length === 0) {
+    if (!conditional || lifeMs === null || clean.length === 0) return null;
+    const usual = weightedQuantile(clean, 0.5);
+    // A missed restock must have sold out before now: on a shelf whose stock lasts long, the usual wait plus
+    // the usual life can end after now, and "it's in stock" contradicts the 0 we see. Stay "overdue" then.
+    if (elapsed < MISSED_RESTOCK.after * usual || emptySince + usual + lifeMs >= asOf) {
+      const floor = ceilTick(asOf + 1, cfg);
+      const half = (cfg.minWindowMs ?? 0) / 2;
+      // Any minute now: from now to when we'd assume it was missed instead.
+      const latest = Math.max(ceilTick(Math.max(emptySince + MISSED_RESTOCK.after * usual, emptySince + usual + lifeMs), cfg), floor + 2 * half);
+      return { model: name, asOf, optimal: floor, earliest: floor, latest, sampleSize: clean.length, overdue: true, ...(missed ? { missedRestocks: missed } : {}) };
+    }
+    if (missed >= MISSED_RESTOCK.maxSteps) return null;
+    return fromEmptyDurations(name, emptySince + usual + lifeMs, asOf, cfg, samples, conditional, lifeMs, missed + 1);
+  }
   const q = (p: number) => emptySince + weightedQuantile(usable, p);
   // Window: shortest to longest clean wait seen here, widened by windowPadPerSample x range / n each
   // side, so it tightens as history grows. Replayed on every shelf (2026-09-26): right 95.9% with
@@ -98,7 +126,9 @@ function fromEmptyDurations(name: string, emptySince: number, asOf: number, cfg:
   const half = (cfg.minWindowMs ?? 0) / 2;
   earliest = Math.min(earliest, Math.max(optimal - half, floor));
   latest = Math.max(latest, optimal + half, earliest + (cfg.minWindowMs ?? 0));
-  return { model: name, asOf, optimal, earliest, latest, sampleSize: usable.length };
+  if (!missed) return { model: name, asOf, optimal, earliest, latest, sampleSize: usable.length };
+  const widen = missed * MISSED_RESTOCK.padMinPerStep * 60_000;
+  return { model: name, asOf, optimal, earliest: Math.max(floor, earliest - widen), latest: latest + widen, sampleSize: usable.length, missedRestocks: missed };
 }
 
 /**
@@ -132,10 +162,26 @@ function summaryDurations(s: ShelfSummary, asOf: number, halfLifeMs: number | nu
     .map((r) => ({ value: r.emptyMs!, weight: halfLifeMs ? 2 ** (-(asOf - r.at) / halfLifeMs) : 1 }));
 }
 
+/**
+ * Usual minutes the stock lasted after a restock (median of the last 20 seen), for MISSED_RESTOCK: the
+ * missed restock sold out this long after it came. Null with no lives seen (the models then show nothing
+ * past the longest wait, as before).
+ */
+export function typicalLifeMs(s: ShelfSummary): number | null {
+  const lives: number[] = [];
+  for (let i = 1; i < s.restocks.length; i++) {
+    const r = s.restocks[i]!;
+    if (r.emptyMs === null) continue;
+    const life = r.at - r.emptyMs - s.restocks[i - 1]!.at;
+    if (life > 0 && life < 86_400_000) lives.push(life);
+  }
+  return lives.length ? median(lives.slice(-20)) : null;
+}
+
 /** Ours 2 on a summary: recency-weighted, conditioned on "still empty now". */
 export function predictEmptyConditional(s: ShelfSummary, asOf: number, cfg: EngineConfig): Prediction | null {
   if (s.emptySince === null) return null; // predicts the end of an empty spell only
-  return fromEmptyDurations('empty-conditional', s.emptySince, asOf, cfg, summaryDurations(s, asOf, cfg.halfLifeMs), true);
+  return fromEmptyDurations('empty-conditional', s.emptySince, asOf, cfg, summaryDurations(s, asOf, cfg.halfLifeMs), true, typicalLifeMs(s));
 }
 
 /** Baseline B on a summary: last restock + median restock-to-restock gap. */
@@ -149,13 +195,13 @@ export function predictIntervalMedian(s: ShelfSummary, asOf: number): Prediction
 /** Ours 3 on a summary: plain median of past empty spells (no weighting), still conditioned on "still empty". */
 export function predictEmptyMedianConditional(s: ShelfSummary, asOf: number, cfg: EngineConfig): Prediction | null {
   if (s.emptySince === null) return null;
-  return fromEmptyDurations('empty-unweighted', s.emptySince, asOf, cfg, summaryDurations(s, asOf, null), true);
+  return fromEmptyDurations('empty-unweighted', s.emptySince, asOf, cfg, summaryDurations(s, asOf, null), true, typicalLifeMs(s));
 }
 
 /** Ours 4 on a summary: leans hard on the last ~2 days, for shelves whose timing drifts. */
 export function predictEmptyRecent(s: ShelfSummary, asOf: number, cfg: EngineConfig): Prediction | null {
   if (s.emptySince === null) return null;
-  return fromEmptyDurations('empty-recent', s.emptySince, asOf, cfg, summaryDurations(s, asOf, 2 * 86_400_000), true);
+  return fromEmptyDurations('empty-recent', s.emptySince, asOf, cfg, summaryDurations(s, asOf, 2 * 86_400_000), true, typicalLifeMs(s));
 }
 
 /**

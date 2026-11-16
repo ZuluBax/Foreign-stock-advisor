@@ -326,3 +326,48 @@ describe('learned flight times (read from the Travel Agency)', () => {
     expect(flightMinutesFor('jap', 'airstrip')).toBe(149);
   });
 });
+
+// "Max wait abroad" (owner 2026-11-15, max 20 min): the server sends an aim per choice; the panel uses the player's.
+import { withWaitAim, MAX_WAIT_CHOICES } from '../src/util/waitAim.js';
+describe('max wait abroad', () => {
+  const aims = {
+    0: { minutes: 3, chance: 0.24, cases: 200 },
+    5: { minutes: 1, chance: 0.34, cases: 200, maxWaitMin: 5, typicalWaitMin: 3 },
+    10: { minutes: -2, chance: 0.41, cases: 200, maxWaitMin: 10, typicalWaitMin: 4 },
+    15: { minutes: -7, chance: 0.5, cases: 200, maxWaitMin: 15, typicalWaitMin: 8 },
+    20: { minutes: -1, chance: 0.57, cases: 200, maxWaitMin: 20, typicalWaitMin: 8 },
+  };
+  const prediction = { optimal: 5, aim: aims[0], aims };
+
+  it('offers 0, 5, 10, 15 and 20 minutes; default is 0 (no change)', () => {
+    expect(MAX_WAIT_CHOICES).toEqual([0, 5, 10, 15, 20]);
+    expect(DEFAULT_PREFS.maxWaitMin).toBe(0);
+    expect(withWaitAim(prediction, 0)).toBe(prediction);
+  });
+
+  it('swaps in the aim for the chosen wait', () => {
+    expect(withWaitAim(prediction, 15).aim).toEqual(aims[15]);
+    expect(withWaitAim(prediction, 15).optimal).toBe(5);
+  });
+
+  it('keeps the normal aim when the server has no aims (old Worker) or the setting is odd', () => {
+    expect(withWaitAim({ optimal: 5, aim: aims[0] }, 15).aim).toEqual(aims[0]);
+    expect(withWaitAim(prediction, 7).aim).toEqual(aims[0]);
+    expect(withWaitAim(prediction, 'x').aim).toEqual(aims[0]);
+    expect(withWaitAim(null, 15)).toBeNull();
+  });
+
+  it('the stock service applies the player\'s current choice to item details and Best trips predictions', async () => {
+    let wait = 15;
+    const api = {
+      item: async () => ({ current: { qty: 0 }, prediction }),
+      predictions: async () => ({ generatedAt: 1, shelves: [{ country: 'jap', itemId: 206, prediction, confidence: 'HIGH' }] }),
+    };
+    const s = createStockService({ api, now: () => 0, maxWaitMin: () => wait });
+    expect((await s.item('jap', 206)).prediction.aim).toEqual(aims[15]);
+    expect((await s.predictions()).shelves[0].prediction.aim).toEqual(aims[15]);
+    wait = 0; // changed in Settings: the cached answer follows at once, no new request needed
+    expect((await s.item('jap', 206)).prediction.aim).toEqual(aims[0]);
+    expect((await s.predictions()).shelves[0].prediction.aim).toEqual(aims[0]);
+  });
+});

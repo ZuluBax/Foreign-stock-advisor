@@ -72,7 +72,8 @@ export function bestTrips({ countries, predictions = null, shelfLives = null, me
         restockAt = p.prediction.optimal;
         confidence = p.confidence;
         // No lives on record for a shelf that's empty now: can't say how long a restock lasts.
-        check = landingCheck(history ?? undefined, landMin, 0);
+        // Landing before the restock (a chosen wait) = there when it lands: judge stock from minute 0.
+        check = landingCheck(history ?? undefined, Math.max(0, landMin), 0);
       }
       if (check === null) continue; // likely gone by the time you land
       const hours = (2 * flight) / 60;

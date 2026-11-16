@@ -1,6 +1,6 @@
 // What the bot says for each command. Same engine and wording rules as the userscript's item card
 // (userscript/src/ui/views.js): never "WILL restock at", always approximate with a window; land
-// 1–5 min AFTER the restock (LANDING_WINDOW); a later restock offered when the next one is out of reach.
+// 1–5 min (up to +10 on slow-selling shelves) AFTER the restock (landingWindow); a later restock offered when the next one is out of reach.
 
 import type { Env } from '../env';
 import { HttpError } from '../lib/http';

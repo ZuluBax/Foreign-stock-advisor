@@ -125,6 +125,36 @@ describe('GET /api/item', () => {
     expect((await ask('207')).optimal).toBe(off.optimal); // a different item listed: Xanax untouched
   });
 
+  it('sends the landing aim for every "Max wait abroad" choice, on /api/item and /api/predictions', async () => {
+    // Synthetic: 20 restocks 2 h apart, stock lasting 10 min, each guessed 1 h ahead and missed by 0, 6 or 12 min.
+    const restocks = Array.from({ length: 20 }, (_, i) => [NOW - (20 - i) * 120 * MIN, 110 * MIN]);
+    await env.DB.prepare(`INSERT INTO shelf_stats (country, torn_item_id, restocks_json, updated_at) VALUES ('jap', 206, ?, ?)`)
+      .bind(JSON.stringify(restocks), NOW).run();
+    for (const [i, [actual]] of restocks.entries()) {
+      const err = [0, 6, 12][i % 3]!;
+      const optimal = actual! - err * MIN;
+      await env.DB.prepare(
+        `INSERT INTO prediction_log (country, torn_item_id, model, made_at, empty_since, optimal_at, earliest_at, latest_at, sample_size, outcome, actual_at, error_s, resolved_at)
+         VALUES ('jap', 206, 'empty-conditional', ?1, ?1, ?2, ?2, ?2, 5, 'scored', ?3, ?4, ?3)`,
+      ).bind(optimal - 60 * MIN, optimal, actual, err * 60).run();
+    }
+    await seedState(NOW - 2 * MIN, { 'jap:206': NOW - 30 * MIN });
+    const { getItem } = await import('../src/routes/stock');
+    const item = (await (await getItem({ ...env, BIAS_SHIFT_ITEMS: '' } as any, new URL('https://api.test/api/item?country=jap&item=206'), NOW)).json<any>()).prediction;
+    expect(Object.keys(item.aims)).toEqual(['0', '5', '10', '15', '20']);
+    expect(item.aims['0']).toEqual(item.aim); // old installs and the Discord bot keep reading aim
+    expect(item.aim.maxWaitMin).toBeUndefined();
+    expect(item.aims['20'].maxWaitMin).toBe(20);
+    expect(item.aims['20'].chance).toBeGreaterThan(item.aims['0'].chance);
+
+    const { getAllPredictions, resetPredictionsCache } = await import('../src/routes/predictions');
+    resetPredictionsCache();
+    const all = await (await getAllPredictions({ ...env, BIAS_SHIFT_ITEMS: '' } as any, NOW)).json<any>();
+    const jap = all.shelves.find((x: any) => x.country === 'jap' && x.itemId === 206);
+    expect(Object.keys(jap.prediction.aims)).toEqual(['0', '5', '10', '15', '20']);
+    expect(jap.prediction.aims['0']).toEqual(jap.prediction.aim);
+  });
+
   it('gives no prediction (not a guess) when history is missing', async () => {
     await seedState();
     const body = await (await exports.default.fetch('https://api.test/api/item?country=jap&item=206')).json<any>();
