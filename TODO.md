@@ -58,7 +58,10 @@
   **Re-check in ~2 weeks:** `node scripts/landing-backtest.mjs 206`.
   Same release: ⏱ **"Max wait abroad"** setting (owner, max 20 min, default don't wait): server sends an aim per
   choice (`prediction.aims`), the panel uses the player's. Xanax walk-forward: got stock 52% -> 67% (5 min) ->
-  76% (10) -> 80% (20), typical wait 2–5 min. Not done: Discord bot answers always use "don't wait".
+  76% (10) -> 80% (20), typical wait 2–5 min. Discord bot (2026-11-17, owner chose a per-command option, not a
+  role): optional `wait` on `/restock` and `/besttrips`; a Remind-me button keeps the wait (5th part of its id,
+  `discord_reminders.max_wait_min`, migration 0009) so the DM answer uses it. Needs `npm run discord:register`
+  and `npm run discord:channels` (guide line) after the Worker deploy.
   **v0.28.1** (owner bug report 2026-11-16, "it's not showing when to leave"): **missed restocks**. (Userscript 0.28.0 was
   uploaded to GreasyFork before the Worker was deployed: harmless, its Max wait falls back to "don't wait" on the old server.) Japan Xanax
   sells out in 1.5–5 min, so a restock can come and go between checks; the spell then outlasts every usual wait and

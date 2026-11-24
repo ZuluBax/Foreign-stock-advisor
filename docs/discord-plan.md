@@ -36,6 +36,11 @@ Status: **building v1** (2026-10-15). Owner decisions so far are marked ✅.
    `/restock` asks for `item` first; outside a country channel the item list covers every country and a pick
    carries its country (`jap:206`). No country at all → asks, not counted. `scripts/discord-channels.ts` creates
    the channels (`npm run discord:channels`). Re-run `npm run discord:register` after this change.
+9. ✅ **Max wait abroad** (2026-11-17, owner: a command option, picked each time): optional `wait` (0/5/10/15/20 min)
+   on `/restock` and `/besttrips`, the same aims the panel uses (`withWaitAim`, `prediction.aims`). Remind me keeps the
+   wait: button id `remind:jap:206:<sec>:<wait>` (old 4-part ids = no wait), saved in `discord_reminders.max_wait_min`
+   (migration 0009), used for the fresh DM answer. Re-run `npm run discord:register` and `npm run discord:channels`.
+   Tests: `worker/test/discord-wait.test.ts`.
 8. ⬜ Paid extra requests, once Torn staff answer (Xanax payments are the OK'd route; real money unconfirmed).
 
 Note: `planFlight` and `nextReachableRestock` were already in `prediction-engine/src/flight.ts`; `bestTrips`,

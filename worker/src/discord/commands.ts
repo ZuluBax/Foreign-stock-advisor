@@ -5,6 +5,7 @@
 // Travel type and travel book are NOT commands: players pick them as roles (playerRoles.ts).
 
 import { DESTINATIONS, TRAVEL_METHODS } from '../../../userscript/src/config/destinations.js';
+import { MAX_WAIT_CHOICES } from '../../../userscript/src/util/waitAim.js';
 
 export const OptionType = { STRING: 3, INTEGER: 4, BOOLEAN: 5 } as const;
 
@@ -30,6 +31,15 @@ const countryOption = {
   choices: DESTINATION_LIST.map((d) => ({ name: `${d.flag} ${d.name}`, value: d.id })),
 };
 
+// "Max wait abroad" (owner 2026-11-17: picked per command, not a role). Same choices as the panel's setting.
+const waitOption = {
+  type: OptionType.INTEGER,
+  name: 'wait',
+  description: "Max wait abroad: land a little before the restock and wait (default: don't wait)",
+  required: false,
+  choices: (MAX_WAIT_CHOICES as readonly number[]).map((m) => ({ name: m === 0 ? "Don't wait (land just after)" : `Up to ${m} min`, value: m })),
+};
+
 export const COMMANDS = [
   {
     name: 'restock',
@@ -40,10 +50,11 @@ export const COMMANDS = [
       // "jap:206", so the pick carries its country). Typed text is matched by name.
       { type: OptionType.STRING, name: 'item', description: 'Item (start typing)', required: true, autocomplete: true },
       countryOption,
+      waitOption,
     ],
   },
   { name: 'stock', description: "What's on the shelves in a country right now.", options: [countryOption] },
-  { name: 'besttrips', description: 'Most profitable trips if you leave right now, for your travel type.' },
+  { name: 'besttrips', description: 'Most profitable trips if you leave right now, for your travel type.', options: [waitOption] },
   { name: 'accuracy', description: 'How often our restock predictions have been right.' },
   { name: 'me', description: 'See the travel type and travel book the bot uses for you.' },
 ] as const;

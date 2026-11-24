@@ -51,3 +51,21 @@ export async function seedJapan(NOW: number) {
     ).bind(qty, at).run();
   }
 }
+
+/**
+ * seedJapan plus enough checked guesses for Japan Xanax to have a landing aim per "Max wait abroad" choice
+ * (same synthetic shape as stock.test.ts: 20 restocks 2 h apart, stock lasting 10 min, guesses missed by `errs` min in turn; + = the restock came later than guessed).
+ */
+export async function seedJapanWithAims(NOW: number, errs = [0, 6, 12]) {
+  await seedJapan(NOW);
+  const restocks = Array.from({ length: 20 }, (_, i) => [NOW - (20 - i) * 120 * MIN, 110 * MIN]);
+  await env.DB.prepare(`UPDATE shelf_stats SET restocks_json = ? WHERE country = 'jap' AND torn_item_id = 206`).bind(JSON.stringify(restocks)).run();
+  for (const [i, [actual]] of restocks.entries()) {
+    const err = errs[i % errs.length]!;
+    const optimal = actual! - err * MIN;
+    await env.DB.prepare(
+      `INSERT INTO prediction_log (country, torn_item_id, model, made_at, empty_since, optimal_at, earliest_at, latest_at, sample_size, outcome, actual_at, error_s, resolved_at)
+       VALUES ('jap', 206, 'empty-conditional', ?1, ?1, ?2, ?2, ?2, 5, 'scored', ?3, ?4, ?3)`,
+    ).bind(optimal - 60 * MIN, optimal, actual, err * 60).run();
+  }
+}

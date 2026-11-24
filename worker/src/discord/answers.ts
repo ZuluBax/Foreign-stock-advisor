@@ -8,6 +8,7 @@ import { planFlight, nextReachableRestock, landingWindow } from '../../../predic
 import { chanceStillStocked } from '../../../prediction-engine/src/depletion.ts';
 import { bestTrips } from '../../../userscript/src/util/bestTrips.js';
 import { profitEach, feeFor } from '../../../userscript/src/util/profit.js';
+import { withWaitAim } from '../../../userscript/src/util/waitAim.js';
 import { destination, methodLabel, type Destination } from './commands';
 import { MSG } from './messages';
 import { loadAccuracy, loadItem, loadPredictions, loadShelfLives, loadStock, type StockItem } from './data';
@@ -22,6 +23,17 @@ const BEST_TRIPS_FEE = feeFor('sale');
 
 const travelLine = (t: PlayerTravel, flight: number) =>
   `${methodLabel(t.method)}${t.travelBook ? ' + 📘 book' : ''} · ${duration(flight)} flight`;
+/** Same wording as the item card (userscript views.js landingText/aimText): never a negative minute count. */
+function landTextFor(p: unknown): string {
+  const w = landingWindow(p as never);
+  return w.afterMin < 0 ? `land between ${-w.afterMin} min before and ${w.byMin} min after the restock` : `land ${w.afterMin}–${w.byMin} min after the restock`;
+}
+function aimLine(aim: { minutes: number; chance: number; cases: number; maxWaitMin?: number; typicalWaitMin?: number }): string {
+  const odds = `found stock ${pct(aim.chance)} of the time in ${aim.cases} past guesses here`;
+  if (!aim.maxWaitMin) return `-# 🎯 Aiming to land ${aim.minutes} min after the restock: that ${odds}.`;
+  const where = aim.minutes < 0 ? `${-aim.minutes} min before the predicted restock` : aim.minutes === 0 ? 'right at the predicted restock' : `${aim.minutes} min after the predicted restock`;
+  return `-# 🎯 Aiming to land ${where}, waiting up to ${aim.maxWaitMin} min (typically ${aim.typicalWaitMin ?? 0}) if it's late: that ${odds}. While you wait you stand abroad with cash (mugging risk).`;
+}
 const NO_ROLE_HINT = '-# Using Standard: pick how you fly in **Channels & Roles** for your own leave times.';
 
 /** Finds an item on a country's shelves by id (autocomplete pick) or by name (typed text). */
@@ -71,7 +83,8 @@ const noReminder = (text: string): RestockReply => ({ text, remindAt: null });
 export const restockAnswer = async (env: Env, travel: PlayerTravel, countryId: string, itemInput: string, now = Date.now()) =>
   (await restockReply(env, travel, countryId, itemInput, now)).text;
 
-export async function restockReply(env: Env, travel: PlayerTravel, countryId: string, itemInput: string, now = Date.now()): Promise<RestockReply> {
+/** maxWaitMin: the player's "Max wait abroad" for this answer (0 = don't wait). */
+export async function restockReply(env: Env, travel: PlayerTravel, countryId: string, itemInput: string, now = Date.now(), maxWaitMin = 0): Promise<RestockReply> {
   const dest = destination(countryId);
   if (!dest) return noReminder(MSG.unknownCountry);
   const shelves = await countryShelves(env, countryId);
@@ -90,7 +103,9 @@ export async function restockReply(env: Env, travel: PlayerTravel, countryId: st
   const lines = [`${dest.flag} **${item.name}** · ${dest.name}`, `-# ${travelLine(travel, flight)}`];
   let remindAt: number | null = null;
   const inStock = (detail.current?.qty ?? 0) > 0;
-  const p = detail.prediction;
+  // The server sends an aim per wait choice (prediction.aims); this swaps in the player's, like the panel.
+  const p = withWaitAim(detail.prediction, maxWaitMin);
+  const noWaitPlan = maxWaitMin > 0 && p && !p.aims?.[String(maxWaitMin)];
   const stats = detail.stats;
   const serverConfidence = detail.confidence ? { confidence: detail.confidence.label, reasons: detail.confidence.reasons } : null;
   const plan = planFlight({ prediction: p, flightMinutes: flight, now, inStock, confidence: serverConfidence });
@@ -110,14 +125,13 @@ export async function restockReply(env: Env, travel: PlayerTravel, countryId: st
         : `Sold out. Not enough history to predict yet (${stats.restocksSeen} restocks seen here).`,
     );
   } else {
-    const win = landingWindow(p);
     lines.push(`🔮 **Restock ≈** ${when(p.optimal)}`);
     lines.push(`Likely between ${tct(p.earliest)}–${tct(p.latest)} TCT · Confidence: **${plan.confidence}**`);
     if (Math.abs(p.biasShiftMs ?? 0) >= 60_000) {
       lines.push(`-# Moved ${Math.round(Math.abs(p.biasShiftMs) / 60_000)} min ${p.biasShiftMs < 0 ? 'earlier: restocks here have been coming early' : 'later: restocks here have been coming late'}.`);
     }
     const later = plan.state === 'LATE' || plan.state === 'LOW_CONFIDENCE' ? nextReachableRestock({ prediction: p, cycle: stats.cycle, flightMinutes: flight, now }) : null;
-    const landText = `land ${win.afterMin}–${win.byMin} min after the restock`;
+    const landText = landTextFor(p);
     if (later) {
       const open = now >= later.departEarliest && now <= later.departLatest;
       lines.push('', `Too late for that one. **Next chance:** restock ≈ ${when(later.optimal)}`);
@@ -134,7 +148,8 @@ export async function restockReply(env: Env, travel: PlayerTravel, countryId: st
     } else {
       lines.push('', '🔴 Too late: you would land too long after this restock.');
     }
-    if (p.aim) lines.push(`-# 🎯 Aiming to land ${p.aim.minutes} min after the restock: that found stock ${pct(p.aim.chance)} of the time in ${p.aim.cases} past guesses here.`);
+    if (p.aim) lines.push(aimLine(p.aim));
+    if (noWaitPlan) lines.push("-# Not enough checked guesses here to plan a wait yet, so this is the don't-wait advice.");
     const acc = detail.accuracy;
     if (acc && acc.scored >= MIN_SCORED_TO_SHOW) lines.push(`-# Accuracy here: ${pct(acc.within5m)} within ±5 min (${acc.scored} checked, typical miss ${acc.medianErrorMinutes} min).`);
   }
@@ -161,8 +176,9 @@ export async function stockAnswer(env: Env, countryId: string, now = Date.now())
   return clip(lines.join('\n'));
 }
 
-export async function bestTripsAnswer(env: Env, travel: PlayerTravel, now = Date.now()): Promise<string> {
-  const [stock, preds, lives] = await Promise.all([loadStock(env), loadPredictions(env), loadShelfLives(env)]);
+export async function bestTripsAnswer(env: Env, travel: PlayerTravel, now = Date.now(), maxWaitMin = 0): Promise<string> {
+  const [stock, all, lives] = await Promise.all([loadStock(env), loadPredictions(env), loadShelfLives(env)]);
+  const preds = { shelves: all.shelves.map((s) => ({ ...s, prediction: withWaitAim(s.prediction, maxWaitMin) })) };
   // bestTrips.js's JSDoc lists only some of its options, so TypeScript would reject the rest.
   const rows = (bestTrips as (o: Record<string, unknown>) => any[])({
     countries: stock.countries,
@@ -179,7 +195,7 @@ export async function bestTripsAnswer(env: Env, travel: PlayerTravel, now = Date
     limit: 8,
     fee: BEST_TRIPS_FEE,
   });
-  const lines = [`✈️ **Best trips if you leave now** · ${methodLabel(travel.method)}${travel.travelBook ? ' + 📘 book' : ''}`];
+  const lines = [`✈️ **Best trips if you leave now** · ${methodLabel(travel.method)}${travel.travelBook ? ' + 📘 book' : ''}${maxWaitMin ? ` · waiting up to ${maxWaitMin} min` : ''}`];
   if (rows.length === 0) lines.push('Nothing profitable should still be in stock when you land. Try again in a few minutes.');
   rows.forEach((r, i) => {
     const d = destination(r.country);

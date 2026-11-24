@@ -13,6 +13,7 @@ export function guideText(dailyLimit: number): string {
     "⏰ **Remind me**: press it under a \"Leave at\" answer and I'll DM you when it's time to fly.",
     "🛒 `/stock`: what's on the shelves in a country right now, best profit first.",
     '✈️ `/besttrips`: the most profitable trips if you leave right now.',
+    '⏱ Add `wait` to `/restock` or `/besttrips` (up to 20 min) to land a little before the restock and wait there: stock found more often, but you stand abroad with cash.',
     '🙋 `/me`: how the bot thinks you fly. Wrong? Change it in **Channels & Roles**.',
     '📊 `/accuracy`: how often the restock guesses have been right.',
     '',

@@ -120,7 +120,7 @@ describe('Remind me: the button', () => {
   it('reads only valid remind buttons', () => {
     const at = Math.round((NOW + 30 * MIN) / 1000) * 1000;
     const id = remindButton('jap', 206, at)[0]!.components[0]!.custom_id;
-    expect(parseRemindId(id)).toEqual({ country: 'jap', itemId: 206, remindAt: at });
+    expect(parseRemindId(id)).toEqual({ country: 'jap', itemId: 206, remindAt: at, maxWaitMin: 0 });
     for (const bad of [undefined, '', 'remind:zzz:206:1', 'remind:jap:x:1', 'remind:jap:206', 'other:jap:206:1', 'remind:jap:-1:1']) {
       expect(parseRemindId(bad)).toBeNull();
     }

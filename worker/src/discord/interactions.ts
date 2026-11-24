@@ -9,6 +9,7 @@ import { verifyDiscordSignature } from './verify';
 import { describeTravel, travelFromRoles, type PlayerTravel } from './playerRoles';
 import { accuracyAnswer, bestTripsAnswer, itemChoices, restockReply, stockAnswer } from './answers';
 import { COUNTED_COMMANDS, countUse, dailyLimit, isUnlimited, leftNote, limitReached, usedToday, type Member } from './usage';
+import { MAX_WAIT_CHOICES } from '../../../userscript/src/util/waitAim.js';
 import { MAX_ACTIVE, activeCount, canRemind, parseRemindId, remindButton, reminderSetNote, saveReminder } from './reminders';
 import { clip } from './format';
 import { countryFromChannel } from './channels';
@@ -25,6 +26,11 @@ export interface CommandOption {
 const optionText = (options: CommandOption[], name: string) => {
   const v = options.find((o) => o.name === name)?.value;
   return typeof v === 'string' ? v : undefined;
+};
+/** The "wait" choice (minutes); anything that isn't one of the choices counts as don't wait. */
+const optionWait = (options: CommandOption[]) => {
+  const v = Number(options.find((o) => o.name === 'wait')?.value ?? 0);
+  return (MAX_WAIT_CHOICES as readonly number[]).includes(v) ? v : 0;
 };
 
 // https://discord.com/developers/docs/interactions/receiving-and-responding
@@ -148,10 +154,11 @@ export async function handleDiscordInteraction(req: Request, env: Env): Promise<
       if (!COUNTED_COMMANDS.has(name)) return privateReply(await freeAnswer(name, env, travel));
       const allowance = await checkAllowance(env, member);
       if ('refusal' in allowance) return privateReply(allowance.refusal);
-      const reply = await countedAnswer(name, env, travel, country, item);
+      const wait = optionWait(options);
+      const reply = await countedAnswer(name, env, travel, country, item, wait);
       // Counted only once the answer worked: a feed outage doesn't eat a player's requests.
       const used = await allowance.spend();
-      const offer = env.DISCORD_BOT_TOKEN && reply.itemId !== undefined && canRemind(reply.remindAt) ? remindButton(country, reply.itemId, reply.remindAt) : undefined;
+      const offer = env.DISCORD_BOT_TOKEN && reply.itemId !== undefined && canRemind(reply.remindAt) ? remindButton(country, reply.itemId, reply.remindAt, false, wait) : undefined;
       return privateReply(withLeftNote(reply.text, used, allowance.limit), offer);
     } catch (err) {
       // Without a reply Discord shows only "This interaction failed". No data yet (503) is normal
@@ -184,14 +191,14 @@ async function freeAnswer(name: string, env: Env, travel: PlayerTravel): Promise
   }
 }
 
-async function countedAnswer(name: string, env: Env, travel: PlayerTravel, country: string, item: string): Promise<{ text: string; remindAt: number | null; itemId?: number }> {
+async function countedAnswer(name: string, env: Env, travel: PlayerTravel, country: string, item: string, wait: number): Promise<{ text: string; remindAt: number | null; itemId?: number }> {
   switch (name) {
     case 'restock':
-      return restockReply(env, travel, country, item);
+      return restockReply(env, travel, country, item, Date.now(), wait);
     case 'stock':
       return { text: await stockAnswer(env, country), remindAt: null };
     default:
-      return { text: await bestTripsAnswer(env, travel), remindAt: null };
+      return { text: await bestTripsAnswer(env, travel, Date.now(), wait), remindAt: null };
   }
 }
 
@@ -217,7 +224,7 @@ async function remindPressed(env: Env, interaction: Interaction): Promise<Respon
     await saveReminder(env, id, travelFromRoles(env, member.roles ?? []), req, now);
     const used = await allowance.spend();
     const content = withLeftNote(`${interaction.message?.content ?? ''}\n\n${reminderSetNote(req.remindAt)}`, used, allowance.limit);
-    return json({ type: ResponseType.UPDATE_MESSAGE, data: { content: clip(content), components: remindButton(req.country, req.itemId, req.remindAt, true) } });
+    return json({ type: ResponseType.UPDATE_MESSAGE, data: { content: clip(content), components: remindButton(req.country, req.itemId, req.remindAt, true, req.maxWaitMin) } });
   } catch (err) {
     console.error('discord reminder failed', err instanceof Error ? err.stack : String(err));
     return privateReply(MSG.remindSaveFailed);

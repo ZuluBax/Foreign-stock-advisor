@@ -12,6 +12,7 @@ import { restockReply } from './answers';
 import { deleteOldUsage } from './usage';
 import type { PlayerTravel } from './playerRoles';
 import type { SendDm } from './rest';
+import { MAX_WAIT_CHOICES } from '../../../userscript/src/util/waitAim.js';
 
 /** Its own cron trigger, so DMs get their own invocation and CPU budget apart from the feed recorder. */
 export const REMINDER_CRON = '*/1 * * * *';
@@ -35,8 +36,11 @@ const SECONDARY = 2;
 export const canRemind = (remindAt: number | null, now = Date.now()): remindAt is number =>
   remindAt !== null && remindAt - now >= MIN_LEAD_MS && remindAt - now <= MAX_AHEAD_MS;
 
-/** The button row under an answer. custom_id carries everything needed, so pressing needs no lookup. */
-export function remindButton(country: string, itemId: number, remindAt: number, set = false) {
+/**
+ * The button row under an answer. custom_id carries everything needed, so pressing needs no lookup.
+ * With a "Max wait abroad" the wait is a 5th part; without one the id keeps the old 4-part form.
+ */
+export function remindButton(country: string, itemId: number, remindAt: number, set = false, maxWaitMin = 0) {
   return [
     {
       type: ComponentType.ACTION_ROW,
@@ -46,7 +50,7 @@ export function remindButton(country: string, itemId: number, remindAt: number, 
           style: SECONDARY,
           emoji: { name: '⏰' },
           label: set ? 'Reminder set' : 'Remind me',
-          custom_id: `${ID_PREFIX}:${country}:${itemId}:${Math.round(remindAt / 1000)}`,
+          custom_id: `${ID_PREFIX}:${country}:${itemId}:${Math.round(remindAt / 1000)}${maxWaitMin ? `:${maxWaitMin}` : ''}`,
           disabled: set,
         },
       ],
@@ -58,16 +62,20 @@ export interface RemindRequest {
   country: string;
   itemId: number;
   remindAt: number;
+  /** The answer's "Max wait abroad" (0 = don't wait; buttons from before 2026-11-17 have none). */
+  maxWaitMin: number;
 }
 
 /** Reads a button's custom_id; null for anything that isn't a valid remind button. */
 export function parseRemindId(customId: string | undefined): RemindRequest | null {
   const parts = (customId ?? '').split(':');
-  if (parts.length !== 4 || parts[0] !== ID_PREFIX || !destination(parts[1]!)) return null;
+  if ((parts.length !== 4 && parts.length !== 5) || parts[0] !== ID_PREFIX || !destination(parts[1]!)) return null;
   const itemId = Number(parts[2]);
   const sec = Number(parts[3]);
+  const maxWaitMin = parts.length === 5 ? Number(parts[4]) : 0;
   if (!Number.isInteger(itemId) || itemId <= 0 || !Number.isInteger(sec)) return null;
-  return { country: parts[1]!, itemId, remindAt: sec * 1000 };
+  if (!(MAX_WAIT_CHOICES as readonly number[]).includes(maxWaitMin)) return null;
+  return { country: parts[1]!, itemId, remindAt: sec * 1000, maxWaitMin };
 }
 
 export async function activeCount(env: Env, discordUserId: string, except?: { country: string; itemId: number }): Promise<number> {
@@ -80,14 +88,15 @@ export async function activeCount(env: Env, discordUserId: string, except?: { co
 }
 
 /** Saves (or moves) the player's reminder for this shelf. */
-export async function saveReminder(env: Env, discordUserId: string, travel: PlayerTravel, r: RemindRequest, now = Date.now()): Promise<void> {
+export async function saveReminder(env: Env, discordUserId: string, travel: PlayerTravel, r: Omit<RemindRequest, 'maxWaitMin'> & { maxWaitMin?: number }, now = Date.now()): Promise<void> {
   await env.DB.prepare(
-    `INSERT INTO discord_reminders (discord_user_id, country, torn_item_id, travel_method, travel_book, remind_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO discord_reminders (discord_user_id, country, torn_item_id, travel_method, travel_book, remind_at, created_at, max_wait_min)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (discord_user_id, country, torn_item_id) DO UPDATE SET
-       travel_method = excluded.travel_method, travel_book = excluded.travel_book, remind_at = excluded.remind_at, created_at = excluded.created_at`,
+       travel_method = excluded.travel_method, travel_book = excluded.travel_book, remind_at = excluded.remind_at,
+       created_at = excluded.created_at, max_wait_min = excluded.max_wait_min`,
   )
-    .bind(discordUserId, r.country, r.itemId, travel.method, travel.travelBook ? 1 : 0, r.remindAt, now)
+    .bind(discordUserId, r.country, r.itemId, travel.method, travel.travelBook ? 1 : 0, r.remindAt, now, r.maxWaitMin ?? 0)
     .run();
 }
 
@@ -101,6 +110,7 @@ interface ReminderRow {
   travel_method: string;
   travel_book: number;
   remind_at: number;
+  max_wait_min: number;
 }
 
 /**
@@ -112,7 +122,7 @@ async function reminderText(env: Env, r: ReminderRow, now: number): Promise<{ te
   const head = `⏰ **Reminder: your ${dest?.flag ?? ''} ${dest?.name ?? r.country} trip**`;
   try {
     const travel = { method: r.travel_method, travelBook: r.travel_book === 1, methodChosen: true };
-    const fresh = await restockReply(env, travel, r.country, String(r.torn_item_id), now);
+    const fresh = await restockReply(env, travel, r.country, String(r.torn_item_id), now, r.max_wait_min ?? 0);
     if (canRemind(fresh.remindAt, now)) return { moveTo: fresh.remindAt };
     return { text: `${head}\n${fresh.text}`.slice(0, 2000) };
   } catch (err) {
