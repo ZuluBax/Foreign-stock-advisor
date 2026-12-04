@@ -1,0 +1,12 @@
+[Unit]
+Description=TFSFA recorder watchdog (re-registers the worker cron if stock stops for 30 min)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=admin
+WorkingDirectory=/home/admin/tfsfa-watchdog
+# Holds CLOUDFLARE_API_TOKEN (Workers Scripts: Edit only). chmod 600, written by set-token.sh.
+EnvironmentFile=-/home/admin/tfsfa-watchdog/.env
+ExecStart=/usr/bin/python3 -I /home/admin/tfsfa-watchdog/watchdog.py

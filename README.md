@@ -119,10 +119,19 @@ node scripts/dev-harness.mjs   # open http://127.0.0.1:5173, sign in with DEVdev
 
 ## When something goes wrong
 
+**Recorder watchdog (Raspberry Pi).** `scripts/recorder-watchdog/` runs on the Pi every 5 min (systemd
+`tfsfa-watchdog.timer`, files in `~/tfsfa-watchdog`). If the recorder hasn't saved for 30 min it sends
+the same cron-schedule PUT as `npx wrangler triggers deploy`, at most once an hour. It can't fix YATA
+itself being down. Needs a Cloudflare API token with only **Workers Scripts: Edit**, stored with
+`ssh -t overclocked-potato ~/tfsfa-watchdog/set-token.sh`. Tests: `python3 -m unittest discover -s
+scripts/recorder-watchdog`. If `worker/wrangler.jsonc` crons change, update `CRONS` in `watchdog.py`
+and copy it to the Pi (the test fails until they match).
+
 | Symptom | What to do |
 |---|---|
 | Admin alert "⚠️ YATA feed not answering" | YATA is failing; our cron is fine. Wait: it usually comes back on its own (2026-10-02: 10 min; most nights ~03:00 UTC: 10–40 min). Still down after an hour? Run the triggers deploy below — the cron may have stopped too. |
-| Admin alert "⚠️ Stock recorder stopped" / red banner in the panel | In `worker/` run `npx wrangler triggers deploy`. Took ~5 min to recover on 2026-09-24. Cloudflare's cron history (GraphQL `workersInvocationsScheduled`) shows whether the cron ran at all. |
+| Admin alert "⚠️ Stock recorder stopped" / red banner in the panel | Automatic since 2026-12-04: the Pi watchdog (above) runs the triggers deploy after 30 min. By hand: in `worker/` run `npx wrangler triggers deploy`. Took ~5 min to recover on 2026-09-24. Cloudflare's cron history (GraphQL `workersInvocationsScheduled`) shows whether the cron ran at all. |
+| Did the watchdog act? | `ssh overclocked-potato journalctl -u tfsfa-watchdog --since today` (silent when all is well). |
 | Health note "saved nothing between…" | Either the cron stopped, or it ran but YATA was down (runs of 1–2 ms CPU). The cron history tells which. |
 | Bad deploy | `npx wrangler rollback` in `worker/`, or redeploy an earlier git commit. |
 | Bad data change | D1 Time Travel keeps 7 days: `npx wrangler d1 time-travel restore tfsfa --timestamp=…` |
