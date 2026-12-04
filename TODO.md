@@ -155,7 +155,7 @@
 - Ensemble weighted by measured accuracy per shelf; depletion model ("still in stock when I land?").
 - ~1 day in: pull real Xanax cycle counts per country and give dated estimates for LOW/MEDIUM/HIGH confidence.
 - Share the script (Free plan) with ~5 testers for feedback (feed owners have approved).
-- Before GreasyFork: licence holder name in LICENSE (currently "Torn player [3954550]"), privacy note,
+- Before GreasyFork: licence holder name in LICENSE (now "Lord Zulu", set 2026-12-04), privacy note,
   TornPDA support (built v0.19.0 — test in the app), @homepageURL/@supportURL.
 
 ## Feature plan (agreed 2026-09-23) — remaining
