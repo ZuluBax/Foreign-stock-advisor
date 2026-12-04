@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run on the Pi: ssh -t overclocked-potato ~/tfsfa-watchdog/set-token.sh
+# Run on the Pi: ssh -t overclocked-potato /home/admin/tfsfa-watchdog/set-token.sh
 # Asks for the Cloudflare token without showing it, checks it, saves it readable only by you.
 set -euo pipefail
 cd "$(dirname "$0")"

@@ -123,7 +123,7 @@ node scripts/dev-harness.mjs   # open http://127.0.0.1:5173, sign in with DEVdev
 `tfsfa-watchdog.timer`, files in `~/tfsfa-watchdog`). If the recorder hasn't saved for 30 min it sends
 the same cron-schedule PUT as `npx wrangler triggers deploy`, at most once an hour. It can't fix YATA
 itself being down. Needs a Cloudflare API token with only **Workers Scripts: Edit**, stored with
-`ssh -t overclocked-potato ~/tfsfa-watchdog/set-token.sh`. Tests: `python3 -m unittest discover -s
+`ssh -t overclocked-potato /home/admin/tfsfa-watchdog/set-token.sh`. Tests: `python3 -m unittest discover -s
 scripts/recorder-watchdog`. If `worker/wrangler.jsonc` crons change, update `CRONS` in `watchdog.py`
 and copy it to the Pi (the test fails until they match).
 
