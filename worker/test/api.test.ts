@@ -27,6 +27,14 @@ describe('public endpoints', () => {
     expect(await res.json()).toMatchObject({ ok: true });
   });
 
+  it('JSON responses, including errors, tell browsers not to sniff the content type', async () => {
+    const ok = await exports.default.fetch('https://api.test/api/health');
+    expect(ok.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    const missing = await exports.default.fetch('https://api.test/api/nope');
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get('X-Content-Type-Options')).toBe('nosniff');
+  });
+
   it('config returns seeded destinations and items', async () => {
     const res = await exports.default.fetch('https://api.test/api/config');
     const data = await res.json<any>();
