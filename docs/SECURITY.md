@@ -37,7 +37,7 @@ Last full pass: 2026-12-07. Parts: the Cloudflare Worker API (D1 database), the 
 - Live probes: forged Discord interaction → 401; admin summary without a session → 401; malformed API key → 400; no `Access-Control-Allow-*` headers.
 - Tests: userscript 198, prediction engine 90, Worker 177 (including the new header test), all passing. Worker type check clean.
 - `npm audit`: 0 vulnerabilities.
-- Not yet done: the header change and updated lockfile are not committed or deployed (`npm run release`).
+- Deployed 2026-12-07 (Worker-only `npx wrangler deploy`, version b1e26cf9; userscript unchanged). Live after deploy: `nosniff` present, /api/predictions has shelves, /api/item has predictions, forged Discord and unauthenticated admin requests still 401.
 
 ## Known limitation
 
