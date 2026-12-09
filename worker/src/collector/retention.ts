@@ -30,3 +30,24 @@ export async function deleteExpiredSessions(env: Env, now = Date.now()): Promise
   const res = await env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now).run();
   return res.meta?.changes ?? 0;
 }
+
+// Owner decision 2026-12-09: a player record (Torn ID + key hash) is deleted 30 days after last use. A sign-in
+// only lasts 30 days and trip reports 28, so by then nothing still needs it; the player just signs in again.
+export const INACTIVE_USER_DAYS = 30;
+
+/** Deletes players unused for INACTIVE_USER_DAYS with no valid sign-in, plus everything linked to them. */
+export async function deleteInactiveUsers(env: Env, now = Date.now()): Promise<number> {
+  const cutoff = now - INACTIVE_USER_DAYS * 86_400_000;
+  const gone = `SELECT u.id FROM users u WHERE u.last_seen_at < ?1
+    AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?2)`;
+  // One batch = one transaction, so a player can't be half-deleted. Linked rows first (foreign keys).
+  const results = await env.DB.batch([
+    env.DB.prepare(`DELETE FROM sessions WHERE user_id IN (${gone})`).bind(cutoff, now),
+    env.DB.prepare(`DELETE FROM api_keys WHERE user_id IN (${gone})`).bind(cutoff, now),
+    env.DB.prepare(`DELETE FROM trip_reports WHERE user_id IN (${gone})`).bind(cutoff, now),
+    env.DB.prepare(`DELETE FROM restock_sightings WHERE user_id IN (${gone})`).bind(cutoff, now),
+    env.DB.prepare(`UPDATE stock_observations SET observer_user_id = NULL WHERE observer_user_id IN (${gone})`).bind(cutoff, now),
+    env.DB.prepare(`DELETE FROM users WHERE id IN (${gone})`).bind(cutoff, now),
+  ]);
+  return results.at(-1)!.meta?.changes ?? 0;
+}

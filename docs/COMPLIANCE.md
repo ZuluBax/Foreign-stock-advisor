@@ -17,7 +17,7 @@ to need a solicitor today (see 21–22).
 | 4 | Cookie consent | OK | Everything stored is strictly necessary for features the player chose by installing the script and using them. No tracking, no third-party storage. No banner needed. |
 | 5 | Refund policy | N/A | Nothing is sold (Premium removed in v0.26.0). |
 | 6 | Form consent | OK | Sign-in is the only form; no marketing. Trip reports are on by default under legitimate interests with a clear switch (right to object), explained beside the switch and in the notice. |
-| 7 | Data minimisation | **Fixed** / Open | Fixed: expired sign-in sessions were never deleted; now deleted daily (`deleteExpiredSessions` in `worker/src/collector/retention.ts`, test in `worker/test/trips.test.ts`). Open: the player record (Torn ID, first/last seen) and key hash are kept until deletion is requested; see "Open items". |
+| 7 | Data minimisation | **Fixed** | Expired sign-in sessions were never deleted; now deleted daily (`deleteExpiredSessions`). Player records (Torn ID, key hash) were kept forever; now deleted 30 days after last use with everything linked to them (`deleteInactiveUsers`, owner decision 2026-12-09). Old Premium subscription rows (Torn IDs + payment references) and the payment watcher's state had no purpose since v0.26.0; removed by migration `0010_remove_old_premium.sql` (owner approved). Tests in `worker/test/trips.test.ts`. |
 | 8 | Analytics | OK | None. The only network calls are to the script's own server (`@connect` limited to the API host). |
 | 9 | Third-party embeds | OK | None. Flags are inline SVG; no web fonts, CDNs, iframes or widgets. |
 | 10 | ICO fee | Open | Hobby, no income. Owner to run the ICO self-assessment (ico.org.uk/fee) once and note the answer here. |
@@ -38,9 +38,9 @@ to need a solicitor today (see 21–22).
 
 ## Data inventory
 
-- **Server (D1):** `users` (Torn ID, created, last seen), `api_keys` (HMAC of key), `sessions` (hash, 30 days),
+- **Server (D1):** `users` (Torn ID, created, last seen) and `api_keys` (HMAC of key), both deleted 30 days after last use; `sessions` (hash, 30 days),
   `trip_reports` + `restock_sightings` (28 days), `discord_usage` (HMAC of Discord ID, deleted next day),
-  `discord_reminders` (Discord ID, deleted when sent or 15 min after due). Old `subscriptions` table: unused, left in place.
+  `discord_reminders` (Discord ID, deleted when sent or 15 min after due). Old `subscriptions` table: dropped (migration 0010).
 - **Player's device:** the `tfsfa.*` keys listed in `docs/PRIVACY.md`.
 - **Third parties:** Cloudflare (host, logs ~3 days), Torn API (key check at sign-in), Discord (bot). YATA and
   Prometheus are pulled by the server and receive no player data.
@@ -48,23 +48,22 @@ to need a solicitor today (see 21–22).
 
 ## Verification (2026-12-09)
 
-- `npm test`: userscript 199, prediction engine 90, worker 178, all passed. New tests: expired-session clean-up,
-  visible key label + privacy link.
+- `npm test`: userscript 199, prediction engine 90, worker 182, all passed. New tests: expired-session clean-up,
+  inactive-player clean-up (deletes linked rows, keeps active and still-signed-in players, player can sign in again),
+  migration 0010 drops `subscriptions`, visible key label + privacy link.
 - Contrast: computed with the WCAG luminance formula for every colour pair in `userscript/src/ui/styles.js`.
 - Not done: axe / Lighthouse / screen reader on the live panel (needs torn.com), live check of Cloudflare's log
   retention, live check of the Discord guide after re-posting.
 
 ## Open items for the owner
 
-1. Release: upload the new userscript build to GreasyFork and paste the updated `docs/greasyfork-description.md`.
-2. Deploy the Worker (`npm run release`) so expired sessions start being deleted, then `npm run discord:channels`
+1. Release: `npm run release` first (it applies migration 0010, which permanently deletes the old Premium rows), then upload the new userscript build to GreasyFork and paste the updated `docs/greasyfork-description.md`.
+2. Then `npm run discord:channels`
    to post the guide with the privacy line.
 3. Discord Developer Portal → your app → General Information → **Privacy Policy URL**: paste the `docs/PRIVACY.md` link.
-4. Decide: delete player records (Torn ID + key hash) after a period of no use, e.g. 12 months? Today they are kept
-   until a player asks. Recommended: yes, 12 months; then update the notice.
-5. ICO fee: run the self-assessment at ico.org.uk/fee and note the answer here.
-6. Keep a copy (screenshot or message) of YATA's and Prometheus's permission.
-7. Keyboard-only pass on torn.com after the update.
+4. ICO fee: run the self-assessment at ico.org.uk/fee and note the answer here.
+5. Keep a copy (screenshot or message) of YATA's and Prometheus's permission.
+6. Keyboard-only pass on torn.com after the update.
 
 ## Sources checked
 

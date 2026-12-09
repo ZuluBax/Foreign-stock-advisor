@@ -100,6 +100,59 @@ describe('expired sign-in clean-up', () => {
   });
 });
 
+describe('inactive player clean-up (30 days after last use)', () => {
+  const DAY = 86_400_000;
+  it('deletes a player unused for 30+ days with everything linked to them, and keeps active players', async () => {
+    const { deleteInactiveUsers } = await import('../src/collector/retention');
+    await signIn(5300, 'GONEkeyGONEkey10');
+    await signIn(5301, 'HEREkeyHEREkey10');
+    const now = Date.UTC(2026, 11, 9, 3, 11);
+    const id = async (torn: number) => (await env.DB.prepare(`SELECT id FROM users WHERE torn_user_id = ?`).bind(torn).first<{ id: number }>())!.id;
+    const gone = await id(5300);
+    const here = await id(5301);
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE users SET last_seen_at = ? WHERE id = ?`).bind(now - 31 * DAY, gone),
+      env.DB.prepare(`UPDATE sessions SET expires_at = ? WHERE user_id = ?`).bind(now - DAY, gone),
+      env.DB.prepare(`UPDATE users SET last_seen_at = ? WHERE id = ?`).bind(now - 29 * DAY, here),
+      env.DB.prepare(`INSERT INTO trip_reports (user_id, country, seen_at, items_json, created_at) VALUES (?, 'jap', ?, '[]', ?)`).bind(gone, now - 31 * DAY, now - 31 * DAY),
+    ]);
+    expect(await deleteInactiveUsers(env as any, now)).toBe(1);
+    const count = async (sql: string, user: number) => (await env.DB.prepare(sql).bind(user).first<{ n: number }>())!.n;
+    for (const table of ['users WHERE id', 'api_keys WHERE user_id', 'sessions WHERE user_id', 'trip_reports WHERE user_id']) {
+      expect(await count(`SELECT COUNT(*) AS n FROM ${table} = ?`, gone)).toBe(0);
+    }
+    expect(await count(`SELECT COUNT(*) AS n FROM users WHERE id = ?`, here)).toBe(1);
+    expect(await count(`SELECT COUNT(*) AS n FROM api_keys WHERE user_id = ?`, here)).toBe(1);
+  });
+
+  it('keeps a player whose sign-in is still valid even if last-seen is old', async () => {
+    const { deleteInactiveUsers } = await import('../src/collector/retention');
+    await signIn(5302, 'LIVEkeyLIVEkey10');
+    const now = Date.now();
+    await env.DB.prepare(`UPDATE users SET last_seen_at = ? WHERE torn_user_id = 5302`).bind(now - 40 * DAY).run();
+    expect(await deleteInactiveUsers(env as any, now)).toBe(0);
+  });
+
+  it('the player can sign in again afterwards', async () => {
+    const { deleteInactiveUsers } = await import('../src/collector/retention');
+    await signIn(5303, 'BACKkeyBACKkey10');
+    const now = Date.now();
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE users SET last_seen_at = ? WHERE torn_user_id = 5303`).bind(now - 31 * DAY),
+      env.DB.prepare(`UPDATE sessions SET expires_at = ? WHERE user_id = (SELECT id FROM users WHERE torn_user_id = 5303)`).bind(now - DAY),
+    ]);
+    expect(await deleteInactiveUsers(env as any, now)).toBe(1);
+    expect(await signIn(5303, 'BACKkeyBACKkey10')).toBeTypeOf('string');
+  });
+});
+
+describe('old Premium data removed (migration 0010)', () => {
+  it('the subscriptions table is gone', async () => {
+    const t = await env.DB.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'subscriptions'`).first();
+    expect(t).toBeNull();
+  });
+});
+
 describe('trip report retention (28 days)', () => {
   it('deletes reports older than 28 days and keeps newer ones', async () => {
     const { deleteOldTripReports } = await import('../src/collector/retention');

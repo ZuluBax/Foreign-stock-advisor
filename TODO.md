@@ -147,7 +147,8 @@
 
 ## Next
 - **v0.28.2 legal/privacy/accessibility pass (2026-12-09), NOT released yet.** Full privacy notice `docs/PRIVACY.md`,
-  report `docs/COMPLIANCE.md`, expired sessions deleted daily, panel contrast/label/target-size fixes, max-wait claim
+  report `docs/COMPLIANCE.md`, expired sessions deleted daily, players deleted 30 days after last use, old Premium
+  data removed (migration 0010, runs with `npm run release`), panel contrast/label/target-size fixes, max-wait claim
   corrected. Owner steps (in order): `npm run release` (Worker), upload the GreasyFork build + paste
   `docs/greasyfork-description.md`, `npm run discord:channels`, add the privacy URL in the Discord Developer Portal,
   then the open decisions in `docs/COMPLIANCE.md` (inactive player deletion, ICO self-assessment).

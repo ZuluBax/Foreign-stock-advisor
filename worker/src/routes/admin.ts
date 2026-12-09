@@ -37,7 +37,7 @@ export async function getAdminSummary(env: Env, user: AuthedUser, now = Date.now
 
   const [users, states, shelves, scored, outcomes, runs, sightingCounts, unusedSightings] = await env.DB.batch([
     env.DB.prepare('SELECT COUNT(*) AS n FROM users'),
-    // 'payments' is a leftover row from the removed Xanax payments (2026-10-07); it isn't a feed, nor is 'accuracy'.
+    // 'payments' was the removed Xanax payments' row (deleted by migration 0010); kept here for safety. 'accuracy' isn't a feed either.
     env.DB.prepare(`SELECT provider, state_json, updated_at FROM collector_state WHERE provider NOT IN ('health', 'market', 'payments', 'accuracy')`),
     env.DB.prepare('SELECT country, torn_item_id, restocks_json FROM shelf_stats'),
     env.DB.prepare(`SELECT country, torn_item_id, model, error_s FROM prediction_log WHERE outcome = 'scored' ORDER BY id DESC LIMIT ?`).bind(ACCURACY_SAMPLE),

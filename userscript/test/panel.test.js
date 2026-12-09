@@ -351,7 +351,7 @@ describe('panel', () => {
     admin.dispatchEvent(new Event('toggle'));
     await flush();
     expect(api.adminSummary).toHaveBeenCalled();
-    expect(text()).toContain('6 signed-in players');
+    expect(text()).toContain('6 players used it in the last 30 days');
     expect(text()).toContain('✅ No problems');
     expect(text()).toContain('80%');
 

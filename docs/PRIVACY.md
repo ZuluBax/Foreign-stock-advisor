@@ -17,8 +17,8 @@ https://github.com/ZuluBax/Foreign-stock-advisor/issues, but issues are public, 
 
 | What | When | Why | Legal reason (UK GDPR) | How long |
 |---|---|---|---|---|
-| Your **Torn player ID**, when you first and last signed in | You sign in | To know who you are, so trip reports aren't counted twice and admins can be recognised | Legitimate interests (running the tool fairly and safely) | Until you ask us to delete it |
-| A **one-way scrambled code (hash) of your API key**. The key itself is never kept | You sign in | To recognise your sign-in | Legitimate interests | Until you ask us to delete it |
+| Your **Torn player ID**, when you first and last signed in | You sign in | To know who you are, so trip reports aren't counted twice and admins can be recognised | Legitimate interests (running the tool fairly and safely) | Deleted automatically 30 days after you last used the tool |
+| A **one-way scrambled code (hash) of your API key**. The key itself is never kept | You sign in | To recognise your sign-in | Legitimate interests | Deleted with your player ID, 30 days after you last used it |
 | A **sign-in session** (stored only as a hash) | You sign in | To keep you signed in | Legitimate interests | 30 days, then deleted automatically |
 | **Trip reports**: country, flight type, when you left and landed, when you opened the shop, the shop's items with stock and price | You land abroad, are signed in, and **Share trip reports** is on (it is on by default) | To check and improve restock predictions for everyone | Legitimate interests. You can object at any time by switching it off in ⚙ Settings → Your trips | 28 days, then deleted automatically |
 | **Restock sightings**: country, item, stock shown and the two times around the restock | A shelf restocks while the shop page is open, under the same switch | To make restock times more exact | Legitimate interests (same switch) | 28 days, then deleted automatically |

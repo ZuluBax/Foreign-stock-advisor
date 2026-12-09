@@ -423,7 +423,7 @@ export function adminView(summary, now) {
     problems.length ? problems.map((p) => h('div', { class: 'small warn' }, `⚠️ ${p.message}`)) : h('div', { class: 'small' }, '✅ No problems'),
     ...(summary.health?.events ?? []).slice(0, 3).map((e) => h('div', { class: 'small' }, `${formatTct(e.at)} TCT — ${e.message}`)),
     h('div', { class: 'section-title' }, 'Users'),
-    h('div', { class: 'small' }, `${u.total} signed-in players`),
+    h('div', { class: 'small' }, `${u.total} players used it in the last 30 days`),
     h('div', { class: 'section-title' }, 'Recorder'),
     ...rec,
     h('div', { class: 'small' }, `${fmtQty(d.restocksToday)} restocks today · ${fmtQty(d.feedRowsRecorded)} history rows · shelves with 1+/5+/20+ cycles: ${d.shelvesWithHistory.atLeast1}/${d.shelvesWithHistory.atLeast5}/${d.shelvesWithHistory.atLeast20}`),
