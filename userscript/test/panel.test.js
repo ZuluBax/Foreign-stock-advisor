@@ -1054,6 +1054,77 @@ describe('panel', () => {
     expect(prefs.load().panel.closed).toBe(false);
   });
 
+  // Owner request 2026-12-09: the closed-panel 🌎 button can be moved (drag, or arrow keys for keyboard users).
+  describe('movable 🌎 launcher', () => {
+    const ptr = (el, type, x, y) => el.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, bubbles: true }));
+    const closed = async () => {
+      mount(fakeStock());
+      await flush();
+      lastShadow.querySelector('[aria-label="Close"]').click();
+      return lastShadow.querySelector('.launcher');
+    };
+    const vw = () => window.innerWidth;
+    const vh = () => window.innerHeight;
+
+    it('starts in the bottom-right corner', async () => {
+      const l = await closed();
+      expect(l.style.left).toBe(`${vw() - 56}px`);
+      expect(l.style.top).toBe(`${vh() - 56}px`);
+    });
+
+    it('drags to a new spot, remembers it, and the drag does not open the panel', async () => {
+      const l = await closed();
+      ptr(l, 'pointerdown', 900, 700);
+      ptr(l, 'pointermove', 600, 400);
+      ptr(l, 'pointerup', 600, 400);
+      l.click(); // browsers fire a click after the drag ends
+      expect(prefs.load().panel.closed).toBe(true);
+      expect(prefs.load().panel.launcherX).toBe(vw() - 56 - 300);
+      expect(prefs.load().panel.launcherY).toBe(vh() - 56 - 300);
+      expect(l.style.left).toBe(`${vw() - 356}px`);
+      // The next plain click still opens it.
+      l.click();
+      expect(prefs.load().panel.closed).toBe(false);
+    });
+
+    it('a tiny wobble while clicking still opens the panel', async () => {
+      const l = await closed();
+      ptr(l, 'pointerdown', 900, 700);
+      ptr(l, 'pointermove', 902, 701);
+      ptr(l, 'pointerup', 902, 701);
+      l.click();
+      expect(prefs.load().panel.closed).toBe(false);
+      expect(prefs.load().panel.launcherX).toBeNull();
+    });
+
+    it('keeps it on screen', async () => {
+      const l = await closed();
+      ptr(l, 'pointerdown', 900, 700);
+      ptr(l, 'pointermove', -5000, 9000);
+      ptr(l, 'pointerup', -5000, 9000);
+      expect(l.style.left).toBe('0px');
+      expect(l.style.top).toBe(`${vh() - 40}px`);
+    });
+
+    it('arrow keys move it 10 px (keyboard alternative to dragging)', async () => {
+      const l = await closed();
+      l.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+      l.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+      expect(prefs.load().panel.launcherX).toBe(vw() - 66);
+      expect(prefs.load().panel.launcherY).toBe(vh() - 66);
+      expect(prefs.load().panel.closed).toBe(true);
+    });
+
+    it('restores a saved spot on a new page', async () => {
+      prefs.update({ panel: { closed: true, launcherX: 100, launcherY: 200 } });
+      mount(fakeStock());
+      await flush();
+      const l = lastShadow.querySelector('.launcher');
+      expect(l.style.left).toBe('100px');
+      expect(l.style.top).toBe('200px');
+    });
+  });
+
   it('minimise toggles the body and is remembered', async () => {
     mount(fakeStock());
     await flush();

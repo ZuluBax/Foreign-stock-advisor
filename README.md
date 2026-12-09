@@ -10,7 +10,7 @@ GreasyFork: https://greasyfork.org/en/scripts/597089-torn-foreign-stock-flight-a
 
 Full product spec: `docs/spec.md` (the original brief). **Where things stand and what's next: `TODO.md`.**
 
-## What it does (v0.28.2)
+## What it does (v0.28.3)
 
 **Everything is free for everyone, signed in or not** (owner decision 2026-10-07: Premium, the tester
 plan switch and Xanax payments were removed). Sign-in is only needed for trip reports and the admin section.
@@ -30,6 +30,7 @@ plan switch and Xanax payments were removed). Sign-in is only needed for trip re
 | Market price: Torn Item Market average (fresh, top items) else Torn market value | Everyone |
 | Torn PDA: one-tap sign-in with the key PDA provides (`services/pda.js`) | Everyone |
 | Trip reports sent on landing (switch in ⚙ Settings, on by default) | Signed in |
+| Closed panel = a 🌎 button: drag it anywhere (or focus it and use the arrow keys); its spot is remembered | Everyone |
 | Admin section; desktop alert if the server's stock recorder stops | Admins only |
 
 - **Landing rule (owner 2026-09-24, per-shelf aim since 2026-09-29, revised 2026-11-15):** "Leave at" aims for the

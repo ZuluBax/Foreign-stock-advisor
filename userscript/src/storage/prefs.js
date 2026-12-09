@@ -35,7 +35,8 @@ export const DEFAULT_PREFS = Object.freeze({
   shareTrips: true,
   // height: null = fit the content (up to the screen); a number once the player drags it taller/shorter.
   // listHeight: null = the default item-list height; a number once the player drags the list corner.
-  panel: { x: null, y: null, width: 340, height: null, listHeight: null, minimised: false, closed: false },
+  // launcherX/Y: where the closed-panel 🌎 button sits; null = bottom-right corner (owner 2026-12-09: movable).
+  panel: { x: null, y: null, width: 340, height: null, listHeight: null, minimised: false, closed: false, launcherX: null, launcherY: null },
 });
 
 export function gmStorage() {

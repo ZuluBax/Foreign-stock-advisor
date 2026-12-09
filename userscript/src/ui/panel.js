@@ -83,11 +83,16 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     render();
   }
 
+  // Set true when a drag ends, so the click the browser fires afterwards doesn't open the panel.
+  let launcherDragged = false;
   const launcher = h('button', {
     class: 'launcher',
-    title: 'Open Foreign Stock Advisor',
+    title: 'Open Foreign Stock Advisor (drag, or use the arrow keys, to move)',
     'aria-label': 'Open Foreign Stock Advisor',
-    onclick: () => setPanel({ closed: false, minimised: false }),
+    onclick: () => {
+      if (launcherDragged) { launcherDragged = false; return; }
+      setPanel({ closed: false, minimised: false });
+    },
   }, '🌎');
 
   const body = h('div', { class: 'body' });
@@ -142,7 +147,67 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
     const { x, y } = clampToViewport(p.x, p.y);
     panel.style.left = `${x}px`;
     panel.style.top = `${y}px`;
+    placeLauncher(p.launcherX, p.launcherY);
   }
+
+  // The 🌎 button: offsetWidth can be 0 while hidden, so use its CSS size. Default: 16 px from the corner.
+  const LAUNCHER_SIZE = 40;
+  const DRAG_THRESHOLD = 5; // px: smaller wobbles during a click are still a click
+  function clampLauncher(x, y) {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    return {
+      x: Math.min(Math.max(0, x ?? vw - LAUNCHER_SIZE - 16), Math.max(0, vw - LAUNCHER_SIZE)),
+      y: Math.min(Math.max(0, y ?? vh - LAUNCHER_SIZE - 16), Math.max(0, vh - LAUNCHER_SIZE)),
+    };
+  }
+  function placeLauncher(x, y) {
+    const c = clampLauncher(x, y);
+    launcher.style.left = `${c.x}px`;
+    launcher.style.top = `${c.y}px`;
+    return c;
+  }
+  function saveLauncher(x, y) {
+    const c = placeLauncher(Math.round(x), Math.round(y));
+    state = prefs.update({ panel: { launcherX: c.x, launcherY: c.y } });
+  }
+
+  launcher.addEventListener('pointerdown', (e) => {
+    // A drag that ends off the button may get no click afterwards; don't let the flag eat the next real one.
+    launcherDragged = false;
+    const from = clampLauncher(state.panel.launcherX, state.panel.launcherY);
+    const start = { px: e.clientX, py: e.clientY };
+    let moved = false;
+    launcher.setPointerCapture?.(e.pointerId);
+    const move = (ev) => {
+      const dx = ev.clientX - start.px;
+      const dy = ev.clientY - start.py;
+      if (!moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      moved = true;
+      placeLauncher(from.x + dx, from.y + dy);
+    };
+    const up = (ev) => {
+      launcher.removeEventListener('pointermove', move);
+      launcher.removeEventListener('pointerup', up);
+      launcher.removeEventListener('pointercancel', up);
+      if (!moved) return;
+      launcherDragged = true;
+      saveLauncher(from.x + ev.clientX - start.px, from.y + ev.clientY - start.py);
+    };
+    launcher.addEventListener('pointermove', move);
+    launcher.addEventListener('pointerup', up);
+    launcher.addEventListener('pointercancel', up);
+  });
+
+  // Keyboard alternative to dragging (WCAG 2.5.7). Enter/Space still open the panel as normal.
+  const NUDGE = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] };
+  launcher.addEventListener('keydown', (e) => {
+    const step = NUDGE[e.key];
+    if (!step) return;
+    e.preventDefault(); // don't scroll the Torn page
+    const from = clampLauncher(state.panel.launcherX, state.panel.launcherY);
+    saveLauncher(from.x + step[0], from.y + step[1]);
+  });
 
   function clampToViewport(x, y) {
     const w = panel.offsetWidth || state.panel.width;

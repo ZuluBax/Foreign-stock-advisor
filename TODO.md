@@ -146,6 +146,8 @@
    COLLECTOR_ENABLED=false on the old Worker → owner decides when to delete the old Worker + D1.
 
 ## Next
+- **v0.28.3 (2026-12-09, owner request):** the closed-panel 🌎 button can be dragged anywhere (arrow keys too) and
+  remembers its spot (`panel.launcherX/Y` in prefs). Userscript only, Worker unchanged. Upload to GreasyFork.
 - **v0.28.2 legal/privacy/accessibility pass (2026-12-09), NOT released yet.** Full privacy notice `docs/PRIVACY.md`,
   report `docs/COMPLIANCE.md`, expired sessions deleted daily, players deleted 30 days after last use, old Premium
   data removed (migration 0010, runs with `npm run release`), panel contrast/label/target-size fixes, max-wait claim

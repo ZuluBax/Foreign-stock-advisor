@@ -22,7 +22,7 @@ A small floating panel on Torn. **Informational only:** it never flies, buys, se
 - **Trip history** — your trips are logged automatically
 - **✈ In the air** — while you fly, see when you land, and whether you'll land early, on time or late for the restock
 - **Cash to take** — how much money to carry for a full load, at the highest likely price
-- Movable, resizable panel that remembers where you left it
+- Movable, resizable panel that remembers where you left it. Closed, it shrinks to a 🌎 button you can drag anywhere on the screen (or move with the arrow keys)
 
 ## Restock predictions (Beta)
 

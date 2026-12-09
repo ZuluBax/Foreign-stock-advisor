@@ -71,7 +71,8 @@ table.tos { width: 100%; border-collapse: collapse; font-size: 11px; margin-top:
 table.tos td { border-top: 1px solid var(--line); padding: 3px 4px; vertical-align: top; }
 table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .launcher {
-  position: fixed; z-index: 2147483000; right: 16px; bottom: 16px; width: 40px; height: 40px;
+  /* left/top are set from the player's saved spot (bottom-right by default); touch-action lets touch drag it. */
+  position: fixed; z-index: 2147483000; width: 40px; height: 40px; touch-action: none;
   border-radius: 50%; background: var(--bg); border: 1px solid var(--line); color: var(--text);
   box-shadow: 0 6px 18px rgba(0,0,0,.4); cursor: pointer; font-size: 18px;
 }
