@@ -10,7 +10,7 @@ GreasyFork: https://greasyfork.org/en/scripts/597089-torn-foreign-stock-flight-a
 
 Full product spec: `docs/spec.md` (the original brief). **Where things stand and what's next: `TODO.md`.**
 
-## What it does (v0.28.1)
+## What it does (v0.28.2)
 
 **Everything is free for everyone, signed in or not** (owner decision 2026-10-07: Premium, the tester
 plan switch and Xanax payments were removed). Sign-in is only needed for trip reports and the admin section.

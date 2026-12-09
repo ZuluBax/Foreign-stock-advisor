@@ -146,6 +146,11 @@
    COLLECTOR_ENABLED=false on the old Worker → owner decides when to delete the old Worker + D1.
 
 ## Next
+- **v0.28.2 legal/privacy/accessibility pass (2026-12-09), NOT released yet.** Full privacy notice `docs/PRIVACY.md`,
+  report `docs/COMPLIANCE.md`, expired sessions deleted daily, panel contrast/label/target-size fixes, max-wait claim
+  corrected. Owner steps (in order): `npm run release` (Worker), upload the GreasyFork build + paste
+  `docs/greasyfork-description.md`, `npm run discord:channels`, add the privacy URL in the Discord Developer Portal,
+  then the open decisions in `docs/COMPLIANCE.md` (inactive player deletion, ICO self-assessment).
 - **Discord community server + bot (FSA)** — **LIVE since v0.27.0 (2026-10-16)**: 5 commands, country channels,
   daily limit + ⏰ Remind me, YATA verification (works since 2026-10-17), Pi presence service. Owner setup done
   except: optional step 4 (untick Manage Channels, mod role ids), check Torn's rules on bots, pick 1–2 mods.

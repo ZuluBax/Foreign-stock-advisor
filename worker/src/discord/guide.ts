@@ -23,5 +23,6 @@ export function guideText(dailyLimit: number): string {
     `• ${dailyLimit} requests a day, refilled at 00:00 TCT. \`/me\` and \`/accuracy\` are free.`,
     '• For Remind me, allow DMs: server name → Privacy Settings → Direct Messages.',
     '• Estimates can be wrong. Only carry the cash you need abroad: you can be mugged.',
+    '• Privacy: the bot keeps only a scrambled daily request count and your pending reminders (deleted once sent). Details: <https://github.com/ZuluBax/Foreign-stock-advisor/blob/main/docs/PRIVACY.md>',
   ].join('\n');
 }

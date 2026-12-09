@@ -26,7 +26,7 @@ import {
 } from '../../../prediction-engine/src/index.ts';
 import { checkHealth } from './health';
 import { refreshMarketIfDue } from './market';
-import { deleteOldTripReports, retentionDue } from './retention';
+import { deleteExpiredSessions, deleteOldTripReports, retentionDue } from './retention';
 import { loadRecentSightings, matchSighting, sightingRestockAt, type RecentSighting } from './sightings';
 
 export interface FeedSighting {
@@ -180,6 +180,8 @@ export async function collectFeeds(env: Env, now = Date.now(), fetcher: typeof f
     try {
       const n = await deleteOldTripReports(env, now);
       if (n) console.log(`retention: deleted ${n} trip reports`);
+      const s = await deleteExpiredSessions(env, now);
+      if (s) console.log(`retention: deleted ${s} expired sessions`);
     } catch (err) {
       console.error('trip report clean-up failed', err instanceof Error ? err.message : String(err));
     }

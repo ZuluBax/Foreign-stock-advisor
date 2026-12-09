@@ -441,6 +441,20 @@ describe('panel', () => {
       expect(text()).toContain('does not support notifications');
     });
 
+    // legal-and-accessible check (2026-12-09): a visible label (not just a placeholder) and the full privacy notice.
+    it('sign-in box has a visible key label and links the privacy notice', async () => {
+      mount(fakeStock(), { api: { validateKey: vi.fn(), me: vi.fn() } });
+      await flush();
+      openSettings();
+      const label = lastShadow.querySelector('label[for="tfsfa-api-key"]');
+      expect(label.textContent).toBe('Torn API key (Public Only)');
+      expect(lastShadow.getElementById('tfsfa-api-key').type).toBe('password');
+      const link = [...lastShadow.querySelectorAll('a')].find((a) => a.textContent.includes('privacy notice'));
+      expect(link.getAttribute('href')).toBe('https://github.com/ZuluBax/Foreign-stock-advisor/blob/main/docs/PRIVACY.md');
+      expect(link.getAttribute('rel')).toContain('noopener');
+      expect(link.textContent).toContain('new tab');
+    });
+
     it('outside Torn PDA: no PDA button and no PDA storage warning', async () => {
       mount(fakeStock(), { api: { validateKey: vi.fn(), me: vi.fn() } });
       await flush();

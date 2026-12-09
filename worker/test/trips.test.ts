@@ -84,6 +84,22 @@ describe('POST /api/trips', () => {
   });
 });
 
+describe('expired sign-in clean-up', () => {
+  it('deletes sessions past their expiry and keeps live ones', async () => {
+    const { deleteExpiredSessions } = await import('../src/collector/retention');
+    await signIn(5200, 'SESSkeySESSkey10');
+    const user = await env.DB.prepare(`SELECT id FROM users WHERE torn_user_id = 5200`).first<{ id: number }>();
+    const now = Date.UTC(2026, 11, 9, 3, 11);
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO sessions (token_hash, user_id, created_at, expires_at, last_used_at) VALUES ('old', ?, 0, ?, 0)`).bind(user!.id, now - 1),
+      env.DB.prepare(`INSERT INTO sessions (token_hash, user_id, created_at, expires_at, last_used_at) VALUES ('live', ?, 0, ?, 0)`).bind(user!.id, now + 1),
+    ]);
+    expect(await deleteExpiredSessions(env as any, now)).toBe(1);
+    const left = await env.DB.prepare(`SELECT token_hash FROM sessions WHERE token_hash IN ('old', 'live')`).all<{ token_hash: string }>();
+    expect(left.results.map((r) => r.token_hash)).toEqual(['live']);
+  });
+});
+
 describe('trip report retention (28 days)', () => {
   it('deletes reports older than 28 days and keeps newer ones', async () => {
     const { deleteOldTripReports } = await import('../src/collector/retention');

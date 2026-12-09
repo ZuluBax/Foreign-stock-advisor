@@ -54,6 +54,9 @@ Please sign in (⚙ → Account) and keep **Share trip reports** on if you can: 
 
 The script only talks to its own server, never to anyone else.
 
+**Full privacy notice** (who runs this, your rights, how long everything is kept, how to complain to the ICO):
+https://github.com/ZuluBax/Foreign-stock-advisor/blob/main/docs/PRIVACY.md
+
 ## About the "tracking" label
 
 GreasyFork shows every script marked "tracking" with the same general warning ("will track your browsing").

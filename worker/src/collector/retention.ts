@@ -21,3 +21,12 @@ export async function deleteOldTripReports(env: Env, now = Date.now()): Promise<
   ]);
   return (trips!.meta?.changes ?? 0) + (sightings!.meta?.changes ?? 0);
 }
+
+/**
+ * Deletes sign-in sessions past their expiry (30 days). An expired session can never be used again, so
+ * keeping it only holds a player's data longer than needed (UK GDPR storage limitation, docs/COMPLIANCE.md).
+ */
+export async function deleteExpiredSessions(env: Env, now = Date.now()): Promise<number> {
+  const res = await env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now).run();
+  return res.meta?.changes ?? 0;
+}

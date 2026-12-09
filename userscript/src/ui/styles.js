@@ -4,7 +4,7 @@ export const PANEL_CSS = `
 * { box-sizing: border-box; }
 .root {
   --bg: #16181d; --bg-2: #1f232b; --line: #2d323c; --text: #e7e9ee; --muted: #9aa3b2;
-  --accent: #5b9dff; --ok: #3ecf8e; --warn: #f5b454; --bad: #ff6b6b;
+  --accent: #5b9dff; --on-accent: #0b1220; --edge: #6b7383; --ok: #3ecf8e; --warn: #f5b454; --bad: #ff6b6b;
   font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--text);
 }
@@ -25,7 +25,7 @@ export const PANEL_CSS = `
 .title { font-weight: 700; font-size: 12px; letter-spacing: .06em; flex: 1; }
 .badge { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--warn); color: #1a1300; }
 .icon-btn {
-  all: unset; cursor: pointer; width: 22px; height: 22px; display: grid; place-items: center;
+  all: unset; cursor: pointer; width: 24px; height: 24px; display: grid; place-items: center;
   border-radius: 6px; color: var(--muted);
 }
 .icon-btn:hover, .icon-btn:focus-visible { background: var(--line); color: var(--text); outline: none; }
@@ -42,7 +42,7 @@ export const PANEL_CSS = `
 .row { display: flex; gap: 6px; }
 .locked-dest { flex: 1; align-self: center; font-weight: 600; }
 select, input {
-  flex: 1; min-width: 0; background: var(--bg-2); color: var(--text); border: 1px solid var(--line);
+  flex: 1; min-width: 0; background: var(--bg-2); color: var(--text); border: 1px solid var(--edge);
   border-radius: 6px; padding: 5px 6px; font: inherit;
 }
 select:focus-visible, input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -60,10 +60,12 @@ details { border-top: 1px solid var(--line); padding-top: 8px; }
 summary { cursor: pointer; color: var(--muted); }
 .btn {
   all: unset; cursor: pointer; text-align: center; padding: 6px 10px; border-radius: 6px;
-  background: var(--accent); color: #fff; font-weight: 600;
+  background: var(--accent); color: var(--on-accent); font-weight: 600;
 }
 .btn.secondary { background: var(--line); color: var(--text); }
 .small { font-size: 11px; color: var(--muted); }
+.field-label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+a { color: var(--accent); }
 .error { color: var(--bad); }
 table.tos { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 6px; }
 table.tos td { border-top: 1px solid var(--line); padding: 3px 4px; vertical-align: top; }
@@ -81,8 +83,9 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .chip {
   all: unset; cursor: pointer; font-size: 11px; padding: 2px 8px; border-radius: 999px;
   border: 1px solid var(--line); color: var(--muted);
+  min-height: 24px; box-sizing: border-box; display: inline-flex; align-items: center;
 }
-.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .chip:focus-visible, .item-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* The player can drag the list's bottom-right corner to make it taller or shorter (saved in prefs). */
 .list { height: 210px; min-height: 80px; resize: vertical; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
@@ -102,7 +105,7 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .item-row .price { text-align: right; min-width: 80px; color: var(--muted); }
 .detail { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
 .section-title { font-weight: 700; display: flex; gap: 6px; align-items: center; }
-.badge.beta { background: var(--accent); color: #fff; }
+.badge.beta { background: var(--accent); color: var(--on-accent); }
 .status.wait { color: var(--warn); } .status.go { color: var(--ok); }
 .status.late { color: var(--bad); } .status.low { color: var(--muted); }
 .chip[disabled] { opacity: .5; cursor: progress; }
@@ -113,6 +116,7 @@ table.tos td:first-child { color: var(--muted); white-space: nowrap; }
 .watch {
   all: unset; cursor: pointer; margin-left: auto; font-size: 11px; padding: 2px 8px; border-radius: 999px;
   border: 1px solid var(--line); color: var(--muted); white-space: nowrap;
+  min-height: 24px; box-sizing: border-box; display: inline-flex; align-items: center;
 }
 .watch.on { border-color: var(--warn); color: var(--warn); }
 .watch:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

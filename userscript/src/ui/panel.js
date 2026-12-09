@@ -27,6 +27,7 @@ const TOS_ROWS = [
 // 08:28 TCT, the server knew by 08:28:05, but the panel showed stock until ~08:30 — a 60 s timer
 // stacked on the browser reusing /api/stock for up to 60 s (max-age=60).
 const REFRESH_MS = 30_000;
+const PRIVACY_URL = 'https://github.com/ZuluBax/Foreign-stock-advisor/blob/main/docs/PRIVACY.md';
 const LIST_MIN_HEIGHT = 80; // matches .list min-height in styles.js
 const DEFAULT_ITEM_ID = 206; // Xanax
 
@@ -226,7 +227,8 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       if (auth.error) wrap.append(h('div', { class: 'small error', role: 'alert' }, auth.error));
       return wrap;
     }
-    const input = h('input', { type: 'password', autocomplete: 'off', placeholder: 'Torn API key (Public Only)', 'aria-label': 'Torn API key' });
+    // A visible label (WCAG 3.3.2): a placeholder vanishes as soon as the player starts typing.
+    const input = h('input', { id: 'tfsfa-api-key', type: 'password', autocomplete: 'off', placeholder: '16 letters/numbers' });
     const btn = h('button', { class: 'btn', onclick: () => signIn(input.value) }, auth.status === 'checking' ? '…' : 'Sign in');
     // Never show an empty sign-in box to someone who is signed in and just being re-checked.
     if (auth.status === 'restoring') {
@@ -239,9 +241,10 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
       wrap.append(h('button', { class: 'btn pda-sign-in', onclick: () => signIn(pda.key) }, auth.status === 'checking' ? '…' : '📱 Sign in with your Torn PDA key'));
       wrap.append(h('div', { class: 'small' }, 'No pasting: Torn PDA gives this script your key. It may have more access than we need; we only use it to confirm who you are and keep just a one-way hash. Or paste a Public Only key below.'));
     }
-    wrap.append(h('div', { class: 'row' }, input, btn));
+    wrap.append(h('label', { class: 'field-label', for: 'tfsfa-api-key' }, 'Torn API key (Public Only)'), h('div', { class: 'row' }, input, btn));
     if (auth.error) wrap.append(h('div', { class: 'small error', role: 'alert' }, auth.error));
     wrap.append(h('table', { class: 'tos' }, TOS_ROWS.map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', {}, v)))));
+    wrap.append(h('div', { class: 'small' }, h('a', { href: PRIVACY_URL, target: '_blank', rel: 'noopener noreferrer' }, 'Full privacy notice (opens GitHub in a new tab)')));
     return wrap;
   }
 
@@ -273,7 +276,7 @@ export function mountPanel({ prefs, stock, api, trips = null, now = () => Date.n
           'aria-label': 'Max wait abroad',
           onchange: (e) => { state = prefs.update({ maxWaitMin: Number(e.target.value) }); render(); loadDetail(); },
         }, ...MAX_WAIT_CHOICES.map((m) => h('option', { value: String(m), selected: m === current }, m === 0 ? "Don't wait (land just after)" : `Up to ${m} min`)))),
-      h('div', { class: 'small' }, 'Landing a little before the predicted restock and waiting finds stock more often (Japan Xanax by Airstrip: about 1 in 4 with no wait, over half waiting up to 20 min). While you wait you stand abroad with cash, so mugging is a risk.'));
+      h('div', { class: 'small' }, 'Landing a little before the predicted restock and waiting finds stock more often (past Xanax restocks: about half the time with no wait, about 3 in 4 waiting up to 10 min). While you wait you stand abroad with cash, so mugging is a risk.'));
   }
 
   async function signIn(key) {
