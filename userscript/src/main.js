@@ -14,6 +14,7 @@ import { createTripReporter, buildTripReport } from './services/tripReporter.js'
 import { createSightingWatcher, createSightingReporter } from './services/sightings.js';
 import { learnCities, resolveFlight, isInAir, HOME } from './services/flightTracker.js';
 import { pdaKey, inPda } from './services/pda.js';
+import { isViewing } from './services/viewing.js';
 
 /* global __API_BASE__, __VERSION__ */
 
@@ -78,6 +79,10 @@ function start() {
 function watchTravelPage({ prefs, trips, panel, reporter, stock, alerter, sightings }) {
   let timer = null;
   const read = () => {
+    // Torn's scripting rules: only read the page while the player is actively viewing it. A hidden or
+    // unfocused tab is skipped entirely (no parsing, no alerts, no reports), and we read again the moment
+    // the player comes back (see the visibilitychange and focus listeners below).
+    if (!isViewing(document, { requireFocus: !inPda() })) return;
     // Checked on every read, not once at load: if Torn ever switches to the travel page without a full
     // reload (its pages are React), a load-time check would never start reading it (found 2026-09-26
     // comparing with Travel Stock Alert, which watches Torn's history changes for this).
@@ -157,6 +162,13 @@ function watchTravelPage({ prefs, trips, panel, reporter, stock, alerter, sighti
   });
   observer.observe(document.body, { childList: true, subtree: true });
   setTimeout(read, 1500);
+  // Back in front: read now, so a restock that happened while away is not missed (or reported late).
+  const readSoon = () => {
+    clearTimeout(timer);
+    timer = setTimeout(read, 800);
+  };
+  document.addEventListener('visibilitychange', readSoon);
+  window.addEventListener('focus', readSoon);
   // Re-read an open shop regularly even when nothing changes: "still 0 at 10:56:50" is what makes a
   // restock sighting tight (a page with no changes fires no mutations to read on).
   setInterval(() => {
