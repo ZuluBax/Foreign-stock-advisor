@@ -113,6 +113,45 @@ so the item card, alerts, Best trips and the in-air check all follow it. Default
 Walk-forward on Xanax (189 guesses, same method as landing-backtest.mjs): got stock 52% (no wait), 67% (5),
 76% (10), 78% (15), 80% (20); typical actual wait 2–5 min.
 
+## Accuracy re-check on 13 weeks of data (2026-12-26) — no code changed
+
+Re-checked with fresh data (YATA history of Xanax + 4 other items pulled from D1; 311k scored live guesses).
+**Result: the next-restock guess is already at its natural limit; nothing tested beat it.**
+
+- **The wait after a sell-out is genuinely random.** Every Xanax shelf: 108–131 min (IQR 12–15, sd ~7–8 min).
+  Same spread when the sell-out was seen to within 90 s, so it is not blurred by our checks. No link to the previous
+  wait (corr −0.09..+0.08), how long the stock lasted (−0.08..+0.17), time of day (4 h blocks within ~3 min), week
+  (stable for 13 weeks), or other countries' waits (corr −0.18..+0.23 on 28–133 pairs). No quarter-hour or
+  minute-of-hour pattern in ~2,000 tightly-seen (within 2 min) restocks. Consequence: even a perfect model is within ±5 min only
+  ~40% of the time and within ±10 min ~80%. Live Xanax (20+ min ahead): ±5 36%, ±10 70%, median error +0.6 min
+  (unbiased), window hit 88%. Japan, counted against the actual restock: ±10 81%.
+- **Why the live "big miss" numbers look worse than they are:** of Xanax guesses 20+ min ahead, 12% were off by
+  25+ min. Japan's late ones (all ~4 h) are restocks bought out between our checks (the guess was right, the
+  feed missed it). The early ones (mostly South Africa/Canada/UK) come from false readings: a stale-looking small
+  quantity after a sell-out (e.g. SA 2026-12-08: 329 at 06:10, 0 at 06:12, real restock 07:12) or a false 0
+  (e.g. Canada 2,271 -> 0 -> 2,229). A false reading is scored as if it were a restock, so the (correct) guess made
+  before it counts as a miss, and the guess made after it really is 40–90 min early. Across all items since
+  2026-11-28: 1,162 of 9,757 guesses 20+ min ahead were 25+ min early; 233 of those were false zeros (restock
+  "arrived" within 30 min of the sell-out). Scoring and landing-aim training still include these.
+- **Tested, NOT adopted:**
+  - *Ignore a small reading that comes well before the usual wait* (causal, like the blip rule; small = under 50–70%
+    of the shelf's usual first reading, early = before 0.5–0.85 x the median wait). It does fire (removes 3–5% of
+    detected restocks on Canada/UK/SA, halves their short-wait samples) but next-restock accuracy against an
+    independent truth (full-size restocks or ones at the usual wait) moved <= 1 point on Xanax and on 4 other items.
+    A first replay that looked at the NEXT reading and used a truth built with the same rule showed Canada 71% ->
+    76% within ±10 min; that was look-ahead and a circular truth, not a real gain. Do not repeat that test.
+  - *Better "later restock" for long flights* (last restock + median gap vs predicted + usual life + usual wait vs
+    constants): Japan ~20 min typical miss for all variants. Slow shelves are far worse (Canada/SA/UK: 50–80 min)
+    because how long stock lasts there swings between minutes and hours (sd 60–90 min).
+  - *Selling-rate extrapolation while stocked* (only the 30-minute snapshots are stored): cut the slow-shelf miss
+    by roughly a third (SA 85 -> 56, Canada 165 -> 90 min at 60 min after restock) but is still only ~60% within
+    ±30 min. Not built; revisit only if per-minute stock history is ever stored.
+  - Recency weighting vs pooled shelves/unweighted: the live `empty-unweighted` model scores the same as
+    `empty-conditional` (MAE 25.2 both), so there is nothing to gain there.
+- **Real levers left (owner decisions, not model changes):** "Max wait abroad" (Xanax: stock found 52% -> 67/76/80%
+  at 5/10/20 min); scoring/aim training that skips spells shorter than 0.25 x the shelf's median wait (false
+  readings); a fresher view of missed restocks if the feed is ever polled faster.
+
 ## Restock sightings (2026-09-29)
 
 The feed brackets a restock between two reports and records the middle. Players' open shop pages update live,

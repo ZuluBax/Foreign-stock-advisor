@@ -7,7 +7,7 @@ import { emptyState, parseRestocks, type CollectorState } from '../collector/fee
 import { loadHealth } from '../collector/health';
 import { loadMarket } from '../collector/market';
 import { classifySighting } from '../collector/sightings';
-import { median } from '../../../prediction-engine/src/index.ts';
+import { median, oddRestockTimes } from '../../../prediction-engine/src/index.ts';
 
 const DAY_MS = 86_400_000;
 const ACCURACY_SAMPLE = 5_000; // newest scored predictions used for the accuracy table
@@ -40,7 +40,7 @@ export async function getAdminSummary(env: Env, user: AuthedUser, now = Date.now
     // 'payments' was the removed Xanax payments' row (deleted by migration 0010); kept here for safety. 'accuracy' isn't a feed either.
     env.DB.prepare(`SELECT provider, state_json, updated_at FROM collector_state WHERE provider NOT IN ('health', 'market', 'payments', 'accuracy')`),
     env.DB.prepare('SELECT country, torn_item_id, restocks_json FROM shelf_stats'),
-    env.DB.prepare(`SELECT country, torn_item_id, model, error_s FROM prediction_log WHERE outcome = 'scored' ORDER BY id DESC LIMIT ?`).bind(ACCURACY_SAMPLE),
+    env.DB.prepare(`SELECT country, torn_item_id, model, error_s, actual_at FROM prediction_log WHERE outcome = 'scored' ORDER BY id DESC LIMIT ?`).bind(ACCURACY_SAMPLE),
     env.DB.prepare(`SELECT outcome, COUNT(*) AS n FROM prediction_log GROUP BY outcome`),
     // MAX(id) reads one row; COUNT(*) would read the whole table.
     env.DB.prepare('SELECT MAX(id) AS n FROM feed_runs'),
@@ -78,9 +78,11 @@ export async function getAdminSummary(env: Env, user: AuthedUser, now = Date.now
   let restocksToday = 0;
   const depth = { atLeast1: 0, atLeast5: 0, atLeast20: 0 };
   const restockTimes = new Map<string, number[]>(); // for judging unused sightings
+  const oddByShelf = new Map<string, Set<number>>(); // false-0 / missed restocks: scores against them are left out
   for (const r of shelves!.results as { country: string; torn_item_id: number; restocks_json: string }[]) {
     const list = parseRestocks(r.restocks_json);
     restockTimes.set(`${r.country}:${r.torn_item_id}`, list.map((x) => x.at));
+    oddByShelf.set(`${r.country}:${r.torn_item_id}`, oddRestockTimes(list));
     restocksToday += list.filter((x) => x.at >= dayStart).length;
     const withEmpty = list.filter((x) => x.emptyMs !== null).length;
     if (withEmpty >= 1) depth.atLeast1++;
@@ -88,7 +90,10 @@ export async function getAdminSummary(env: Env, user: AuthedUser, now = Date.now
     if (withEmpty >= 20) depth.atLeast20++;
   }
 
-  const rows = scored!.results as { country: string; torn_item_id: number; model: string; error_s: number }[];
+  // Same rule as the player-facing accuracy figures (scoredOnRealSpells), so the owner sees the same numbers.
+  const rows = (scored!.results as { country: string; torn_item_id: number; model: string; error_s: number; actual_at: number }[]).filter(
+    (r) => !oddByShelf.get(`${r.country}:${r.torn_item_id}`)?.has(r.actual_at),
+  );
   const byModel = new Map<string, number[]>();
   const xanax = new Map<string, number[]>();
   for (const r of rows) {
