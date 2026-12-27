@@ -51,3 +51,32 @@ export async function deleteInactiveUsers(env: Env, now = Date.now()): Promise<n
   ]);
   return results.at(-1)!.meta?.changes ?? 0;
 }
+
+// Owner decision 2026-12-26: raw feed history (feed_runs) is kept 28 days. No live route reads further back than
+// the last day (routes/stock.ts price lookback); older rows only feed owner analysis, which works from a local
+// export (scripts/export-d1.mjs). Without this the table grows for ever and fills the free database.
+export const FEED_RUNS_RETENTION_DAYS = 28;
+// Deleting counts as rows written (and index writes), and the free plan allows 100k a day shared with the
+// recorder. So a run removes at most MAX_CHUNKS x CHUNK rows; a big backlog clears over several days.
+export const FEED_RUNS_CHUNK = 1000;
+export const FEED_RUNS_MAX_CHUNKS = 20;
+
+/**
+ * Deletes feed_runs older than the retention period. Rows are written oldest-first (id rises with time), so it
+ * walks up from the lowest id in small id ranges. That reads about as many rows as it deletes; a plain
+ * "WHERE first_seen_at < ?" would scan the whole table every day (no index starts with first_seen_at).
+ * Returns how many rows were removed.
+ */
+export async function deleteOldFeedRuns(env: Env, now = Date.now(), maxChunks = FEED_RUNS_MAX_CHUNKS): Promise<number> {
+  const cutoff = now - FEED_RUNS_RETENTION_DAYS * 86_400_000;
+  let deleted = 0;
+  for (let i = 0; i < maxChunks; i++) {
+    const oldest = await env.DB.prepare('SELECT id, first_seen_at FROM feed_runs ORDER BY id LIMIT 1').first<{ id: number; first_seen_at: number }>();
+    if (!oldest || oldest.first_seen_at >= cutoff) break;
+    const res = await env.DB.prepare('DELETE FROM feed_runs WHERE id >= ?1 AND id < ?1 + ?2 AND first_seen_at < ?3')
+      .bind(oldest.id, FEED_RUNS_CHUNK, cutoff)
+      .run();
+    deleted += res.meta?.changes ?? 0;
+  }
+  return deleted;
+}

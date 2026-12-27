@@ -164,3 +164,14 @@ time; sightings matching no feed restock are stored unused — possibly restocks
 - Ensemble weighted by measured per-item performance, once enough is scored.
 - Depletion-rate model for shelves that are still stocked (predict sell-out, then restock).
 - Store predictions + results in D1 (`predictions`, `prediction_results`, `model_statistics`) for the admin page.
+
+## Raw feed history is kept 28 days (2026-12-26)
+
+`feed_runs` (the recorder's raw empty/stocked changes and 30-minute snapshots) is trimmed once a day at 03:11 UTC
+by `deleteOldFeedRuns` in `worker/src/collector/retention.ts`, alongside the trip-report clean-up. Why: the only live
+route that reads it (`routes/stock.ts`, price lookback) needs the last day; the rest is for owner analysis, which
+works from a local export. The restock history the predictions use lives in `shelf_stats` (last 50 restocks per
+shelf) and is NOT trimmed by this. It removes at most 20,000 rows per run so a big backlog cannot use up the free
+plan's daily write limit; the backlog clears over several days. It walks the table by id because no index starts
+with `first_seen_at` (a plain date filter would re-scan the whole table daily). No personal data is in this table,
+so the privacy notice is unchanged. Not yet committed or deployed (needs the owner's go-ahead).
