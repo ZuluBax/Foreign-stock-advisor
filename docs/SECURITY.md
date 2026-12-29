@@ -42,3 +42,44 @@ Last full pass: 2026-12-07. Parts: the Cloudflare Worker API (D1 database), the 
 ## Known limitation
 
 A signed-in player could report up to 200 false sightings a day. The prediction engine treats sightings as hints next to the recorded public feed, so the damage is limited; if abuse shows up, ban the user's key hash.
+
+## Framework alignment (ISO 27001 / SOC 2 / HIPAA), first pass 2026-12-29
+
+Built to align with ISO 27001, SOC 2 and HIPAA controls. **Not certified or audited.** HIPAA does not apply: no health data. Policies: `docs/SECURITY_POLICIES.md`. Dated proof: `docs/evidence/`. Details of the Pi helper services' host are kept out of this public file.
+
+| # | Control | Status | Evidence / notes |
+|---|---|---|---|
+| 1 | Least privilege and roles | OK | Write routes need a session; admin route needs an allow-listed Torn ID (checks 1 and 9 above). D1 is reachable only through the Worker binding. |
+| 2 | Multi-factor authentication | Open: needs the user | Confirm MFA on Cloudflare, GitHub, Discord developer portal, Greasy Fork and the domain/email. Record in `docs/evidence/`. |
+| 3 | Session timeout | OK | Sessions expire after 30 days (`SESSION_TTL_DAYS`) and are deleted. Open: shorter expiry would be stricter, but this is a convenience tool with no personal data beyond a game ID. |
+| 4 | Access reviews | Open: needs the user | First review due; who can reach Cloudflare, GitHub and the Pi. Next due 2027-06-29. |
+| 5 | Unique IDs / traceability | OK | Every API session maps to one Torn ID. |
+| 6 | Data classification | Done | Secrets = Wrangler secrets / pepper; Torn ID and hashes = internal; trip data = public-game-derived. `docs/PRIVACY.md` lists every item. |
+| 7 | Encryption in transit / at rest | OK | HTTPS only; D1 is encrypted at rest by Cloudflare; API keys are never stored (HMAC only). |
+| 8 | Minimum necessary | OK | `docs/PRIVACY.md`: no keys, no message content. |
+| 9 | Retention and deletion | OK | Automatic: trip data 28 days, sessions 30 days, inactive players 30 days, reminders once sent. A manual delete path exists for requests. |
+| 10 | Backups and restore tests | Open | No recorded D1 backup. Cloudflare D1 Time Travel can restore a database to a point in the last 30 days; **verify** that it is on for this database in the Cloudflare dashboard and record a dated restore test. The data is rebuilt from public feeds, so loss is low impact. |
+| 11 | Change control | Partly | Git history, 465 automated tests across three suites, type check. No CI and no PR review (solo). Recommended: GitHub Actions running `npm test`. |
+| 12 | Audit logging | Partly | Workers Logs hold errors and rejected sign-ins/signatures; the admin summary route is not logged per call. Cloudflare keeps logs for a short period only. |
+| 13 | Monitoring and alerting | Partly | A watchdog helper exists on the Pi (`tfsfa-watchdog`). On 2026-12-26 heavy D1 queries took the API, bot and recorder offline until 00:00 UTC (daily read limit); a limit-usage alert would have helped. |
+| 14 | Vulnerability management | OK | `npm audit` and `npm audit --omit=dev`: 0 vulnerabilities (2026-12-29). |
+| 15 | Incident response plan | Done | `docs/SECURITY_POLICIES.md` section 6. |
+| 16 | Continuity / disaster recovery | Partly | Redeploy from Git with `npx wrangler deploy`; data re-collects from public feeds. Not rehearsed. |
+| 17 | Clean builds | OK | `package-lock.json`; wrangler secrets kept out of logs. |
+| 18 | Risk register | Done | Below. |
+| 19 | Vendor review | Partly | Cloudflare publishes SOC 2 and ISO 27001 reports on its trust pages; **verify and date** on the vendor's own page. Discord, Torn: community/consumer services, no PHI or paid data. |
+| 20 | Asset inventory | Done | Worker, D1 database, Cloudflare account and API token, Discord application and public key, GitHub repo, Greasy Fork script, Pi helper services, `.env` files. |
+| 21 | Written policies | Done | `docs/SECURITY_POLICIES.md`. |
+| 22 | Device hygiene | Open: needs the user | Confirm full-disk encryption and screen lock on the PC and laptop. |
+| 23 | Physical | Open: needs the user | Pi helper services are at home; see the shared Pi notes in `PRIVATE_NOTES` of the owner's records. |
+
+### Risk register (reviewed 2026-12-29, next review 2027-06-29)
+
+| Risk | Likelihood | Impact | Control | Status |
+|---|---|---|---|---|
+| D1 daily read limit exhausted by analysis queries, API goes offline | Medium | Medium | Export once and analyse locally (rule recorded 2026-12-26) | Partly: add a usage alert |
+| False sightings from a signed-in player | Low | Low | 200 per day cap, hints only | OK (known limitation) |
+| Cloudflare or Discord token leaked | Low | High | Git-ignored `.env`, gitleaks clean | OK; rotate on any leak |
+| Vulnerable dev dependency | Medium | Low | `npm audit` each pass | OK |
+| Public repo leaks private IDs | Low | Medium | Pre-commit grep rule | OK |
+| D1 data lost | Low | Low | Rebuilds from public feeds | Open: confirm Time Travel |
